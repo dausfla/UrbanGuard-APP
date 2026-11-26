@@ -7,9 +7,11 @@
 
 DELIMITER $$
 
--- Tabel yang TIDAK BOLEH di-UPDATE maupun di-DELETE sama sekali.
+-- Tabel yang TIDAK BOLEH di-UPDATE maupun di-DELETE.
+-- Pengecualian UPDATE: koreksi resmi Superadmin lewat RiwayatService, yang lebih dulu menulis jejak ke
+-- koreksi_riwayat lalu menyetel variabel sesi @ug_koreksi (berlaku di koneksi itu saja). DELETE tetap ditolak.
 CREATE TRIGGER trg_laporan_bu BEFORE UPDATE ON laporan FOR EACH ROW
-BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LAPORAN_IMMUTABLE'; END$$
+BEGIN IF @ug_koreksi IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LAPORAN_IMMUTABLE'; END IF; END$$
 CREATE TRIGGER trg_laporan_bd BEFORE DELETE ON laporan FOR EACH ROW
 BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'LAPORAN_IMMUTABLE'; END$$
 
@@ -19,7 +21,7 @@ CREATE TRIGGER trg_catatan_bd BEFORE DELETE ON catatan_tambahan FOR EACH ROW
 BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'CATATAN_IMMUTABLE'; END$$
 
 CREATE TRIGGER trg_kendala_bu BEFORE UPDATE ON kendala FOR EACH ROW
-BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KENDALA_IMMUTABLE'; END$$
+BEGIN IF @ug_koreksi IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KENDALA_IMMUTABLE'; END IF; END$$
 CREATE TRIGGER trg_kendala_bd BEFORE DELETE ON kendala FOR EACH ROW
 BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KENDALA_IMMUTABLE'; END$$
 
@@ -36,7 +38,7 @@ BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KEPUTUSAN_IMMUTABLE'; END$$
 -- Absensi: isi bukti tidak boleh berubah; hanya kolom tinjauan Admin yang boleh.
 CREATE TRIGGER trg_absensi_bu BEFORE UPDATE ON absensi FOR EACH ROW
 BEGIN
-  IF NOT (OLD.waktu_server <=> NEW.waktu_server AND OLD.berkas_id = NEW.berkas_id
+  IF @ug_koreksi IS NULL AND NOT (OLD.waktu_server <=> NEW.waktu_server AND OLD.berkas_id <=> NEW.berkas_id
       AND OLD.lat <=> NEW.lat AND OLD.lng <=> NEW.lng AND OLD.jarak_m <=> NEW.jarak_m
       AND OLD.jadwal_id = NEW.jadwal_id AND OLD.jenis = NEW.jenis) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ABSENSI_BUKTI_IMMUTABLE';
@@ -44,6 +46,12 @@ BEGIN
 END$$
 CREATE TRIGGER trg_absensi_bd BEFORE DELETE ON absensi FOR EACH ROW
 BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ABSENSI_IMMUTABLE'; END$$
+
+-- Jejak koreksi riwayat: permanen.
+CREATE TRIGGER trg_koreksi_bu BEFORE UPDATE ON koreksi_riwayat FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KOREKSI_IMMUTABLE'; END$$
+CREATE TRIGGER trg_koreksi_bd BEFORE DELETE ON koreksi_riwayat FOR EACH ROW
+BEGIN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'KOREKSI_IMMUTABLE'; END$$
 
 -- Berkas: isi/hash/waktu tidak boleh berubah; hanya dihapus_at (job retensi) yang boleh.
 CREATE TRIGGER trg_berkas_bu BEFORE UPDATE ON berkas FOR EACH ROW

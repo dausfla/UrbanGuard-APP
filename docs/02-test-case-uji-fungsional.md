@@ -148,6 +148,28 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | P-16 | **Pengaturan → penilaian.masa_adaptasi_sampai** isi tanggal; catat temuan sebelum tanggal itu. Lalu kosongkan lagi. | Temuan tercatat **0 poin** (label "Masa adaptasi"). | |
 | P-17 | Setelah **25 Des 2026** (periode berakhir): **Tutup buku** (saat masih ada klarifikasi menunggu, lalu setelah diputuskan). | Ditolak bila ada klarifikasi; berhasil → nilai, kategori, peringkat terkunci; temuan baru/keputusan untuk periode itu ditolak; periode baru semua 100. | |
 
+## R. Riwayat — filter, cari nama, CRUD dengan jejak (Superadmin)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| R-01 | Menu **Riwayat** → Absensi → **Hari ini / Minggu ini / Bulan ini / Tanggal**. | Daftar & keterangan rentang berubah (Minggu = Senin–Minggu, Bulan = tgl 1–akhir). Tanggal: pilih tanggal di kalender. | |
+| R-02 | Ketik sebagian nama satpam di kolom **Cari nama satpam** (mis. "rob"). | Hanya baris Pak Robby yang tampil. | |
+| R-03 | Baris absen → **Ubah** → ganti jam (mis. jadi lebih telat) → tanpa alasan, lalu dengan alasan ≥ 10 huruf. | Tanpa alasan ditolak. Tersimpan: baris bertanda **dikoreksi**, status terlambat dihitung ulang, nilai satpam di Penilaian ikut berubah (T-01 ↔ T-02). | |
+| R-04 | Baris yang sama → **Jejak**. | Tampil: Dikoreksi, jam lama → jam baru, siapa, kapan, alasan. | |
+| R-05 | Baris → **Hapus** (isi alasan). | Hilang dari daftar; temuan berpoinnya dibatalkan (cek Penilaian). | |
+| R-06 | Centang **Tampilkan yang dibatalkan** → baris tadi → **Pulihkan**. | Tampil lagi, temuan berpoin kembali. Jejak: UBAH → BATAL → PULIH. | |
+| R-07 | Absensi → **Tambah** → pilih satpam + tanggal + shift yang tercatat mangkir → MASUK, jam, alasan. | Tersimpan bertanda **manual** (tanpa foto); jadwal tidak lagi mangkir; temuan T-03 −20 dibatalkan. Absen masuk ganda ditolak. | |
+| R-08 | Laporan → **Tambah** → pilih slot yang belum ada laporannya (mis. terlewat) → waktu, alasan. | Tersimpan; slot jadi Tepat waktu/Terlambat; T-06 (−5) diganti T-05 (−2) bila terlambat. | |
+| R-09 | Kendala → **Tambah**; lalu **Ubah** jenisnya. | Tersimpan & terkoreksi, keduanya tercatat di Jejak. | |
+| R-10 | Patroli / Serah terima. | Tidak ada tombol Tambah (wajib foto di lokasi); Ubah narasi/angka & Hapus tersedia. | |
+| R-11 | Login satpam → buka `/admin` atau panggil fitur riwayat. | Ditolak — CRUD riwayat hanya Superadmin. | |
+
+## N. Navigasi bawah
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| N-01 | Di HP, tekan & tahan lalu lepas tiap tombol bar bawah (satpam & Superadmin). | Tombol, ikon, dan bar **tidak bergeser/mengecil**; hanya warna berubah dan penanda menu aktif muncul. | |
+
 ---
 
 ## H. Naskah demo singkat (±15 menit, ke tim)

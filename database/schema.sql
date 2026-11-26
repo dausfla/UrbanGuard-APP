@@ -353,7 +353,7 @@ CREATE TABLE absensi (
   pengguna_id      BIGINT UNSIGNED NOT NULL,
   jenis            ENUM('MASUK','PULANG') NOT NULL,
   waktu_server     DATETIME NOT NULL,
-  berkas_id        BIGINT UNSIGNED NOT NULL,          -- swafoto
+  berkas_id        BIGINT UNSIGNED NULL,              -- swafoto (NULL = absen manual oleh Superadmin)
   lat              DECIMAL(10,7) NULL,
   lng              DECIMAL(10,7) NULL,
   akurasi_m        DECIMAL(8,2) NULL,
@@ -366,6 +366,9 @@ CREATE TABLE absensi (
   ditinjau_at      DATETIME NULL,
   catatan_tinjauan VARCHAR(255) NULL,
   klien_uuid       CHAR(36) NULL,
+  manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
+  dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
+  dibatalkan_at    DATETIME NULL,                     -- "dihapus" dari riwayat: disembunyikan, bisa dipulihkan
   PRIMARY KEY (id),
   UNIQUE KEY uq_absensi (jadwal_id, jenis),
   UNIQUE KEY uq_absensi_uuid (klien_uuid),
@@ -465,6 +468,9 @@ CREATE TABLE patroli (
   terlalu_singkat  TINYINT(1) NOT NULL DEFAULT 0,     -- < 10 menit -> antrean tinjauan (BR-09)
   tinjauan_status  ENUM('TIDAK_PERLU','MENUNGGU','DITERIMA','DIJADIKAN_TEMUAN') NOT NULL DEFAULT 'TIDAK_PERLU',
   klien_uuid       CHAR(36) NULL,
+  manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
+  dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
+  dibatalkan_at    DATETIME NULL,                     -- "dihapus" dari riwayat: disembunyikan, bisa dipulihkan
   -- Maksimal 1 patroli non-batal per slot.
   aktif_slot_key   BIGINT UNSIGNED GENERATED ALWAYS AS (IF(status <> 'DIBATALKAN', slot_laporan_id, NULL)) STORED,
   PRIMARY KEY (id),
@@ -530,6 +536,9 @@ CREATE TABLE laporan (
   menit_terlambat  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
   dikirim_at       DATETIME NOT NULL,                 -- waktu server
   klien_uuid       CHAR(36) NULL,
+  manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
+  dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
+  dibatalkan_at    DATETIME NULL,                     -- "dihapus" dari riwayat: disembunyikan, bisa dipulihkan
   PRIMARY KEY (id),
   UNIQUE KEY uq_laporan_slot (slot_laporan_id),
   UNIQUE KEY uq_laporan_uuid (klien_uuid),
@@ -571,6 +580,9 @@ CREATE TABLE kendala (
   narasi           TEXT NOT NULL,
   dibuat_at        DATETIME NOT NULL,
   klien_uuid       CHAR(36) NULL,
+  manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
+  dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
+  dibatalkan_at    DATETIME NULL,                     -- "dihapus" dari riwayat: disembunyikan, bisa dipulihkan
   PRIMARY KEY (id),
   UNIQUE KEY uq_kendala_uuid (klien_uuid),
   KEY ix_kendala_orang (pengguna_id, dibuat_at),
@@ -604,6 +616,9 @@ CREATE TABLE serah_terima (
   batas_konfirmasi_at DATETIME NOT NULL,              -- dikirim_at + 15 menit (FR-28)
   pengingat_at       DATETIME NULL,
   klien_uuid         CHAR(36) NULL,
+  manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
+  dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
+  dibatalkan_at    DATETIME NULL,                     -- "dihapus" dari riwayat: disembunyikan, bisa dipulihkan
   PRIMARY KEY (id),
   UNIQUE KEY uq_st_laporan (laporan_akhir_id),
   UNIQUE KEY uq_st_lama (jadwal_lama_id),
@@ -874,6 +889,24 @@ CREATE TABLE notifikasi (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- APPEND-ONLY (trigger di triggers.sql).
+-- Jejak CRUD modul Riwayat (Superadmin): tambah manual, koreksi, batal, pulih. Permanen (trigger).
+CREATE TABLE koreksi_riwayat (
+  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  proyek_id     BIGINT UNSIGNED NOT NULL,
+  entitas       VARCHAR(20) NOT NULL,                -- absensi | laporan | kendala | patroli | serah_terima
+  entitas_id    BIGINT UNSIGNED NOT NULL,
+  aksi          ENUM('TAMBAH','UBAH','BATAL','PULIH') NOT NULL,
+  sebelum_json  JSON NULL,
+  sesudah_json  JSON NULL,
+  alasan        TEXT NOT NULL,
+  oleh          BIGINT UNSIGNED NOT NULL,
+  dibuat_at     DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  KEY ix_koreksi_entitas (entitas, entitas_id),
+  CONSTRAINT fk_koreksi_proyek FOREIGN KEY (proyek_id) REFERENCES proyek(id),
+  CONSTRAINT fk_koreksi_oleh   FOREIGN KEY (oleh)      REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE audit_log (
   id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   proyek_id     BIGINT UNSIGNED NULL,

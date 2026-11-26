@@ -143,7 +143,7 @@ try {
   await buka('jadwal'); await shot(B, 'admin-jadwal');
   await B.evaluate(() => { const d = Alpine.$data(document.body); d.pilihSel(d.jd.g.satpam[0], 27); }); await sleep(500); await shot(B, 'admin-jadwal-edit'); await B.keyboard.press('Escape');
   await buka('foto'); await B.evaluate(async () => { const d = Alpine.$data(document.body); d.fu.unit = 'A1'; d.fu.dari = '2026-11-17'; d.fu.sampai = '2026-11-18'; await d.cariFoto(); }); await sleep(1500); await shot(B, 'admin-foto-unit');
-  await buka('riwayat'); await B.evaluate(async () => { const d = Alpine.$data(document.body); d.rw.jenis = 'patroli'; d.rw.tanggal = '2026-11-17'; await d.muatRiwayat(); }); await sleep(900); await shot(B, 'admin-riwayat');
+  await buka('riwayat'); await B.evaluate(async () => { const d = Alpine.$data(document.body); d.rw.jenis = 'patroli'; d.rw.rentang = 'tanggal'; d.rw.tanggal = '2026-11-17'; await d.muatRiwayat(); }); await sleep(900); await shot(B, 'admin-riwayat');
   await B.evaluate(async () => { const d = Alpine.$data(document.body); await d.detailPatroli(d.rw.data.find((x) => x.kondisi === 'ADA_TEMUAN')?.id || d.rw.data[0].id); }); await sleep(1800); await shot(B, 'admin-patroli-detail'); await B.keyboard.press('Escape');
   await B.evaluate(() => { Alpine.$data(document.body).rw.pat = null; });
   await buka('tinjauan'); await shot(B, 'admin-tinjauan');

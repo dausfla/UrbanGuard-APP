@@ -234,16 +234,16 @@ button,a,label,[role=switch],.chip,.c{touch-action:manipulation}
 img{-webkit-touch-callout:none}
 html{overscroll-behavior-y:none}
 .nav-b{background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px)}
-.nav-b button svg{transition:transform .15s ease}
-.nav-b button:active svg{transform:scale(.86)}
-.nav-b button.on::before{content:"";position:absolute;top:3px;left:50%;width:58px;height:32px;margin-left:-29px;border-radius:16px;background:var(--info-bg);z-index:-1;animation:ug-pil .22s ease-out}
+/* tombol navigasi bawah TIDAK boleh bergerak/berubah ukuran saat ditekan: umpan balik hanya warna */
+.nav-b button,.nav-b button svg{transform:none!important;transition:color .15s ease,opacity .15s ease}
+.nav-b button:active{opacity:.65}
+.nav-b button.on::before{content:"";position:absolute;top:3px;left:50%;width:58px;height:32px;margin-left:-29px;border-radius:16px;background:var(--info-bg);z-index:-1;animation:ug-pudar .18s ease-out}
 .list-row,.set-row{transition:transform .12s ease,background-color .12s ease}
 .list-row:active,.set-row:active{transform:scale(.985);background:var(--surface-2)}
 .icon-btn:active{transform:scale(.9)}
 @keyframes ug-masuk{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes ug-naik{from{transform:translateY(100%)}to{transform:none}}
 @keyframes ug-pudar{from{opacity:0}to{opacity:1}}
-@keyframes ug-pil{from{transform:scaleX(.4);opacity:0}to{transform:none;opacity:1}}
 @keyframes ug-putar{to{transform:rotate(360deg)}}
 .page,.content>section{animation:ug-masuk .22s ease-out both}
 .scrim{animation:ug-pudar .18s ease-out}
@@ -284,3 +284,17 @@ tr.klik:hover td{background:var(--surface-2)}
 .aspek-chip>span{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:5px 0;text-align:center;font-size:.82rem;font-variant-numeric:tabular-nums}
 .aspek-chip>span.kurang{background:var(--warn-bg);border-color:transparent;color:var(--warn);font-weight:700}
 .aspek-baris .row>b{white-space:nowrap;flex:0 0 auto}.aspek-baris .row>span{min-width:0}
+/* ruang scrollbar selalu dipesan: bar bawah & isi tidak bergeser ke samping saat halaman berganti pendek/panjang */
+html{scrollbar-gutter:stable}
+/* ---------- riwayat: filter & aksi CRUD ---------- */
+.rw-alat{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rw-rentang{grid-template-columns:repeat(4,minmax(0,1fr))!important;flex:1 1 360px;min-width:0}
+.rw-rentang button{min-height:44px;font-size:.9rem}
+.rw-alat input[type=date]{width:auto;min-height:48px}
+.rw-cari{flex:1 1 220px;min-width:0}.rw-cari input{width:100%}
+.rw-batal{min-height:44px}
+.rw-tanda{display:inline-flex;gap:4px;margin-left:6px;flex-wrap:wrap;vertical-align:middle}
+.rw-aksi{gap:6px;flex-wrap:wrap}.rw-aksi .btn{min-height:40px}
+tr.rw-batal-baris td{opacity:.55}tr.rw-batal-baris td:last-child{opacity:1}
+tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
+@media (max-width:719px){.rw-alat>*{flex:1 1 100%}.rw-alat .btn{width:100%}}

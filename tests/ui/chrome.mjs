@@ -161,6 +161,13 @@ for (const nama of daftar) {
     ok(await page.evaluate(() => { const k = document.querySelector('.nilai-kartu'); return !!k && /100/.test(k.innerText) && /nilai saya/i.test(k.innerText); }), 'beranda: kartu "Nilai saya" (mulai 100)');
     await tap(page, 'Nilai saya', { opsi: { tunggu: 400 } }); ok(await tungguTeks(page, 'Nilai per aspek') && await teksAda(page, 'Temuan saya'), 'layar Nilai Saya: per aspek + daftar temuan');
     await sleep(400); await shot(page, `${nama}-15-nilai`); await audit(page, 'nilai saya');
+    if (VIEWPORTS[nama].width < 1000 || true) { // tombol navigasi bawah tidak boleh bergeser saat ditekan/diklik
+      const pos = () => page.evaluate(() => [...document.querySelectorAll('.nav-b button')].filter((e) => e.getBoundingClientRect().width).map((e) => { const r = e.getBoundingClientRect(), s = e.querySelector('svg').getBoundingClientRect(); return [r.left, r.top, r.width, s.left, s.top, s.width].map(Math.round).join(','); }).join('|'));
+      const awal = await pos(); const jd = await page.evaluateHandle(() => [...document.querySelectorAll('.nav-b button')].find((e) => /Jadwal/.test(e.textContent)));
+      const bx = await jd.boundingBox(); await page.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await page.mouse.down(); await sleep(100); const tekan = await pos(); await page.mouse.up(); await sleep(700); const sesudah = await pos();
+      ok(awal && awal === tekan && awal === sesudah, 'tombol navigasi bawah tidak bergeser saat ditekan & sesudah diklik', JSON.stringify({ awal, tekan, sesudah }).substring(0, 300));
+      await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
+    }
     for (const [t, key] of [['Jadwal', 'jadwal'], ['Notifikasi', 'notif'], ['Kendala', 'kendala']]) { await tap(page, t); await sleep(500); await shot(page, `${nama}-12-${key}`); await audit(page, key); }
     await tap(page, 'Pengaturan'); await sleep(400); await shot(page, `${nama}-13-pengaturan`);
     // --- rasa aplikasi native: tombol Kembali, animasi, tarik-untuk-segarkan ---
@@ -216,6 +223,26 @@ for (const nama of daftar) {
     ok(await A.evaluate(() => Alpine.$data(document.body).fu.hasil?.jumlah) === 1, 'pencarian foto unit A1 → 1 foto');
     await A.evaluate(async () => { const d = Alpine.$data(document.body); d.buka('riwayat'); d.rw.jenis = 'patroli'; await d.muatRiwayat(); await d.detailPatroli(d.rw.data[0].id); }); await sleep(1500); await shot(A, `${nama}-26-admin-patroli-detail`); await audit(A, 'detail patroli');
     await A.evaluate(() => { Alpine.$data(document.body).rw.pat = null; }); await sleep(200); await shot(A, `${nama}-27-admin-riwayat`); await audit(A, 'admin riwayat');
+    // --- Riwayat: filter, cari nama, CRUD dengan jejak ---
+    await A.evaluate(async () => { const d = Alpine.$data(document.body); d.rw.jenis = 'absensi'; d.rw.rentang = 'hari'; d.rw.cari = ''; await d.muatRiwayat(); }); await sleep(400);
+    ok(await A.evaluate(() => Alpine.$data(document.body).rw.data.length >= 1 && /Hari ini/.test(document.body.innerText)), 'riwayat: filter Hari ini menampilkan absensi');
+    await tapDalam(A, '', 'Bulan ini').catch(async () => { await A.evaluate(() => { const b = [...document.querySelectorAll('.rw-rentang button')].find((x) => /Bulan/.test(x.textContent)); b.click(); }); });
+    ok(await tunggu(A, () => Alpine.$data(document.body).rw.info?.label === 'Bulan ini'), 'riwayat: tombol "Bulan ini" mengganti rentang');
+    await A.click('.rw-cari input'); await A.type('.rw-cari input', 'satu'); await sleep(1100);
+    ok(await A.evaluate(() => { const d = Alpine.$data(document.body).rw.data; return d.length >= 1 && d.every((x) => /Satu/.test(x.nama)); }), 'riwayat: cari nama satpam menyaring baris');
+    await shot(A, `${nama}-44-admin-riwayat-filter`); await audit(A, 'riwayat filter');
+    await A.evaluate(() => { const d = Alpine.$data(document.body); d.bukaUbahRiwayat(d.rw.data[0]); }); await sleep(400);
+    ok(await A.evaluate(() => !!document.querySelector('#rf-waktu_server') && !!document.querySelector('#rf-al')), 'riwayat: form UBAH (jam absen + alasan wajib)');
+    await shot(A, `${nama}-45-admin-riwayat-ubah`); await audit(A, 'riwayat ubah');
+    await A.evaluate(() => { const d = Alpine.$data(document.body); d.rf.v.waktu_server = d.rf.v.waktu_server.substring(0, 14) + '00'; d.rf.v.alasan = 'Koreksi jam dari rekaman CCTV gerbang.'; }); await tap(A, 'Simpan koreksi', { opsi: { tunggu: 1200 } });
+    ok(await tunggu(A, () => !Alpine.$data(document.body).rf.buka && Alpine.$data(document.body).rw.data.some((x) => x.dikoreksi_at)), 'riwayat: koreksi tersimpan & baris bertanda "dikoreksi"');
+    await A.evaluate(() => { const d = Alpine.$data(document.body); return d.jejakRiwayat(d.rw.data.find((x) => x.dikoreksi_at)); }); await sleep(500);
+    ok(await tungguTeks(A, 'Dikoreksi') && await A.evaluate(() => /→/.test(document.body.innerText)), 'riwayat: Jejak menampilkan nilai lama → baru'); await shot(A, `${nama}-46-admin-riwayat-jejak`);
+    await A.evaluate(() => { Alpine.$data(document.body).rw.jejak = null; }); await sleep(200);
+    await A.evaluate(() => { const d = Alpine.$data(document.body); d.rw.cari = ''; d.rw.jenis = 'kendala'; return d.muatRiwayat(); }); await sleep(300);
+    await A.evaluate(() => Alpine.$data(document.body).bukaTambahRiwayat()); await sleep(800);
+    ok(await A.evaluate(() => document.querySelectorAll('#rf-s option').length >= 4 && !!document.querySelector('#rf-k')), 'riwayat: form TAMBAH (pilih satpam, jenis, waktu, alasan)');
+    await shot(A, `${nama}-47-admin-riwayat-tambah`); await audit(A, 'riwayat tambah'); await A.evaluate(() => { Alpine.$data(document.body).rf.buka = false; }); await sleep(200);
     await buka('cek'); await sleep(600); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek');
     if (lebar < 1000) { await tap(A, 'Menu', { exact: true }); await sleep(400); await shot(A, `${nama}-29-admin-menu`); await A.keyboard.press('Escape'); }
     // superadmin

@@ -170,16 +170,28 @@
         <div class="empty card" x-show="fu.hasil && !fu.hasil.jumlah"><svg class="i"><use href="#i-image"/></svg><div>Tidak ada foto untuk unit & tanggal ini.</div></div>
       </section>
 
-      <!-- ===== RIWAYAT ===== -->
+      <!-- ===== RIWAYAT: baca + CRUD dengan jejak (khusus Superadmin) ===== -->
       <section x-show="tab==='riwayat'" class="stack">
-        <div class="row wrap">
-          <div class="chips" style="padding:0"><template x-for="j in [['absensi','Absensi'],['patroli','Patroli'],['laporan','Laporan'],['serah-terima','Serah terima'],['kendala','Kendala']]"><button class="chip" style="min-width:auto" :class="rw.jenis===j[0]?'cur':''" @click="rw.jenis=j[0];muatRiwayat()" x-text="j[1]"></button></template></div>
-          <input type="date" style="width:auto" x-model="rw.tanggal" @change="muatRiwayat()" aria-label="Tanggal">
+        <div class="chips" style="padding:0"><template x-for="j in [['absensi','Absensi'],['patroli','Patroli'],['laporan','Laporan'],['serah-terima','Serah terima'],['kendala','Kendala']]"><button class="chip" style="min-width:auto" :class="rw.jenis===j[0]?'cur':''" @click="rw.jenis=j[0];muatRiwayat()" x-text="j[1]"></button></template></div>
+        <div class="rw-alat">
+          <div class="seg rw-rentang" role="group" aria-label="Rentang waktu"><template x-for="o in [['hari','Hari ini'],['minggu','Minggu ini'],['bulan','Bulan ini'],['tanggal','Tanggal']]"><button type="button" :class="rw.rentang===o[0]?'on':''" @click="rw.rentang=o[0];muatRiwayat()" x-text="o[1]"></button></template></div>
+          <input type="date" x-show="rw.rentang==='tanggal'" x-model="rw.tanggal" @change="muatRiwayat()" aria-label="Tanggal">
+          <div class="input-wrap rw-cari"><svg class="i"><use href="#i-search"/></svg><input type="search" placeholder="Cari nama satpam" aria-label="Cari nama satpam" x-model="rw.cari" @input.debounce.400ms="muatRiwayat()"></div>
+          <label class="row sm rw-batal" style="gap:8px;cursor:pointer"><input type="checkbox" x-model="rw.batal" @change="muatRiwayat()" style="width:20px;height:20px">Tampilkan yang dibatalkan</label>
+          <button class="btn btn-primary" x-show="rw.info?.boleh_tambah" @click="bukaTambahRiwayat()"><svg class="i"><use href="#i-plus"/></svg>Tambah</button>
         </div>
-        <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><template x-for="k in rwKolom"><th x-text="k.replace(/_/g,' ')"></th></template></tr></thead><tbody>
-          <template x-for="r in rw.data" :key="r.id"><tr :class="rw.jenis==='patroli'?'klik':''" @click="rw.jenis==='patroli' && detailPatroli(r.id)"><template x-for="k in rwKolom"><td :data-l="k.replace(/_/g,' ')" x-text="r[k] ?? '—'"></td></template></tr></template>
-          <tr x-show="!rw.data.length"><td :colspan="rwKolom.length" class="muted">Tidak ada data pada tanggal ini.</td></tr></tbody></table></div></div>
-        <div class="xs muted" x-show="rw.jenis==='patroli'">Klik baris patroli untuk melihat 13 foto.</div>
+        <div class="xs muted" x-show="rw.info" x-text="rw.info ? rw.info.label+' ('+(rw.info.dari===rw.info.sampai?rw.info.dari:rw.info.dari+' s.d. '+rw.info.sampai)+') · '+rw.info.jumlah+' data'+(rw.cari?' · nama mengandung “'+rw.cari+'”':'') : ''"></div>
+        <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><template x-for="k in rwKolom"><th x-text="k.replace(/_/g,' ')"></th></template><th>Aksi</th></tr></thead><tbody>
+          <template x-for="r in rw.data" :key="r.id"><tr :class="[rw.jenis==='patroli'?'klik':'', r.dibatalkan_at?'rw-batal-baris':'']" @click="rw.jenis==='patroli' && detailPatroli(r.id)">
+            <template x-for="k in rwKolom"><td :data-l="k.replace(/_/g,' ')"><span x-text="r[k] ?? '—'"></span>
+              <template x-if="k==='nama'"><span class="rw-tanda"><span class="pill xs" x-show="+r.manual">manual</span><span class="pill info xs" x-show="r.dikoreksi_at">dikoreksi</span><span class="pill bad xs" x-show="r.dibatalkan_at">dibatalkan</span></span></template></td></template>
+            <td data-l="Aksi" @click.stop><div class="row rw-aksi">
+              <button class="btn btn-sm" x-show="!r.dibatalkan_at" @click="bukaUbahRiwayat(r)" :aria-label="'Ubah '+r.nama"><svg class="i"><use href="#i-sliders"/></svg>Ubah</button>
+              <button class="btn btn-sm" x-show="!r.dibatalkan_at" style="color:var(--bad)" @click="batalRiwayat(r)" :aria-label="'Hapus '+r.nama"><svg class="i"><use href="#i-x"/></svg>Hapus</button>
+              <button class="btn btn-sm" x-show="r.dibatalkan_at" @click="pulihRiwayat(r)"><svg class="i"><use href="#i-refresh"/></svg>Pulihkan</button>
+              <button class="btn btn-sm btn-ghost" @click="jejakRiwayat(r)" aria-label="Jejak perubahan"><svg class="i"><use href="#i-file"/></svg>Jejak</button></div></td></tr></template>
+          <tr x-show="!rw.data.length"><td :colspan="rwKolom.length+1" class="muted">Tidak ada data pada rentang ini.</td></tr></tbody></table></div></div>
+        <div class="xs muted">Ubah = koreksi (nilai lama tetap tersimpan di <b>Jejak</b>). Hapus = dibatalkan: disembunyikan dari riwayat &amp; temuan berpoinnya ikut dibatalkan; bisa dipulihkan. Semua wajib alasan.<span x-show="rw.jenis==='patroli'"> Klik baris patroli untuk melihat 13 foto.</span><span x-show="rw.jenis==='patroli'||rw.jenis==='serah-terima'"> Patroli &amp; serah terima tidak bisa ditambah manual (wajib foto di lokasi).</span></div>
       </section>
 
       <!-- ===== TINJAUAN ===== -->
@@ -405,6 +417,45 @@
 </template>
 
 <!-- lightbox -->
+<!-- form tambah / ubah riwayat -->
+<div class="scrim" x-show="rf.buka" x-cloak @click.self="rf.buka=false" @keydown.escape.window="rf.buka=false"><form class="sheet stack" @submit.prevent="simpanRiwayat()" role="dialog" aria-label="Form riwayat">
+  <div class="row between"><h2 x-text="(rf.mode==='tambah'?'Tambah ':'Ubah ')+({absensi:'absensi','patroli':'patroli',laporan:'laporan','serah-terima':'serah terima',kendala:'kendala'}[rf.jenis]||'')"></h2><button type="button" class="icon-btn plain" @click="rf.buka=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="sm muted" x-show="rf.mode==='ubah'" x-text="rf.row ? rf.row.nama+' · '+rf.row.waktu : ''"></div>
+  <template x-if="rf.mode==='tambah'"><div class="stack">
+    <div class="grid g2"><div class="field"><label for="rf-s">Satpam</label><select id="rf-s" x-model="rf.v.pengguna_id" @change="muatOpsiRiwayat()"><option value="">— pilih —</option><template x-for="s in (rf.opsi.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select></div>
+      <div class="field" x-show="rf.jenis!=='kendala'"><label for="rf-t">Tanggal shift</label><input id="rf-t" type="date" x-model="rf.v.tanggal" @change="muatOpsiRiwayat()"></div></div>
+    <template x-if="rf.jenis==='absensi'"><div class="grid g2">
+      <div class="field"><label for="rf-j">Shift</label><select id="rf-j" x-model="rf.v.jadwal_id"><option value="">— pilih —</option><template x-for="j in (rf.opsi.jadwal||[])"><option :value="j.id" x-text="j.kode_shift+' · '+(j.pos||'')+' · '+j.mulai_at.substring(5,16)+' ('+j.status.toLowerCase()+(+j.ada_masuk?', sudah masuk':'')+(+j.ada_pulang?', sudah pulang':'')+')'"></option></template></select></div>
+      <div class="field"><label for="rf-a">Jenis absen</label><select id="rf-a" x-model="rf.v.jenis"><option value="MASUK">Masuk</option><option value="PULANG">Pulang</option></select></div></div></template>
+    <template x-if="rf.jenis==='laporan'"><div class="field"><label for="rf-sl">Slot laporan (belum ada laporan)</label><select id="rf-sl" x-model="rf.v.slot_id"><option value="">— pilih —</option><template x-for="s in (rf.opsi.slot||[])"><option :value="s.id" x-text="s.jenis+' · '+s.jam_lapor.substring(5,16)+' · shift '+s.kode_shift+' · '+s.status.replace('_',' ').toLowerCase()"></option></template></select></div></template>
+    <template x-if="rf.jenis==='kendala'"><div class="field"><label for="rf-k">Jenis kendala</label><select id="rf-k" x-model="rf.v.jenis"><option value="HP_MATI">HP mati / baterai habis</option><option value="SINYAL">Sinyal / kuota</option><option value="MENANGANI_KEJADIAN">Menangani kejadian</option><option value="SAKIT">Sakit</option><option value="LAINNYA">Lainnya</option></select></div></template>
+    <template x-if="rf.jenis==='laporan'"><div class="field"><label for="rf-ko">Kondisi</label><select id="rf-ko" x-model="rf.v.kondisi"><option value="AMAN">AMAN</option><option value="ADA_TEMUAN">ADA TEMUAN</option></select></div></template>
+    <template x-if="rf.jenis!=='absensi'"><div class="field"><label for="rf-n" x-text="rf.jenis==='kendala'?'Uraian kendala':'Narasi (opsional)'"></label><textarea id="rf-n" x-model="rf.v.narasi"></textarea></div></template>
+    <div class="field"><label for="rf-w" x-text="{absensi:'Waktu absen',laporan:'Waktu laporan dikirim',kendala:'Waktu kejadian'}[rf.jenis]"></label><input id="rf-w" type="datetime-local" x-model="rf.v.waktu"></div>
+  </div></template>
+  <template x-if="rf.mode==='ubah'"><div class="stack"><template x-for="f in rf.fields" :key="f.k"><div class="field"><label :for="'rf-'+f.k" x-text="f.l"></label>
+    <template x-if="f.t==='dt'"><input :id="'rf-'+f.k" type="datetime-local" x-model="rf.v[f.k]"></template>
+    <template x-if="f.t==='num'"><input :id="'rf-'+f.k" type="number" min="0" x-model="rf.v[f.k]"></template>
+    <template x-if="f.t==='area'"><textarea :id="'rf-'+f.k" x-model="rf.v[f.k]"></textarea></template>
+    <template x-if="f.t==='kondisi'"><select :id="'rf-'+f.k" x-model="rf.v[f.k]"><option value="AMAN">AMAN</option><option value="ADA_TEMUAN">ADA TEMUAN</option></select></template>
+    <template x-if="f.t==='kendala'"><select :id="'rf-'+f.k" x-model="rf.v[f.k]"><option value="HP_MATI">HP mati / baterai habis</option><option value="SINYAL">Sinyal / kuota</option><option value="MENANGANI_KEJADIAN">Menangani kejadian</option><option value="SAKIT">Sakit</option><option value="LAINNYA">Lainnya</option></select></template>
+  </div></template></div></template>
+  <div class="field"><label for="rf-al">Alasan (wajib, tercatat di jejak)</label><textarea id="rf-al" x-model="rf.v.alasan" placeholder="Minimal 10 karakter, mis. &quot;HP satpam mati, absen dikonfirmasi via telepon&quot;"></textarea></div>
+  <p class="err" x-show="rf.err" x-text="rf.err"></p>
+  <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat" x-text="rf.mode==='tambah'?'Simpan data baru':'Simpan koreksi'"></button>
+</form></div>
+
+<!-- jejak perubahan riwayat -->
+<div class="scrim" x-show="rw.jejak" x-cloak @click.self="rw.jejak=null" @keydown.escape.window="rw.jejak=null"><div class="sheet stack" role="dialog" aria-label="Jejak perubahan">
+  <div class="row between"><h2>Jejak perubahan</h2><button class="icon-btn plain" @click="rw.jejak=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="sm muted" x-text="rw.jejak?.judul"></div>
+  <div class="muted sm" x-show="rw.jejak && !rw.jejak.data.length">Belum pernah diubah. Data asli dari aplikasi.</div>
+  <template x-for="(j,i) in (rw.jejak?.data||[])" :key="i"><div class="kotak">
+    <div class="row between"><b x-text="{TAMBAH:'Ditambah manual',UBAH:'Dikoreksi',BATAL:'Dibatalkan (dihapus)',PULIH:'Dipulihkan'}[j.aksi]"></b><span class="xs muted" x-text="tglJam(j.waktu)+' · '+j.oleh"></span></div>
+    <template x-for="[k,v] in Object.entries(j.sesudah||{})"><div class="xs mono" x-text="k+': '+(j.sebelum && k in j.sebelum ? (j.sebelum[k]??'—')+' → ' : '')+(v??'—')"></div></template>
+    <div class="sm" x-text="'Alasan: '+j.alasan"></div></div></template>
+</div></div>
+
 <!-- rincian nilai satpam -->
 <div class="scrim" x-show="nl.detail" x-cloak @click.self="nl.detail=null" @keydown.escape.window="nl.detail=null"><div class="sheet stack" style="max-width:720px" role="dialog" aria-label="Rincian nilai">
   <template x-if="nl.detail"><div class="stack">

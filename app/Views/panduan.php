@@ -266,7 +266,11 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <h3>4.4 Riwayat</h3>
 <div class="step"><div>
-<p>Pilih jenis (<b>Absensi, Patroli, Laporan, Serah terima, Kendala</b>) dan tanggal. Pada <b>Patroli</b>, klik barisnya untuk melihat <b>13 foto + foto temuan + narasi</b> dan catatan tambahan.</p></div>
+<p>Pilih jenis (<b>Absensi, Patroli, Laporan, Serah terima, Kendala</b>), lalu rentang <b>Hari ini / Minggu ini / Bulan ini / Tanggal</b>, dan ketik <b>nama satpam</b> untuk menyaring. Pada <b>Patroli</b>, klik barisnya untuk melihat <b>13 foto + foto temuan + narasi</b>.</p>
+<ul><li><b>Tambah</b> (Absensi, Laporan, Kendala): mencatat manual, mis. absen saat HP satpam mati atau laporan yang masuk lewat WhatsApp. Absen masuk manual pada shift yang tercatat mangkir otomatis membatalkan temuan mangkir. Patroli &amp; serah terima tidak bisa ditambah manual (wajib foto di lokasi).</li>
+<li><b>Ubah</b>: koreksi data (mis. jam absen, kondisi/narasi laporan, angka paket). Status tepat waktu/terlambat dan temuan berpoin dihitung ulang otomatis. <b>Nilai lama tetap tersimpan</b>.</li>
+<li><b>Hapus</b>: data <b>dibatalkan</b>, tidak dihapus permanen. Hilang dari riwayat &amp; temuan berpoinnya ikut dibatalkan. Centang <b>Tampilkan yang dibatalkan</b> lalu <b>Pulihkan</b> bila keliru.</li>
+<li><b>Jejak</b>: siapa, kapan, alasan, dan nilai sebelum → sesudah. Semua aksi wajib alasan; jejak tidak bisa dihapus.</li></ul></div>
 <div class="two"><figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-riwayat.jpg" alt="Riwayat"></figure><figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-patroli-detail.jpg" alt="Detail patroli"></figure></div></div>
 
 <h3>4.5 Antrean Tinjauan</h3>

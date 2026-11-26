@@ -12,12 +12,12 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('admin', () => ({
     UG, view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
-    rw: { jenis: 'absensi', tanggal: '', data: [], pat: null }, tj: null, cekRiwayat: [], pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
+    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get tabsNav() { return ['dashboard', 'penilaian', 'jadwal', 'tinjauan'].map((k) => SEMUA.find((t) => t.k === k)); },
     get tabAktif() { return SEMUA.find((t) => t.k === this.tab) || SEMUA[0]; },
-    get rwKolom() { return { absensi: ['jam', 'nama', 'pos', 'jenis', 'status_waktu', 'jarak_m', 'tinjauan_status'], patroli: ['mulai', 'nama', 'pos', 'slot', 'status', 'kondisi', 'durasi', 'catatan'], laporan: ['jam', 'nama', 'pos', 'jenis', 'kondisi', 'status_waktu', 'catatan'], 'serah-terima': ['jam', 'dari', 'ke', 'pos', 'status', 'paket_sisa', 'catatan_penerima'], kendala: ['jam', 'nama', 'jenis', 'narasi'] }[this.rw.jenis]; },
+    get rwKolom() { return { absensi: ['waktu', 'nama', 'pos', 'jenis', 'status_waktu', 'jarak_m', 'tinjauan_status'], patroli: ['waktu', 'nama', 'pos', 'slot', 'status', 'kondisi', 'durasi'], laporan: ['waktu', 'nama', 'pos', 'jenis', 'kondisi', 'status_waktu', 'catatan'], 'serah-terima': ['waktu', 'nama', 'ke', 'pos', 'status', 'paket_sisa', 'catatan_penerima'], kendala: ['waktu', 'nama', 'jenis', 'narasi'] }[this.rw.jenis]; },
     get bertugas() { return (this.d?.pos || []).reduce((n, p) => n + p.petugas.length, 0); },
     get sedangPatroli() { return (this.d?.pos || []).reduce((n, p) => n + p.petugas.filter((o) => o.status === 'PATROLI').length, 0); },
     get posKosong() { return (this.d?.pos || []).some((p) => !p.petugas.length); },
@@ -78,9 +78,61 @@ document.addEventListener('alpine:init', () => {
     cariFoto() { return this.c(async () => { this.fu.hasil = await UG.api('GET', 'admin/foto-unit?unit=' + encodeURIComponent(this.fu.unit) + '&dari=' + this.fu.dari + '&sampai=' + this.fu.sampai); }); },
 
     /* riwayat */
-    muatRiwayat() { this.rw.pat = null; return this.c(async () => { const r = await UG.api('GET', 'admin/riwayat/' + this.rw.jenis + '?tanggal=' + this.rw.tanggal); this.rw.data = r.data.map((x) => ({ ...x, jam: (x.waktu_server || x.dikirim_at || x.dibuat_at || '').substring(11, 16), mulai: (x.mulai_at || '').substring(11, 16), durasi: x.durasi_detik != null ? Math.round(x.durasi_detik / 6) / 10 + ' mnt' : '' })); }); },
+    muatRiwayat() {
+      this.rw.pat = null; const r = this.rw;
+      const q = new URLSearchParams({ rentang: r.rentang, cari: r.cari.trim() }); if (r.rentang === 'tanggal') q.set('tanggal', r.tanggal); if (r.batal) q.set('batal', '1');
+      return this.c(async () => {
+        const d = await UG.api('GET', 'admin/riwayat/' + r.jenis + '?' + q.toString());
+        r.info = { label: d.label, dari: d.dari, sampai: d.sampai, jumlah: d.jumlah, boleh_tambah: d.boleh_tambah };
+        r.data = d.data.map((x) => ({ ...x, _waktu: x.waktu, waktu: r.rentang === 'hari' || r.rentang === 'tanggal' ? (x.waktu || '').substring(11, 16) : this.tglJam(x.waktu), durasi: x.durasi_detik != null ? Math.round(x.durasi_detik / 6) / 10 + ' mnt' : '' }));
+      });
+    },
+    /* CRUD riwayat (Superadmin) */
+    keDt: (s) => (s ? s.substring(0, 16).replace(' ', 'T') : ''),
+    async bukaTambahRiwayat() {
+      const hari = UG.clock.fmt().substring(0, 10);
+      this.rf = { buka: true, mode: 'tambah', jenis: this.rw.jenis, row: null, fields: [], v: { pengguna_id: '', tanggal: hari, jadwal_id: '', slot_id: '', jenis: this.rw.jenis === 'kendala' ? 'HP_MATI' : 'MASUK', kondisi: 'AMAN', narasi: '', waktu: UG.clock.fmt().substring(0, 16).replace(' ', 'T'), alasan: '' }, awal: {}, opsi: {}, err: '' };
+      return this.muatOpsiRiwayat();
+    },
+    muatOpsiRiwayat() {
+      const v = this.rf.v; const q = new URLSearchParams({ tanggal: v.tanggal || '' }); if (v.pengguna_id) q.set('pengguna_id', v.pengguna_id);
+      return this.c(async () => { this.rf.opsi = await UG.api('GET', 'admin/riwayat-opsi?' + q.toString()); v.jadwal_id = ''; v.slot_id = ''; });
+    },
+    bukaUbahRiwayat(r) {
+      const F = {
+        absensi: [{ k: 'waktu_server', l: 'Waktu absen', t: 'dt', src: '_waktu' }],
+        patroli: [{ k: 'kondisi', l: 'Kondisi', t: 'kondisi' }, { k: 'narasi', l: 'Narasi temuan', t: 'area' }],
+        laporan: [{ k: 'kondisi', l: 'Kondisi', t: 'kondisi' }, { k: 'narasi', l: 'Narasi', t: 'area' }, { k: 'paket_belum_diambil', l: 'Paket belum diambil', t: 'num' }, { k: 'dikirim_at', l: 'Waktu dikirim (status tepat/terlambat dihitung ulang)', t: 'dt', src: '_waktu' }],
+        'serah-terima': [['paket_masuk', 'Paket masuk'], ['paket_diambil', 'Paket diambil'], ['paket_sisa', 'Paket sisa'], ['pintu_kamar_dibukakan', 'Pintu kamar dibukakan'], ['jumlah_tamu', 'Jumlah tamu']].map(([k, l]) => ({ k, l, t: 'num' })).concat([{ k: 'kejadian_teks', l: 'Kejadian', t: 'area' }, { k: 'pesan_petugas_baru', l: 'Pesan untuk petugas baru', t: 'area' }]),
+        kendala: [{ k: 'jenis', l: 'Jenis kendala', t: 'kendala' }, { k: 'narasi', l: 'Uraian', t: 'area' }],
+      }[this.rw.jenis].filter((f) => !(this.rw.jenis === 'laporan' && r.jenis === 'AKHIR' && f.k === 'kondisi'));
+      const v = { alasan: '' }; F.forEach((f) => { const x = r[f.src || f.k]; v[f.k] = f.t === 'dt' ? this.keDt(x) : (x ?? ''); });
+      this.rf = { buka: true, mode: 'ubah', jenis: this.rw.jenis, row: r, fields: F, v, awal: { ...v }, opsi: {}, err: '' };
+    },
+    simpanRiwayat() {
+      const f = this.rf; f.err = '';
+      let body;
+      if (f.mode === 'ubah') { body = { alasan: f.v.alasan }; f.fields.forEach((x) => { if (String(f.v[x.k] ?? '') !== String(f.awal[x.k] ?? '')) body[x.k] = f.v[x.k]; }); if (Object.keys(body).length === 1) { f.err = 'Belum ada yang diubah.'; return; } }
+      else body = { ...f.v };
+      return this.c(async () => {
+        try { await UG.api(f.mode === 'ubah' ? 'PUT' : 'POST', 'admin/riwayat/' + f.jenis + (f.mode === 'ubah' ? '/' + f.row.id : ''), { json: body }); }
+        catch (e) { f.err = e.pesan || 'Gagal menyimpan.'; return; }
+        f.buka = false; this.ok(f.mode === 'ubah' ? 'Koreksi tersimpan. Nilai lama tetap ada di Jejak.' : 'Data baru tersimpan (manual).'); await this.muatRiwayat();
+      });
+    },
+    async batalRiwayat(r) {
+      const a = await UG.isian({ judul: 'Hapus data ini?', label: 'Data disembunyikan dari riwayat & temuan berpoinnya dibatalkan. Bisa dipulihkan. Alasan (wajib):', min: 10, multiline: true, ya: 'Hapus', bahaya: true });
+      if (a === null) return;
+      return this.c(async () => { await UG.api('POST', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/batal', { json: { alasan: a } }); this.ok('Data dihapus (dibatalkan). Centang "Tampilkan yang dibatalkan" untuk memulihkan.'); await this.muatRiwayat(); });
+    },
+    async pulihRiwayat(r) {
+      const a = await UG.isian({ judul: 'Pulihkan data ini?', label: 'Data tampil lagi & temuan berpoin terkait dibuat ulang. Alasan (wajib):', min: 10, multiline: true, ya: 'Pulihkan' });
+      if (a === null) return;
+      return this.c(async () => { await UG.api('POST', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/pulih', { json: { alasan: a } }); this.ok('Data dipulihkan.'); await this.muatRiwayat(); });
+    },
+    jejakRiwayat(r) { return this.c(async () => { this.rw.jejak = { judul: r.nama + ' · ' + r.waktu, data: await UG.api('GET', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/jejak') }; }); },
     detailPatroli(id) { return this.c(async () => { this.rw.pat = await UG.api('GET', 'admin/patroli/' + id); }); },
-    async lihatPatroli(r) { this.buka('riwayat'); this.rw.jenis = 'patroli'; this.rw.tanggal = r.mulai_at.substring(0, 10); await this.muatRiwayat(); this.detailPatroli(r.id); },
+    async lihatPatroli(r) { this.buka('riwayat'); this.rw.jenis = 'patroli'; this.rw.rentang = 'tanggal'; this.rw.tanggal = r.mulai_at.substring(0, 10); this.rw.cari = ''; await this.muatRiwayat(); this.detailPatroli(r.id); },
 
     /* penilaian kinerja (PRD §13) */
     angka: (n) => (Math.round(+n * 100) / 100).toLocaleString('id-ID'),

@@ -10,6 +10,7 @@ use App\Services\JadwalService;
 use App\Services\PatroliService;
 use App\Services\PenilaianService;
 use App\Services\PresenceService;
+use App\Services\RiwayatService;
 use App\Services\SerahTerimaService;
 use App\Support\Ctx;
 use App\Support\Tx;
@@ -42,8 +43,8 @@ class AdminController extends ApiController
             )->getResultArray();
             $cek = $db->query("SELECT t.id,t.cek_id,t.dikirim_at,t.batas_at,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.status='MENUNGGU' AND t.batas_at>? ORDER BY t.batas_at", [$pid, $now])->getResultArray();
             $antrean = [
-                'absen_di_luar_area' => $db->table('absensi')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU'])->countAllResults(),
-                'patroli_singkat'    => $db->table('patroli')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU'])->countAllResults(),
+                'absen_di_luar_area' => $db->table('absensi')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU', 'dibatalkan_at' => null])->countAllResults(),
+                'patroli_singkat'    => $db->table('patroli')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU', 'dibatalkan_at' => null])->countAllResults(),
                 'cek_di_luar_area'   => $db->table('cek_kehadiran_target')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU'])->countAllResults(),
             ];
 
@@ -128,7 +129,7 @@ class AdminController extends ApiController
                 "SELECT f.id AS foto_id, f.berkas_id, f.diambil_at, DATE_FORMAT(f.diambil_at,'%H:%i') AS jam, u.kode AS unit, pg.nama_lengkap AS petugas, ps.kode AS pos, f.patroli_id, b.lat, b.lng
                  FROM foto_patroli f JOIN unit u ON u.id=f.unit_id JOIN patroli pa ON pa.id=f.patroli_id JOIN pengguna pg ON pg.id=pa.pengguna_id
                  JOIN pos ps ON ps.id=pa.pos_id JOIN berkas b ON b.id=f.berkas_id AND b.dihapus_at IS NULL
-                 WHERE f.proyek_id=? AND u.kode=? AND f.diambil_at >= ? AND f.diambil_at < ? + INTERVAL 1 DAY ORDER BY f.diambil_at LIMIT 500",
+                 WHERE f.proyek_id=? AND pa.dibatalkan_at IS NULL AND u.kode=? AND f.diambil_at >= ? AND f.diambil_at < ? + INTERVAL 1 DAY ORDER BY f.diambil_at LIMIT 500",
                 [$this->proyek(), $kode, $dari, $sampai]
             )->getResultArray();
 
@@ -142,26 +143,46 @@ class AdminController extends ApiController
     }
 
     // ---- Riwayat (FR-45 dasar)
+    // ---- Riwayat: baca + CRUD dengan jejak (RiwayatService)
     public function riwayat(string $jenis)
     {
-        return $this->run(function () use ($jenis) {
-            $db  = db_connect();
-            $in  = $this->in();
-            $tgl = (string) ($in['tanggal'] ?? ClockService::now()->format('Y-m-d'));
-            $pid = $this->proyek();
-            $map = [
-                'absensi' => ["SELECT a.id,a.jenis,a.waktu_server,a.status_waktu,a.menit_terlambat,a.jarak_m,a.di_luar_area,a.tinjauan_status,a.berkas_id,u.nama_lengkap AS nama,p.kode AS pos FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id JOIN jadwal j ON j.id=a.jadwal_id JOIN pos p ON p.id=j.pos_id WHERE a.proyek_id=? AND DATE(a.waktu_server)=? ORDER BY a.id DESC", [$pid, $tgl]],
-                'patroli' => ["SELECT pa.id,pa.status,pa.mulai_at,pa.selesai_at,pa.durasi_detik,pa.kondisi,pa.melebihi_batas,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,s.jenis AS slot FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id JOIN slot_laporan s ON s.id=pa.slot_laporan_id WHERE pa.proyek_id=? AND DATE(pa.mulai_at)=? ORDER BY pa.id DESC", [$pid, $tgl]],
-                'laporan' => ["SELECT l.id,l.jenis,l.kondisi,l.status_waktu,l.menit_terlambat,l.dikirim_at,l.narasi,u.nama_lengkap AS nama,p.kode AS pos,(SELECT COUNT(*) FROM catatan_tambahan c WHERE c.laporan_id=l.id) AS catatan FROM laporan l JOIN pengguna u ON u.id=l.pengguna_id JOIN pos p ON p.id=l.pos_id WHERE l.proyek_id=? AND DATE(l.dikirim_at)=? ORDER BY l.id DESC", [$pid, $tgl]],
-                'serah-terima' => ["SELECT st.id,st.status,st.dikirim_at,st.dikonfirmasi_at,st.catatan_penerima,st.paket_masuk,st.paket_diambil,st.paket_sisa,st.pintu_kamar_dibukakan,st.jumlah_tamu,st.foto_rak_berkas_id,ul.nama_lengkap AS dari,ub.nama_lengkap AS ke,p.kode AS pos FROM serah_terima st JOIN jadwal jl ON jl.id=st.jadwal_lama_id JOIN pengguna ul ON ul.id=jl.pengguna_id LEFT JOIN jadwal jb ON jb.id=st.jadwal_baru_id LEFT JOIN pengguna ub ON ub.id=jb.pengguna_id JOIN pos p ON p.id=st.pos_id WHERE st.proyek_id=? AND DATE(st.dikirim_at)=? ORDER BY st.id DESC", [$pid, $tgl]],
-                'kendala' => ["SELECT k.id,k.jenis,k.narasi,k.dibuat_at,u.nama_lengkap AS nama FROM kendala k JOIN pengguna u ON u.id=k.pengguna_id WHERE k.proyek_id=? AND DATE(k.dibuat_at)=? ORDER BY k.id DESC", [$pid, $tgl]],
-            ];
-            if (! isset($map[$jenis])) {
-                throw new BusinessException('JENIS', 'Jenis riwayat tidak dikenal.', 404);
-            }
+        return $this->run(fn () => $this->ok(RiwayatService::daftar($this->proyek(), $jenis, $this->in())));
+    }
 
-            return $this->ok(['tanggal' => $tgl, 'data' => $db->query($map[$jenis][0], $map[$jenis][1])->getResultArray()]);
+    public function riwayatOpsi()
+    {
+        return $this->run(function () {
+            $in = $this->in();
+            $t = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($in['tanggal'] ?? '')) ? $in['tanggal'] : ClockService::now()->format('Y-m-d');
+            $satpam = db_connect()->query("SELECT p.id, p.nama_lengkap AS nama FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.peran='SATPAM' AND p.deleted_at IS NULL ORDER BY p.nama_lengkap", [$this->proyek()])->getResultArray();
+
+            return $this->ok(['satpam' => $satpam] + (! empty($in['pengguna_id']) ? RiwayatService::opsi($this->proyek(), (int) $in['pengguna_id'], $t) : ['jadwal' => [], 'slot' => []]));
         });
+    }
+
+    public function riwayatTambah(string $jenis)
+    {
+        return $this->run(fn () => $this->ok(RiwayatService::tambah($this->proyek(), $jenis, $this->in()), 201));
+    }
+
+    public function riwayatUbah(string $jenis, int $id)
+    {
+        return $this->run(fn () => $this->ok(RiwayatService::ubah($this->proyek(), $jenis, $id, $this->in())));
+    }
+
+    public function riwayatBatal(string $jenis, int $id)
+    {
+        return $this->run(fn () => $this->ok(RiwayatService::batal($this->proyek(), $jenis, $id, $this->in())));
+    }
+
+    public function riwayatPulih(string $jenis, int $id)
+    {
+        return $this->run(fn () => $this->ok(RiwayatService::batal($this->proyek(), $jenis, $id, $this->in(), true)));
+    }
+
+    public function riwayatJejak(string $jenis, int $id)
+    {
+        return $this->run(fn () => $this->ok(RiwayatService::jejak($this->proyek(), $jenis, $id)));
     }
 
     public function patroliDetail(int $id)
@@ -183,8 +204,8 @@ class AdminController extends ApiController
             $pid = $this->proyek();
 
             return $this->ok([
-                'absensi' => $db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama,a.lat,a.lng FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' ORDER BY a.id", [$pid])->getResultArray(),
-                'patroli' => $db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,u.nama_lengkap AS nama,p.kode AS pos FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' ORDER BY pa.id", [$pid])->getResultArray(),
+                'absensi' => $db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama,a.lat,a.lng FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray(),
+                'patroli' => $db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,u.nama_lengkap AS nama,p.kode AS pos FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray(),
                 'cek' => $db->query("SELECT t.id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
             ]);
         });

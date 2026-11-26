@@ -59,7 +59,7 @@ class LaporanService
         $rows = $db->query(
             "SELECT l.id, l.jenis, l.kondisi, l.status_waktu, l.dikirim_at, p.kode AS pos,
                     (SELECT COUNT(*) FROM catatan_tambahan c WHERE c.laporan_id=l.id) AS catatan
-             FROM laporan l JOIN pos p ON p.id=l.pos_id WHERE l.pengguna_id=? ORDER BY l.id DESC LIMIT 20",
+             FROM laporan l JOIN pos p ON p.id=l.pos_id WHERE l.pengguna_id=? AND l.dibatalkan_at IS NULL ORDER BY l.id DESC LIMIT 20",
             [$uid]
         )->getResultArray();
 

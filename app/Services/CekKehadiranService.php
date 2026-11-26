@@ -100,6 +100,10 @@ class CekKehadiranService
     private static function buatTarget(int $cekId, int $pid, array $o, string $now, int $mnt): void
     {
         $db = db_connect();
+        // idempoten: cek yang dipicu ulang tidak boleh membuat target ganda (uq_cekt) / notifikasi dobel
+        if ($db->table('cek_kehadiran_target')->where(['cek_id' => $cekId, 'pengguna_id' => $o['pengguna_id']])->countAllResults()) {
+            return;
+        }
         $db->table('cek_kehadiran_target')->insert([
             'proyek_id' => $pid, 'cek_id' => $cekId, 'pengguna_id' => $o['pengguna_id'], 'jadwal_id' => $o['jadwal_id'], 'pos_id' => $o['pos_id'],
             'status' => 'MENUNGGU', 'dikirim_at' => $now, 'batas_at' => ClockService::plus($now, "+{$mnt} minutes"),

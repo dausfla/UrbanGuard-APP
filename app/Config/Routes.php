@@ -75,7 +75,13 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
         $routes->get('foto-unit', 'AdminController::fotoUnit');
         $routes->get('unit', 'AdminController::unitDaftar');
+        $routes->get('riwayat-opsi', 'AdminController::riwayatOpsi');
         $routes->get('riwayat/(:segment)', 'AdminController::riwayat/$1');
+        $routes->post('riwayat/(:segment)', 'AdminController::riwayatTambah/$1');
+        $routes->put('riwayat/(:segment)/(:num)', 'AdminController::riwayatUbah/$1/$2');
+        $routes->post('riwayat/(:segment)/(:num)/batal', 'AdminController::riwayatBatal/$1/$2');
+        $routes->post('riwayat/(:segment)/(:num)/pulih', 'AdminController::riwayatPulih/$1/$2');
+        $routes->get('riwayat/(:segment)/(:num)/jejak', 'AdminController::riwayatJejak/$1/$2');
         $routes->get('patroli/(:num)', 'AdminController::patroliDetail/$1');
         $routes->get('tinjauan', 'AdminController::tinjauan');
         $routes->post('tinjauan/(:segment)/(:num)', 'AdminController::tinjauanPutus/$1/$2');

@@ -1,0 +1,51 @@
+# Urban Guard — Sistem Informasi Kinerja Satpam (Tahap 1)
+
+PWA + API untuk Casa Nawasena (RBK Land). Acuan: PRD-UG-2026-V1.1. Rancangan: [docs/01-arsitektur.md](docs/01-arsitektur.md).
+
+> **Panduan pengguna** (bahasa awam, lengkap dengan screenshot): buka **`/panduan`** di aplikasi (tanpa login), atau tombol "Panduan penggunaan" di halaman login. Bisa dicetak ke PDF dari browser. Screenshot dibuat ulang dengan `tests/ui/panduan.sh` (memakai salinan DB `urbanguard_panduan`) bila tampilan berubah.
+
+> **Alur disederhanakan (26 Nov 2026, keputusan PO).** Hanya **2 peran: Superadmin & Satpam** (peran Admin dihapus). Satpam cukup 5 langkah: **Absen masuk → Mulai patroli (tiap jam patroli) → Jaga pos → Kirim laporan akhir → Absen pulang**. Dihapus: izin keluar pos & persetujuan rekan (BR-06/07), urutan Pos 1 dulu (BR-08), kunci pulang menunggu DITERIMA + laporan awal pengganti (BR-13), dan kunci patroli awal menunggu serah terima. Cek kehadiran acak tetap ada. Detail: [docs/01-arsitektur.md §0](docs/01-arsitektur.md).
+
+> **Penilaian kinerja (PRD §13) aktif.** Periode 26–25 (pertama 26 Nov – 25 Des 2026), 100 poin per periode (A 20 · B 30 · C 20 · D 15 · E 15), temuan otomatis & manual, klarifikasi 3 hari, keputusan GM, tutup buku. Satpam: menu **Nilai**; Superadmin: **Penilaian Kinerja** + kartu di Dashboard. DB lama: jalankan `database/migrasi/2026-11-26-penilaian.sql`. Uji fungsional: [docs/02-test-case-uji-fungsional.md](docs/02-test-case-uji-fungsional.md).
+
+## Kebutuhan
+- **PHP 8.2+** (diuji 8.3) dengan ekstensi `intl mbstring gd mysqli openssl curl zip gmp`. CodeIgniter 4.7.
+- MySQL 8 / MariaDB 10.4+ (diuji MariaDB 10.4 XAMPP). Akun DB perlu hak `TRIGGER`.
+- **HTTPS wajib di server/HP sungguhan** — kamera (`getUserMedia`), GPS, Service Worker, dan Web Push hanya jalan di konteks aman. `localhost` dikecualikan.
+
+## Menjalankan (lokal)
+```bash
+composer install                       # jika vendor/ belum ada
+mysql -uroot -e "CREATE DATABASE urbanguard CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+for f in schema triggers seed_casa_nawasena; do mysql -uroot urbanguard < database/$f.sql; done
+php spark ug:seed-users --demo         # akun contoh (GANTI sebelum dipakai sungguhan)
+php spark serve                        # http://localhost:8080  — SATU pintu login untuk semua peran
+while true; do php spark ug:tick; sleep 60; done   # penjadwal; produksi: cron tiap menit
+```
+Salin `env` → `.env` dan sesuaikan DB/`app.baseURL`. Web Push: `php spark ug:vapid` lalu isi `ug.vapid*` di `.env`.
+
+Login = **username + password** untuk semua peran (tanpa PIN), **satu halaman login di `/`**: satpam otomatis masuk aplikasi satpam, Superadmin otomatis diarahkan ke `/admin`. Akun contoh untuk DB uji (`--demo`): `superadmin` / `Demo#Uji-2026` · `satpam1`..`satpam5` / `uji-satpam-26`. **Password akun di server sungguhan tidak dicantumkan di repo** — diberikan terpisah oleh Superadmin. Setelah idle 12 jam, password diminta ulang.
+
+**Kunci perangkat (1 akun satpam = 1 HP, FR-02)** dapat dimatikan sementara di Pengaturan → `keamanan.kunci_perangkat`. Bawaan seed: **aktif**. Database pengembangan saat ini: **mati** (permintaan PO, agar tim bebas mencoba). **Nyalakan sebelum go-live.**
+
+**Sebelum satpam memakai:** isi koordinat Pos 1 + radius (Pengaturan), konfirmasi daftar unit & urutan rute (`titik_foto`), ganti semua password.
+
+## Pengujian
+```bash
+tests/e2e/jalankan.sh      # 163 uji backend: 1 hari kerja penuh dengan jam simulasi (header X-UG-Now)
+(cd tests/ui && npm install) && tests/ui/chrome.sh [hp-kecil hp hp-landscape tablet laptop layar-lebar]
+                           # Chrome ASLI di 6 ukuran layar: kamera palsu (getUserMedia sungguhan), GPS tiruan,
+                           # alur satpam + superadmin, cek overflow/tap target/galat console, screenshot ke writable/shots/
+```
+Keduanya memakai database terpisah `urbanguard_test` (dihapus otomatis setelah selesai) dan menolak berjalan bila server tidak memakainya. Variabel `UG_DB`, `UG_NO_THROTTLE`, `UG_NOW`, header `X-UG-Now` **hanya berlaku di luar `production`**. Butuh Google Chrome terpasang (`UG_CHROME` untuk lokasi lain).
+
+## Data dummy (untuk melihat sistem "sudah berjalan")
+```bash
+php spark ug:seed-users --demo --satpam=2        # DB kosong + 2 satpam
+env CI_ENVIRONMENT=development UG_NO_THROTTLE=1 php spark serve --port 8090 &
+UG_BASE=http://localhost:8090 php tools/isi-dummy.php   # ±14 hari lewat API asli + jam simulasi
+```
+Jangan jalankan `ug:tick` waktu-nyata selama pengisian (ia akan menandai jadwal lampau sebagai mangkir). Koordinat Pos 1 dummy adalah **fiktif**; ganti di Pengaturan.
+
+## Struktur
+`app/Services` (semua aturan bisnis) · `app/Controllers/Api` (tipis) · `app/Filters` (auth, RBAC, device lock, gerbang cek kehadiran) · `public/assets/js` + `css/ug.css` (PWA, sistem desain sendiri tanpa framework CSS) · `database/` (DDL, trigger, seed) · `tests/`.

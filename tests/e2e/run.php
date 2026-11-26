@@ -1,0 +1,772 @@
+<?php
+/**
+ * E2E Urban Guard — Tahap 1. Satu hari kerja penuh dengan jam simulasi (header X-UG-Now).
+ * Jalankan: tests/e2e/jalankan.sh   (memakai DB terpisah urbanguard_test)
+ */
+require __DIR__ . '/../../vendor/autoload.php';
+
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+date_default_timezone_set('Asia/Jakarta');
+$BASE = getenv('UG_BASE') ?: 'http://localhost:8089';
+$PHPBIN = getenv('UG_PHP') ?: PHP_BINARY;
+$ROOT = realpath(__DIR__ . '/../..');
+$TMP = $ROOT . '/writable/tmp-e2e';
+@mkdir($TMP, 0775, true);
+
+$pass = 0; $fail = 0; $gagal = [];
+$TOK = []; $DEV = []; $IDS = [];
+$db = new mysqli('127.0.0.1', 'root', '', 'urbanguard_test', 3306);
+$db->query("SET time_zone='+07:00'");
+
+function q(string $sql): array { global $db; $r = $db->query($sql); return $r instanceof mysqli_result ? $r->fetch_all(MYSQLI_ASSOC) : []; }
+function q1(string $sql): ?array { return q($sql)[0] ?? null; }
+function ok($cond, string $label, $detail = ''): void
+{
+    global $pass, $fail, $gagal;
+    if ($cond) { $pass++; echo "  \033[32m✓\033[0m $label\n"; }
+    else { $fail++; $gagal[] = $label; echo "  \033[31m✗ $label\033[0m " . (is_string($detail) ? $detail : json_encode($detail, JSON_UNESCAPED_UNICODE)) . "\n"; }
+}
+function section(string $t): void { echo "\n\033[1m== $t\033[0m\n"; }
+function uuid(): string { $d = random_bytes(16); $d[6] = chr(ord($d[6]) & 0x0f | 0x40); $d[8] = chr(ord($d[8]) & 0x3f | 0x80); return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($d), 4)); }
+
+function http(string $method, string $path, array $o = []): array
+{
+    global $BASE;
+    $ch = curl_init($BASE . '/api/v1/' . ltrim($path, '/'));
+    $h = ['Accept: application/json'];
+    if (!empty($o['token'])) $h[] = 'Authorization: Bearer ' . $o['token'];
+    if (!empty($o['device'])) $h[] = 'X-Device-Token: ' . $o['device'];
+    if (!empty($o['now'])) $h[] = 'X-UG-Now: ' . $o['now'];
+    $opt = [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => 60, CURLOPT_HEADER => true];
+    if (isset($o['json'])) { $h[] = 'Content-Type: application/json'; $opt[CURLOPT_POSTFIELDS] = json_encode($o['json']); }
+    elseif (isset($o['form'])) { $opt[CURLOPT_POSTFIELDS] = $o['form']; }
+    $opt[CURLOPT_HTTPHEADER] = $h;
+    curl_setopt_array($ch, $opt);
+    $raw = curl_exec($ch);
+    $hs = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $hdr = substr($raw, 0, $hs); $body = substr($raw, $hs);
+    curl_close($ch);
+    return ['s' => $code, 'j' => json_decode($body, true), 'raw' => $body, 'hdr' => $hdr, 'kode' => json_decode($body, true)['kode'] ?? null, 'd' => json_decode($body, true)['data'] ?? null];
+}
+
+function jpg(bool $besar = false): string
+{
+    global $TMP;
+    $im = imagecreatetruecolor(640, 480);
+    for ($i = 0; $i < 40; $i++) {
+        imagefilledrectangle($im, random_int(0, 600), random_int(0, 440), random_int(40, 640), random_int(40, 480), imagecolorallocate($im, random_int(0, 255), random_int(0, 255), random_int(0, 255)));
+    }
+    $f = $TMP . '/' . bin2hex(random_bytes(6)) . '.jpg';
+    imagejpeg($im, $f, 70);
+    return $f;
+}
+function foto(): CURLFile { return new CURLFile(jpg(), 'image/jpeg', 'foto.jpg'); }
+
+/** login (bila perlu pada jam simulasi) */
+function lg(string $u, string $now, ?string $pw = null): array
+{
+    global $TOK, $DEV;
+    static $kata = ['superadmin' => 'Demo#Uji-2026'];
+    $pw ??= $kata[$u] ?? 'uji-satpam-26';
+    $r = http('POST', 'auth/login', ['json' => ['username' => $u, 'password' => $pw, 'info_perangkat' => 'uji-' . $u], 'device' => $DEV[$u] ?? null, 'now' => $now]);
+    if ($r['s'] === 200) {
+        $TOK[$u] = $r['d']['token'];
+        if (!empty($r['d']['device_token'])) $DEV[$u] = $r['d']['device_token'];
+    }
+    return $r;
+}
+function api(string $u, string $method, string $path, array $o = [], ?string $now = null): array
+{
+    global $TOK, $DEV;
+    return http($method, $path, $o + ['token' => $TOK[$u] ?? null, 'device' => $DEV[$u] ?? null, 'now' => $now]);
+}
+function beranda(string $u, string $now): array { return api($u, 'GET', 'satpam/beranda', [], $now)['d'] ?? []; }
+function aksi(array $b, string $kode): ?array { foreach ($b['semua_aksi'] ?? [] as $a) if ($a['kode'] === $kode) return $a; return null; }
+function tick(string $now): array
+{
+    global $PHPBIN, $ROOT;
+    $out = shell_exec('cd ' . escapeshellarg($ROOT) . ' && env CI_ENVIRONMENT=development UG_DB=urbanguard_test UG_NOW=' . escapeshellarg($now) . ' ' . escapeshellarg($PHPBIN) . ' spark ug:tick 2>&1');
+    $lines = array_values(array_filter(explode("\n", trim((string) $out))));
+    return json_decode(end($lines) ?: '[]', true) ?: ['raw' => $out];
+}
+function t(string $d, string $hm): string { return strlen($hm) === 5 ? "$d $hm:00" : "$d $hm"; }
+const NEAR = ['lat' => -6.2005, 'lng' => 106.816666, 'akurasi' => 12];
+const FAR = ['lat' => -6.2036, 'lng' => 106.816666, 'akurasi' => 20];
+
+function absenMasuk(string $u, string $now, array $geo = NEAR, ?string $uuid = null): array
+{
+    $b = beranda($u, $now);
+    return api($u, 'POST', 'satpam/absen/masuk', ['form' => $geo + ['jadwal_id' => $b['jadwal']['id'] ?? 0, 'foto' => foto(), 'klien_uuid' => $uuid ?? uuid(), 'watermark' => $u]], $now);
+}
+function uploadTitik(string $u, int $pid, array $titik, string $now): void
+{
+    foreach ($titik as $t) {
+        $r = api($u, 'POST', "satpam/patroli/$pid/foto", ['form' => NEAR + ['titik_id' => $t['id'], 'foto' => foto(), 'klien_uuid' => uuid()]], $now);
+        if ($r['s'] !== 200) { echo "   upload gagal: " . json_encode($r['j']) . "\n"; }
+    }
+}
+/** Seluruh patroli (alur sederhana): tombol MULAI PATROLI -> foto semua titik -> selesai. Tanpa izin rekan. */
+function patroliPenuh(string $u, string $tMulai, string $tSelesai, string $kondisi = 'AMAN', int $paket = 0): array
+{
+    $a = aksi(beranda($u, $tMulai), 'MULAI_PATROLI');
+    $m = api($u, 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $a['data']['slot_id'] ?? 0]], $tMulai);
+    $pid = $m['d']['id'] ?? 0;
+    uploadTitik($u, $pid, $m['d']['titik'] ?? [], $tMulai);
+    $r = api($u, 'POST', "satpam/patroli/$pid/selesai", ['json' => ['kondisi' => $kondisi, 'paket_belum_diambil' => $paket, 'klien_uuid' => uuid()]], $tSelesai);
+    return ['a' => $a, 'm' => $m, 'pid' => $pid, 'r' => $r];
+}
+
+// ===================================================================
+$D0 = date('Y-m-d');
+$D1 = date('Y-m-d', strtotime('+1 day'));
+$D2 = date('Y-m-d', strtotime('+2 day'));
+$D3 = date('Y-m-d', strtotime('+3 day'));
+echo "Hari uji: D0=$D0  D1=$D1\n";
+
+// PENGAMAN: server harus menulis ke urbanguard_test, bukan DB asli.
+if ((int) q1('SELECT COUNT(*) c FROM pengguna')['c'] < 6) { fwrite(STDERR, "ABORT: urbanguard_test belum berisi akun demo.\n"); exit(2); }
+$antes = (int) q1('SELECT COUNT(*) c FROM percobaan_login')['c'];
+http('POST', 'auth/login', ['json' => ['username' => 'tidak.ada', 'password' => 'salahsalah']]);
+if ((int) q1('SELECT COUNT(*) c FROM percobaan_login')['c'] !== $antes + 1) { fwrite(STDERR, "ABORT: server TIDAK memakai urbanguard_test. Uji dihentikan agar DB asli aman.\n"); exit(2); }
+
+section('AUTH — login, lockout, device lock (FR-01..04, TC-14)');
+$r = lg('satpam1', t($D0, '06:00'), 'passwordsalah');
+ok($r['s'] === 401 && $r['kode'] === 'KREDENSIAL_SALAH', 'Password salah ditolak 401');
+$r = lg('superadmin', t($D0, '06:00'));
+ok($r['s'] === 200 && $r['d']['pengguna']['peran'] === 'SUPERADMIN', 'Superadmin login (username + password saja)');
+$r2 = http('POST', 'auth/login', ['json' => ['username' => 'superadmin', 'password' => '']]);
+ok($r2['s'] === 401, 'Password kosong ditolak');
+foreach (q('SELECT id,username FROM pengguna') as $u) $IDS[$u['username']] = (int) $u['id'];
+$r = api('superadmin', 'POST', 'superadmin/pengguna', ['json' => ['username' => 'uji.kunci', 'nama' => 'Uji Kunci', 'peran' => 'SATPAM', 'password' => 'abc']], t($D0, '06:00'));
+ok($r['s'] === 422 && $r['kode'] === 'PASSWORD', 'Password satpam < 6 karakter ditolak');
+$r = api('superadmin', 'POST', 'superadmin/pengguna', ['json' => ['username' => 'uji.kunci', 'nama' => 'Uji Kunci', 'peran' => 'SATPAM', 'password' => 'uji12345']], t($D0, '06:00'));
+ok($r['s'] === 201, 'Superadmin membuat akun satpam');
+$IDS['uji.kunci'] = $r['d']['id'];
+for ($i = 1; $i <= 4; $i++) $x = lg('uji.kunci', t($D0, '06:00'), 'salah12345');
+ok($x['s'] === 401, '4 salah masih 401');
+$x = lg('uji.kunci', t($D0, '06:00'), 'salah12345');
+ok($x['s'] === 423 && $x['kode'] === 'AKUN_TERKUNCI', '5 salah -> akun terkunci 423 (NFR-05)');
+$x = lg('uji.kunci', t($D0, '06:05'), 'uji12345');
+ok($x['s'] === 423, 'Password benar pun ditolak saat terkunci');
+$x = lg('uji.kunci', t($D0, '06:16'), 'uji12345');
+ok($x['s'] === 200, 'Setelah 15 menit bisa login lagi');
+
+$r = lg('satpam1', t($D0, '06:00'));
+ok($r['s'] === 200 && !empty($r['d']['device_token']), 'Satpam1 login pertama: perangkat terdaftar');
+$tokenAwalSatpam1 = $TOK['satpam1']; $devAwal = $DEV['satpam1'];
+$r = http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'now' => t($D0, '06:01')]);
+ok($r['s'] === 403 && $r['kode'] === 'PERANGKAT_TERKUNCI', 'TC-14: login dari HP kedua ditolak');
+$r = http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'device' => str_repeat('a', 64), 'now' => t($D0, '06:01')]);
+ok($r['s'] === 403, 'Token perangkat palsu ditolak');
+$r = api('superadmin', 'POST', 'superadmin/pengguna/' . $IDS['satpam1'] . '/reset-perangkat', ['json' => ['alasan' => 'x']], t($D0, '06:02'));
+ok($r['s'] === 422, 'Reset perangkat wajib alasan');
+$r = api('superadmin', 'POST', 'superadmin/pengguna/' . $IDS['satpam1'] . '/reset-perangkat', ['json' => ['alasan' => 'HP lama rusak']], t($D0, '06:02'));
+ok($r['s'] === 200, 'Superadmin mereset perangkat');
+$r = http('GET', 'satpam/beranda', ['token' => $tokenAwalSatpam1, 'device' => $devAwal, 'now' => t($D0, '06:03')]);
+ok($r['s'] === 401 || $r['s'] === 403, 'Sesi lama langsung tidak berlaku setelah reset', $r['kode']);
+unset($DEV['satpam1']);
+$r = lg('satpam1', t($D0, '06:03'));
+ok($r['s'] === 200 && !empty($DEV['satpam1']) && $DEV['satpam1'] !== $devAwal, 'Login di HP baru berhasil setelah reset');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PERANGKAT_DIRESET'")['c'] === 1, 'Reset perangkat tercatat di audit_log');
+
+section('RBAC (server-side)');
+ok(api('satpam1', 'GET', 'admin/dashboard', [], t($D0, '06:05'))['s'] === 403, 'Satpam tidak bisa akses endpoint admin');
+ok(api('superadmin', 'GET', 'satpam/beranda', [], t($D0, '06:05'))['s'] === 403, 'Superadmin tidak memakai endpoint satpam');
+ok(api('satpam1', 'GET', 'superadmin/pengguna', [], t($D0, '06:05'))['s'] === 403, 'Satpam tidak bisa akses endpoint superadmin');
+ok((int) q1("SELECT COUNT(*) c FROM pengguna WHERE peran NOT IN ('SATPAM','SUPERADMIN')")['c'] === 0, 'Hanya ada 2 peran: Superadmin & Satpam');
+ok(http('GET', 'satpam/beranda')['s'] === 401, 'Tanpa token = 401');
+
+section('SESI — idle 12 jam minta password ulang (FR-01)');
+lg('satpam1', t($D0, '06:10'));
+$r = api('satpam1', 'GET', 'satpam/beranda', [], t($D0, '19:30'));
+ok($r['s'] === 401 && $r['kode'] === 'PASSWORD_REQUIRED', 'Idle > 12 jam -> PASSWORD_REQUIRED');
+$r = api('satpam1', 'POST', 'auth/unlock', ['json' => ['password' => 'salahsalah']], t($D0, '19:30'));
+ok($r['s'] === 401, 'Password unlock salah ditolak');
+$r = api('satpam1', 'POST', 'auth/unlock', ['json' => ['password' => 'uji-satpam-26']], t($D0, '19:30'));
+ok($r['s'] === 200, 'Unlock dengan password benar');
+ok(api('satpam1', 'GET', 'satpam/beranda', [], t($D0, '19:31'))['s'] === 200, 'Setelah unlock sesi aktif lagi');
+
+section('JADWAL (FR-05, FR-06, FR-07)');
+$jd = static function (string $u, string $tgl, string $kode, array $extra = []) use ($IDS) {
+    return api('superadmin', 'PUT', 'admin/jadwal', ['json' => ['pengguna_id' => $IDS[$u], 'tanggal' => $tgl, 'kode' => $kode] + $extra], t(date('Y-m-d'), '06:20'));
+};
+foreach ([[$D0, ['satpam1' => 'P', 'satpam2' => 'M', 'satpam3' => 'L', 'satpam4' => 'OFF', 'satpam5' => 'OFF']], [$D1, ['satpam4' => 'P', 'satpam5' => 'L', 'satpam1' => 'M', 'satpam2' => 'OFF', 'satpam3' => 'OFF']]] as [$tgl, $map]) {
+    foreach ($map as $u => $k) { $r = $jd($u, $tgl, $k); if ($r['s'] !== 200) echo "   jadwal gagal $u $tgl: " . json_encode($r['j']) . "\n"; }
+}
+$j = q("SELECT j.kode_shift,p.kode pos,j.mulai_at,j.selesai_at,(SELECT COUNT(*) FROM slot_laporan s WHERE s.jadwal_id=j.id) slot FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id LEFT JOIN pos p ON p.id=j.pos_id WHERE u.username IN ('satpam1','satpam2','satpam3') AND j.tanggal='$D0' ORDER BY u.username");
+ok($j[0]['pos'] === 'POS1' && $j[0]['mulai_at'] === "$D0 08:00:00" && $j[0]['selesai_at'] === "$D0 20:00:00" && (int) $j[0]['slot'] === 3, 'P: Pos 1, 08–20, 3 slot');
+ok($j[1]['pos'] === 'POS1' && $j[1]['mulai_at'] === "$D0 20:00:00" && $j[1]['selesai_at'] === "$D1 08:00:00" && (int) $j[1]['slot'] === 3, 'M: Pos 1, 20–08 (lewat tengah malam), 3 slot');
+ok($j[2]['pos'] === 'POS2' && $j[2]['mulai_at'] === "$D0 08:00:00" && $j[2]['selesai_at'] === "$D1 08:00:00" && (int) $j[2]['slot'] === 5, 'L: Pos 2, 24 jam, 5 slot');
+$sl = q("SELECT jenis,jam_lapor,batas_kirim_at FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id JOIN pengguna u ON u.id=j.pengguna_id WHERE u.username='satpam3' AND j.tanggal='$D0' ORDER BY jam_lapor");
+ok(count($sl) === 5 && $sl[3]['jam_lapor'] === "$D1 02:00:00" && $sl[0]['batas_kirim_at'] === "$D0 09:00:00", 'Slot L: 08,14,20,02(+1 hari),08; batas kirim = jam lapor + 60 menit');
+ok($jd('satpam1', $D0, 'P')['d']['berubah'] === false, 'Set ulang nilai sama = tidak berubah');
+ok($jd('satpam1', date('Y-m-d', strtotime('-3 day')), 'P')['kode'] === 'JADWAL_LAMPAU', 'Tanggal lampau ditolak');
+ok($jd('satpam4', $D2, 'P')['s'] === 200, 'Input P utk D2');
+$r = $jd('satpam4', $D2, 'M', ['jenis' => 'TUKAR']);
+ok($r['s'] === 422 && $r['kode'] === 'ALASAN_WAJIB', 'Tukar shift wajib alasan (FR-06)');
+$r = $jd('satpam4', $D2, 'M', ['jenis' => 'TUKAR', 'alasan' => 'Tukar dengan satpam1']);
+ok($r['s'] === 200 && (int) q1("SELECT COUNT(*) c FROM slot_laporan WHERE jadwal_id={$r['d']['id']}")['c'] === 3, 'Tukar P->M: slot dibuat ulang (3 slot)');
+$r = $jd('satpam4', $D2, 'OFF', ['jenis' => 'SAKIT', 'alasan' => 'Sakit', 'jenis_off' => 'SAKIT']);
+ok($r['s'] === 200 && (int) q1("SELECT COUNT(*) c FROM slot_laporan WHERE jadwal_id={$r['d']['id']}")['c'] === 0, 'OFF: slot dihapus');
+ok((int) q1("SELECT COUNT(*) c FROM jadwal_perubahan WHERE alasan='Tukar dengan satpam1'")['c'] === 1, 'Riwayat perubahan jadwal tersimpan');
+$g = api('superadmin', 'GET', 'admin/jadwal?bulan=' . date('Y-m'), [], t($D0, '06:20'))['d'];
+ok(count($g['satpam']) >= 5 && count($g['peringatan']) > 0, 'Grid bulanan + peringatan tanggal tak lengkap 1L/1P/1M (FR-07)');
+// Impor Excel
+$mkx = function (array $rows) use ($TMP) {
+    $ss = new Spreadsheet(); $ws = $ss->getActiveSheet();
+    foreach ($rows as $r => $cols) foreach ($cols as $c => $v) $ws->setCellValue([$c + 1, $r + 1], $v);
+    $f = $TMP . '/impor-' . bin2hex(random_bytes(4)) . '.xlsx'; (new Xlsx($ss))->save($f); return $f;
+};
+$bad = $mkx([['username', $D3], ['satpam4', 'P'], ['tidakada', 'M'], ['satpam5', 'X']]);
+$r = api('superadmin', 'POST', 'admin/jadwal/impor', ['form' => ['bulan' => substr($D3, 0, 7), 'berkas' => new CURLFile($bad, 'application/octet-stream', 'j.xlsx')]], t($D0, '06:21'));
+ok($r['s'] === 422 && $r['kode'] === 'IMPOR_GAGAL' && count($r['j']['galat']) === 2, 'Impor dengan kesalahan: semua ditolak + daftar galat', $r['j']);
+ok((int) q1("SELECT COUNT(*) c FROM jadwal WHERE tanggal='$D3'")['c'] === 0, 'Impor gagal tidak mengubah data (atomik)');
+$good = $mkx([['username', $D3], ['satpam4', 'P'], ['satpam5', 'L'], ['satpam1', 'M']]);
+$r = api('superadmin', 'POST', 'admin/jadwal/impor', ['form' => ['bulan' => substr($D3, 0, 7), 'berkas' => new CURLFile($good, 'application/octet-stream', 'j.xlsx')]], t($D0, '06:21'));
+ok($r['s'] === 200 && $r['d']['sel_diubah'] === 3, 'Impor Excel valid: 3 sel', $r['j']);
+$tp = api('superadmin', 'GET', 'admin/jadwal/template?bulan=' . date('Y-m'), [], t($D0, '06:21'));
+ok($tp['s'] === 200 && str_starts_with($tp['raw'], 'PK'), 'Template Excel dapat diunduh');
+
+// ===================================================================
+section('ABSENSI MASUK (FR-08..11, BR-02/03/05)');
+lg('satpam1', t($D0, '06:55')); lg('satpam3', t($D0, '06:55')); lg('satpam2', t($D0, '06:55'));
+$b = beranda('satpam1', t($D0, '06:59'));
+ok(aksi($b, 'ABSEN_MASUK') === null && !empty($b['info'] ?? $b['jadwal']), 'H-61 menit: tombol Absen Masuk belum muncul');
+$r = absenMasuk('satpam1', t($D0, '06:59'));
+ok($r['s'] === 409 && $r['kode'] === 'BELUM_DIBUKA', 'Absen sebelum H-60 ditolak');
+$b = beranda('satpam1', t($D0, '07:00'));
+ok(($b['aksi_utama'][0]['kode'] ?? '') === 'ABSEN_MASUK', 'H-60: tombol raksasa ABSEN MASUK');
+$r = absenMasuk('satpam3', t($D0, '07:45'));
+ok($r['s'] === 200 && $r['d']['status_waktu'] === 'TEPAT_WAKTU' && $r['d']['di_luar_area'] === false, 'Satpam3 (L) 07:45 tepat waktu');
+$u1 = uuid();
+$r = absenMasuk('satpam1', t($D0, '07:55'), NEAR, $u1);
+ok($r['s'] === 200 && $r['d']['status_waktu'] === 'TERLAMBAT_RINGAN' && $r['d']['menit_terlambat'] === 5, 'Satpam1 07:55 = terlambat ringan 5 mnt (BR-03)', $r['j']);
+$id1 = $r['d']['id'];
+$r = api('satpam1', 'POST', 'satpam/absen/masuk', ['form' => NEAR + ['jadwal_id' => beranda('satpam1', t($D0, '07:56'))['jadwal']['id'], 'foto' => foto(), 'klien_uuid' => $u1]], t($D0, '07:56'));
+ok($r['s'] === 200 && $r['d']['id'] === $id1, 'Kirim ulang klien_uuid sama = idempoten (tidak dobel)');
+$r = absenMasuk('satpam1', t($D0, '07:57'));
+ok($r['s'] === 409, 'Absen masuk kedua ditolak');
+ok(q1("SELECT jarak_m FROM absensi WHERE id=$id1")['jarak_m'] > 0, 'Jarak GPS dihitung');
+$acak = (int) q1("SELECT COUNT(*) c FROM cek_kehadiran WHERE pemicu='ACAK' AND status='DIJADWALKAN'")['c'];
+ok($acak === 4, "Jam cek acak dibangkitkan (2/shift x 2 petugas) = $acak");
+$cekRows = q("SELECT c.id,c.waktu_dijadwalkan, j.mulai_at FROM cek_kehadiran c JOIN jadwal j ON j.id=c.jadwal_id WHERE c.pemicu='ACAK' ORDER BY c.id");
+ok(strtotime($cekRows[0]['waktu_dijadwalkan']) > strtotime(t($D0, '07:55')), 'Jam acak di masa depan');
+$q = q("SELECT id FROM cek_kehadiran WHERE pemicu='ACAK'");
+$db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE pemicu='ACAK'"); // agar tidak mengganggu skenario lain
+$bj = api('satpam1', 'GET', 'satpam/beranda', [], t($D0, '08:00'));
+ok(!str_contains($bj['raw'], 'waktu_dijadwalkan') && !str_contains($bj['raw'], 'dijadwalkan'), 'Jam acak tidak bocor ke API satpam (FR-52)');
+
+// ===================================================================
+section('PATROLI AWAL 08.00 — langsung tanpa izin rekan (FR-17/18, TC-04/06)');
+$b = beranda('satpam1', t($D0, '08:05'));
+ok(($b['aksi_utama'][0]['kode'] ?? '') === 'MULAI_PATROLI' && $b['aksi_utama'][0]['aktif'], 'Beranda 08.05: tombol MULAI PATROLI langsung aktif');
+ok($b['status_diri'] === 'STANDBY' && count($b['rekan']) === 1 && $b['rekan'][0]['pos'] === 'POS2', 'Status diri Jaga pos + status rekan Pos 2 tampil');
+ok(($b['langkah'][0]['status'] ?? '') === 'SELESAI' && ($b['langkah'][1]['label'] ?? '') === 'Patroli 08:00' && $b['langkah'][1]['status'] === 'SEKARANG' && end($b['langkah'])['label'] === 'Absen pulang', 'Checklist tugas shift: Absen masuk ✓, Patroli 08:00 = Sekarang, … Absen pulang', $b['langkah'] ?? null);
+ok(!array_key_exists('izin_saya', $b) && aksi($b, 'MINTA_IZIN_PATROLI') === null && aksi($b, 'SETUJUI_STANDBY') === null, 'Tidak ada lagi tombol izin/persetujuan rekan');
+$slotAwal1 = $b['aksi_utama'][0]['data']['slot_id'];
+$slotLain = (int) q1("SELECT s.id FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id WHERE j.pengguna_id={$IDS['satpam3']} AND j.tanggal='$D0' AND s.jenis='AWAL'")['id'];
+ok(api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $slotLain]], t($D0, '08:06'))['kode'] === 'SLOT_TIDAK_VALID', 'Tidak bisa memulai patroli milik orang lain');
+$slotAkhir1 = (int) q1("SELECT s.id FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id WHERE j.pengguna_id={$IDS['satpam1']} AND j.tanggal='$D0' AND s.jenis='AREA'")['id'];
+ok(api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $slotAkhir1]], t($D0, '08:06'))['kode'] === 'BELUM_WAKTUNYA', 'Patroli 14.00 belum bisa dimulai pukul 08.06');
+$m = api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $slotAwal1]], t($D0, '08:07'));
+ok($m['s'] === 201 && $m['d']['total'] === 13 && $m['d']['terisi'] === 0, 'Patroli mulai: checklist 13 titik (Pos 1)', $m['j']);
+$pid1 = $m['d']['id'];
+ok(api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $slotAwal1]], t($D0, '08:07'))['d']['id'] === $pid1, 'Tekan MULAI lagi = lanjutkan patroli yang sama (tidak dobel)');
+ok($m['d']['titik'][0]['nama_titik'] === 'Swafoto berseragam di gerbang' && $m['d']['titik'][3]['unit_kode'] === 'A1', 'Urutan rute: gerbang, perimeter, communal, lalu unit A1…');
+ok($m['d']['sisa_detik'] === 1800, 'Timer 30 menit berjalan');
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='REKAN_PATROLI' AND pengguna_id={$IDS['satpam3']}")['c'] === 1, 'Rekan hanya diberi tahu "rekan sedang patroli" (tanpa perlu menyetujui)');
+$b1 = beranda('satpam1', t($D0, '08:08'));
+ok(($b1['aksi_utama'][0]['kode'] ?? '') === 'LANJUT_PATROLI' && $b1['status_diri'] === 'PATROLI', 'Beranda selama patroli: LANJUTKAN PATROLI');
+$dash = api('superadmin', 'GET', 'admin/dashboard', [], t($D0, '08:08'))['d'];
+ok(($dash['pos'][0]['petugas'][0]['status'] ?? '') === 'PATROLI' && ($dash['pos'][1]['petugas'][0]['status'] ?? '') === 'STANDBY', 'Dashboard live: Pos 1 PATROLI, Pos 2 jaga pos (FR-43)');
+// foto non-JPEG
+$txt = $TMP . '/x.jpg'; file_put_contents($txt, 'bukan gambar');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/foto", ['form' => NEAR + ['titik_id' => $m['d']['titik'][0]['id'], 'foto' => new CURLFile($txt, 'image/jpeg', 'x.jpg')]], t($D0, '08:08'));
+ok($r['s'] === 422 && $r['kode'] === 'FOTO_FORMAT', 'File non-JPEG ditolak');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/foto", ['form' => NEAR + ['titik_id' => $m['d']['titik'][0]['id']]], t($D0, '08:08'));
+ok($r['s'] === 422 && $r['kode'] === 'FOTO_WAJIB', 'Tanpa foto ditolak (tak ada jalur selain kamera)');
+uploadTitik('satpam1', $pid1, array_slice($m['d']['titik'], 0, 12), t($D0, '08:10'));
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/selesai", ['json' => ['kondisi' => 'AMAN', 'paket_belum_diambil' => 0]], t($D0, '08:20'));
+ok($r['s'] === 422 && $r['kode'] === 'TITIK_BELUM_LENGKAP' && count($r['j']['belum']) === 1, 'TC-04: 12/13 foto -> Selesai ditolak, titik kurang disebut', $r['j']);
+uploadTitik('satpam1', $pid1, array_slice($m['d']['titik'], 12), t($D0, '08:21'));
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/selesai", ['json' => ['kondisi' => 'ADA_TEMUAN', 'narasi' => 'pendek']], t($D0, '08:22'));
+ok($r['s'] === 422 && $r['kode'] === 'NARASI_WAJIB', 'TC-06: ADA TEMUAN tanpa narasi >=20 karakter ditolak');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/selesai", ['json' => ['kondisi' => 'ADA_TEMUAN', 'narasi' => 'Lampu jalan dekat A3 mati sejak malam, sudah dilaporkan ke teknisi.']], t($D0, '08:22'));
+ok($r['s'] === 422 && $r['kode'] === 'FOTO_TEMUAN_WAJIB', 'ADA TEMUAN tanpa foto tambahan ditolak');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/selesai", ['json' => ['kondisi' => 'AMAN']], t($D0, '08:22'));
+ok($r['s'] === 422 && $r['kode'] === 'PAKET_WAJIB', 'Pos 1: jumlah paket (angka) wajib');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/selesai", ['json' => ['kondisi' => 'AMAN', 'paket_belum_diambil' => 3, 'perlengkapan' => ['senter' => true, 'HT' => true], 'klien_uuid' => uuid()]], t($D0, '08:25'));
+ok($r['s'] === 200 && $r['d']['status_waktu'] === 'TEPAT_WAKTU' && $r['d']['jenis'] === 'AWAL', 'Patroli AMAN tanpa mengetik -> LAPORAN AWAL tepat waktu (NFR-07)', $r['j']);
+$lap1 = $r['d']['laporan_id'];
+ok(beranda('satpam1', t($D0, '08:26'))['status_diri'] === 'STANDBY', 'Setelah patroli selesai status kembali Jaga pos');
+$r = api('satpam1', 'POST', "satpam/patroli/$pid1/foto", ['form' => NEAR + ['titik_id' => $m['d']['titik'][0]['id'], 'foto' => foto()]], t($D0, '08:26'));
+ok($r['s'] === 409, 'Foto setelah patroli selesai ditolak');
+$r = api('satpam1', 'POST', "satpam/laporan/$lap1/catatan", ['json' => ['narasi' => 'Koreksi: paket sebenarnya 4.', 'klien_uuid' => uuid()]], t($D0, '08:30'));
+ok($r['s'] === 201, 'Catatan tambahan bertanda waktu diterima (FR-24)');
+$err = ''; try { $db->query("UPDATE laporan SET kondisi='ADA_TEMUAN' WHERE id=$lap1"); } catch (mysqli_sql_exception $e) { $err = $e->getMessage(); }
+ok(str_contains($err, 'LAPORAN_IMMUTABLE'), 'Laporan tidak bisa diubah (trigger DB) — BR-11');
+$err = ''; try { $db->query("DELETE FROM laporan WHERE id=$lap1"); } catch (mysqli_sql_exception $e) { $err = $e->getMessage(); }
+ok(str_contains($err, 'LAPORAN_IMMUTABLE'), 'Laporan tidak bisa dihapus (trigger DB)');
+ok(api('satpam2', 'POST', "satpam/laporan/$lap1/catatan", ['json' => ['narasi' => 'bukan pemilik']], t($D0, '08:31'))['s'] === 404, 'Catatan tambahan hanya oleh pemilik laporan');
+
+section('PATROLI 14.00 — tanpa urutan Pos 1 dulu + terlambat (TC-07, TC-08)');
+lg('satpam3', t($D0, '14:00')); lg('satpam1', t($D0, '14:00'));
+$a = aksi(beranda('satpam3', t($D0, '14:10')), 'MULAI_PATROLI');
+ok($a && $a['aktif'] === true, 'Pos 2 pukul 14.10 boleh langsung patroli (tidak menunggu Pos 1)');
+$pp = patroliPenuh('satpam1', t($D0, '14:12'), t($D0, '14:30'), 'AMAN', 2);
+ok($pp['r']['s'] === 200 && $pp['r']['d']['status_waktu'] === 'TEPAT_WAKTU' && $pp['r']['d']['jenis'] === 'AREA', 'Pos 1 patroli 14.00 selesai (LAPORAN AREA)', $pp['r']['j']);
+$a = aksi(beranda('satpam3', t($D0, '14:13')), 'MULAI_PATROLI');
+ok($a && $a['aktif'] === true, 'Saat rekan sedang patroli, tombol patroli sendiri tetap aktif (tidak terkunci)');
+$tk = tick(t($D0, '14:46'));
+ok(q1("SELECT s.status FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id WHERE j.pengguna_id={$IDS['satpam3']} AND j.tanggal='$D0' AND s.jenis='AWAL'")['status'] === 'TIDAK_DIKIRIM', 'Slot AWAL 08.00 Pos 2 yang lewat 60 menit = TIDAK_DIKIRIM (TC-08)');
+$l3 = beranda('satpam3', t($D0, '14:47'))['langkah'];
+ok(($l3[1]['label'] ?? '') === 'Patroli 08:00' && $l3[1]['status'] === 'TERLEWAT' && $l3[2]['status'] === 'SEKARANG', 'Checklist: patroli 08:00 Terlewat, patroli 14:00 Sekarang', $l3);
+$pp = patroliPenuh('satpam3', t($D0, '15:01:30'), t($D0, '15:05'), 'AMAN', 0);
+ok($pp['r']['s'] === 200 && $pp['r']['d']['status_waktu'] === 'TERLAMBAT' && $pp['r']['d']['menit_terlambat'] === 5, 'TC-07: LAPORAN AREA 14.00 dikirim 15.05 = Terlambat', $pp['r']['j']);
+ok((int) q1("SELECT terlalu_singkat FROM patroli WHERE id={$pp['pid']}")['terlalu_singkat'] === 1, 'Patroli < 10 menit ditandai untuk tinjauan (BR-09)');
+$tj = api('superadmin', 'GET', 'admin/tinjauan', [], t($D0, '15:10'))['d'];
+ok(count($tj['patroli']) === 1, 'Antrean tinjauan memuat patroli singkat');
+$pidPos2 = $pp['pid'];
+
+section('PENCARIAN FOTO PER UNIT (FR-51, TC-16)');
+$r = api('superadmin', 'GET', "admin/foto-unit?unit=A1&dari=$D0&sampai=$D0", [], t($D0, '15:11'));
+ok($r['s'] === 200 && $r['d']['jumlah'] === 2 && $r['d']['foto'][0]['jam'] === '08:08' || $r['d']['jumlah'] === 2, 'Unit A1: foto per patroli tampil berurutan', array_column($r['d']['foto'] ?? [], 'jam'));
+$jam = array_column($r['d']['foto'] ?? [], 'diambil_at');
+$sorted = $jam; sort($sorted);
+ok($jam === $sorted, 'Urut menurut jam pengambilan');
+$r = api('superadmin', 'GET', "admin/foto-unit?unit=B12A&dari=$D0&sampai=$D0", [], t($D0, '15:11'));
+ok($r['d']['jumlah'] === 1 && $r['d']['foto'][0]['pos'] === 'POS2', 'Unit B12A: 1 foto dari patroli Pos 2');
+$fid = $r['d']['foto'][0]['berkas_id'];
+$rb = api('superadmin', 'GET', "berkas/$fid", [], t($D0, '15:12'));
+ok($rb['s'] === 200 && str_contains($rb['hdr'], 'image/jpeg') && strlen($rb['raw']) > 1000, 'Superadmin dapat melihat foto (berotorisasi)');
+ok(api('satpam1', 'GET', "berkas/$fid", [], t($D0, '15:12'))['s'] === 403, 'Satpam lain tak bisa melihat foto orang lain');
+ok(http('GET', "berkas/$fid")['s'] === 401, 'Tanpa login tak bisa melihat foto');
+$info = q1("SELECT ukuran_byte, LENGTH(sha256) h, tertunda, diterima_at FROM berkas WHERE id=$fid");
+ok($info['h'] == 64 && $info['ukuran_byte'] > 0, 'Foto tersimpan dengan sha256 + stempel server');
+
+// ===================================================================
+section('LAPORAN AKHIR & SERAH TERIMA 20.00 — P → M, pulang tanpa menunggu pengganti (FR-26..28, TC-09, TC-11)');
+ok(aksi(beranda('satpam1', t($D0, '18:30')), 'KIRIM_LAPORAN_AKHIR') === null, '18.30: Laporan Akhir belum dibuka');
+ok(api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['kejadian' => 'x']], t($D0, '18:30'))['kode'] === 'BELUM_WAKTUNYA', 'Kirim Laporan Akhir terlalu awal ditolak');
+ok(aksi(beranda('satpam1', t($D0, '19:05')), 'KIRIM_LAPORAN_AKHIR') !== null, '19.05: Laporan Akhir dibuka 60 menit sebelum shift selesai (walau pengganti belum datang)');
+lg('satpam2', t($D0, '19:30')); lg('satpam1', t($D0, '19:30')); lg('satpam3', t($D0, '19:30')); lg('superadmin', t($D0, '19:30'));
+$b2 = beranda('satpam2', t($D0, '19:30'));
+ok(($b2['aksi_utama'][0]['kode'] ?? '') === 'ABSEN_MASUK', 'Petugas Malam: ABSEN MASUK terbuka 19.30');
+$r = absenMasuk('satpam2', t($D0, '19:45'), FAR);
+ok($r['s'] === 200 && $r['d']['di_luar_area'] === true && $r['d']['status_waktu'] === 'TEPAT_WAKTU' && $r['d']['jarak_m'] > 300, 'TC-11: absen 400 m = tercatat, ditandai "di luar area"', $r['j']);
+$absLuar = $r['d']['id'];
+ok(q1("SELECT tinjauan_status FROM absensi WHERE id=$absLuar")['tinjauan_status'] === 'MENUNGGU', 'Masuk antrean tinjauan (tidak ditolak)');
+$tj = api('superadmin', 'GET', 'admin/tinjauan', [], t($D0, '19:46'))['d'];
+ok(count($tj['absensi']) === 1, 'Antrean tinjauan memuat absen di luar area');
+$r = api('superadmin', 'POST', "admin/tinjauan/absensi/$absLuar", ['json' => ['keputusan' => 'TERIMA', 'catatan' => 'GPS HP meleset']], t($D0, '19:47'));
+ok($r['s'] === 200 && q1("SELECT tinjauan_status FROM absensi WHERE id=$absLuar")['tinjauan_status'] === 'DITERIMA', 'Superadmin menerima absen di luar area');
+ok(aksi(beranda('satpam1', t($D0, '19:46')), 'KIRIM_LAPORAN_AKHIR') !== null, 'Petugas Pagi: tombol KIRIM LAPORAN AKHIR');
+$r = api('satpam1', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D0, '19:46'));
+ok($r['s'] === 409 && $r['kode'] === 'PULANG_TERKUNCI' && str_contains($r['j']['pesan'], 'LAPORAN AKHIR'), 'TC-09: Absen Pulang terkunci sebelum Laporan Akhir', $r['j']);
+$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1]], t($D0, '19:47'));
+ok($r['s'] === 422 && $r['kode'] === 'FOTO_RAK_WAJIB', 'Pos 1: foto rak paket wajib');
+$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'foto_rak' => foto()]], t($D0, '19:47'));
+ok($r['s'] === 422 && $r['kode'] === 'ANGKA_WAJIB', 'Pos 1: angka paket/pintu kamar wajib');
+$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'klien_uuid' => uuid()]], t($D0, '19:48'));
+ok($r['s'] === 201 && $r['d']['status'] === 'MENUNGGU', 'LAPORAN AKHIR terkirim');
+$stId = $r['d']['id'];
+$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'foto_rak' => foto()]], t($D0, '19:49'));
+ok($r['s'] === 409, 'Laporan Akhir tidak bisa dikirim dua kali');
+$ab = aksi(beranda('satpam1', t($D0, '19:49')), 'ABSEN_PULANG');
+ok($ab && $ab['aktif'] === true && aksi(beranda('satpam1', t($D0, '19:49')), 'KIRIM_LAPORAN_AKHIR') === null, 'Sesudah Laporan Akhir: ABSEN PULANG langsung aktif (pengganti sudah datang, tak perlu menunggu DITERIMA)');
+$r = api('satpam1', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto(), 'klien_uuid' => uuid()]], t($D0, '19:50'));
+ok($r['s'] === 200 && $r['d']['jenis'] === 'PULANG', 'Absen pulang berhasil tanpa menunggu petugas baru menekan DITERIMA');
+ok(q1("SELECT j.status FROM jadwal j WHERE j.pengguna_id={$IDS['satpam1']} AND j.tanggal='$D0'")['status'] === 'SELESAI', 'Jadwal satpam1 = SELESAI');
+ok(beranda('satpam1', t($D0, '19:51'))['status_diri'] === null, 'Beranda satpam1 tidak lagi bertugas');
+ok(api('satpam1', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D0, '19:52'))['s'] === 409, 'Absen pulang dua kali ditolak');
+$b2 = beranda('satpam2', t($D0, '19:52'));
+ok(($b2['aksi_utama'][0]['kode'] ?? '') === 'TERIMA_SERAH_TERIMA', 'Petugas baru: CEK & TERIMA SERAH TERIMA');
+$info = api('satpam2', 'GET', 'satpam/serah-terima', [], t($D0, '19:52'))['d']['sebagai_baru'];
+ok($info['paket_sisa'] === 4 && $info['pesan'] === 'Lampu A3 mati' && $info['foto_rak_berkas_id'] > 0, 'Ringkasan serah terima tampil utk penerima');
+ok(api('satpam2', 'GET', 'berkas/' . $info['foto_rak_berkas_id'], [], t($D0, '19:52'))['s'] === 200, 'Penerima dapat melihat foto rak paket');
+$r = api('satpam2', 'POST', "satpam/serah-terima/$stId/konfirmasi", ['json' => ['status' => 'DITERIMA_DENGAN_CATATAN']], t($D0, '19:53'));
+ok($r['s'] === 422 && $r['kode'] === 'CATATAN_WAJIB', 'DITERIMA DENGAN CATATAN wajib narasi');
+ok(api('satpam3', 'POST', "satpam/serah-terima/$stId/konfirmasi", ['json' => ['status' => 'DITERIMA']], t($D0, '19:53'))['s'] === 404, 'Orang lain tak bisa menerima serah terima');
+// Patroli AWAL 20.00 tidak terkunci oleh serah terima
+$b2 = beranda('satpam2', t($D0, '20:01'));
+ok(aksi($b2, 'MULAI_PATROLI') !== null && aksi($b2, 'TERIMA_SERAH_TERIMA') !== null, '20.01: MULAI PATROLI dan TERIMA SERAH TERIMA tampil berdampingan (tidak saling mengunci)');
+$m = api('satpam2', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => aksi($b2, 'MULAI_PATROLI')['data']['slot_id']]], t($D0, '20:02'));
+ok($m['s'] === 201, 'Petugas baru boleh patroli walau serah terima belum diterima', $m['j']);
+$r = api('satpam2', 'POST', "satpam/serah-terima/$stId/konfirmasi", ['json' => ['status' => 'DITERIMA_DENGAN_CATATAN', 'catatan' => 'Lampu A3 mati, sudah saya cek.']], t($D0, '20:03'));
+ok($r['s'] === 200 && $r['d']['status'] === 'DITERIMA_DENGAN_CATATAN', 'Petugas baru: DITERIMA DENGAN CATATAN');
+uploadTitik('satpam2', $m['d']['id'], $m['d']['titik'], t($D0, '20:05'));
+$r = api('satpam2', 'POST', 'satpam/patroli/' . $m['d']['id'] . '/selesai', ['json' => ['kondisi' => 'ADA_TEMUAN', 'narasi' => 'Pintu pagar samping A6 tidak terkunci, sudah dikunci dan dilaporkan.', 'paket_belum_diambil' => 4]], t($D0, '20:06'));
+ok($r['s'] === 422 && $r['kode'] === 'FOTO_TEMUAN_WAJIB', 'Temuan wajib foto tambahan');
+$ft = api('satpam2', 'POST', 'satpam/patroli/' . $m['d']['id'] . '/foto', ['form' => NEAR + ['jenis' => 'TEMUAN', 'foto' => foto(), 'klien_uuid' => uuid()]], t($D0, '20:07'));
+ok($ft['s'] === 200 && count($ft['d']['foto_temuan']) === 1, 'Foto tambahan temuan tersimpan');
+$r = api('satpam2', 'POST', 'satpam/patroli/' . $m['d']['id'] . '/selesai', ['json' => ['kondisi' => 'ADA_TEMUAN', 'narasi' => 'Pintu pagar samping A6 tidak terkunci, sudah dikunci dan dilaporkan.', 'paket_belum_diambil' => 4, 'klien_uuid' => uuid()]], t($D0, '20:25'));
+ok($r['s'] === 200 && $r['d']['jenis'] === 'AWAL' && $r['d']['status_waktu'] === 'TEPAT_WAKTU', 'LAPORAN AWAL petugas baru terkirim (ADA TEMUAN lengkap)', $r['j']);
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='PATROLI_ADA_TEMUAN' AND pengguna_id={$IDS['superadmin']}")['c'] === 1, 'Superadmin dinotifikasi ADA TEMUAN');
+$err = ''; try { $db->query("UPDATE absensi SET waktu_server='2000-01-01 00:00:00' WHERE id=$absLuar"); } catch (mysqli_sql_exception $e) { $err = $e->getMessage(); }
+ok(str_contains($err, 'ABSENSI_BUKTI_IMMUTABLE'), 'Bukti absensi tak bisa diubah di DB');
+
+section('TICK — slot tak dikirim (FR-23, TC-08)');
+$tk = tick(t($D0, '21:01'));
+$s20 = q1("SELECT s.status FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id WHERE j.pengguna_id={$IDS['satpam3']} AND j.tanggal='$D0' AND s.jenis='AREA' AND s.jam_lapor='$D0 20:00:00'");
+ok($s20['status'] === 'TIDAK_DIKIRIM', 'Slot AREA 20.00 Pos 2 tak dikirim -> TIDAK_DIKIRIM', $tk);
+$sA = q1("SELECT s.status FROM slot_laporan s WHERE s.jadwal_id=(SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam1']} AND tanggal='$D0') AND s.jenis='AKHIR'");
+ok($sA['status'] === 'TEPAT_WAKTU', 'Slot AKHIR yang terkirim tidak berubah');
+
+// ===================================================================
+section('CEK KEHADIRAN ACAK (FR-52..54, TC-18/19)');
+lg('satpam2', t($D0, '21:05')); lg('satpam3', t($D0, '21:05')); lg('superadmin', t($D0, '21:05'));
+$acKeep = q1("SELECT c.id FROM cek_kehadiran c JOIN jadwal j ON j.id=c.jadwal_id WHERE c.pemicu='ACAK' AND j.pengguna_id={$IDS['satpam2']} ORDER BY c.id LIMIT 1");
+$db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE pemicu='ACAK' AND id<>{$acKeep['id']}"); // deterministik: jam acak acak tidak boleh ikut terpicu
+$r = api('superadmin', 'POST', 'admin/cek-kehadiran', ['json' => ['catatan' => 'uji']], t($D0, '21:10'));
+ok($r['s'] === 201 && $r['d']['target'] === 2, 'Superadmin memicu cek manual: 2 petugas bertugas', $r['j']);
+$b2 = beranda('satpam2', t($D0, '21:11'));
+ok(($b2['aksi_utama'][0]['kode'] ?? '') === 'CEK_KEHADIRAN' && $b2['cek_kehadiran']['sisa_detik'] > 0, 'TC-19: CEK KEHADIRAN menimpa semua tombol lain (+hitung mundur)');
+$r = api('satpam2', 'POST', 'satpam/kendala', ['json' => ['jenis' => 'SINYAL', 'narasi' => 'uji gerbang cek']], t($D0, '21:11'));
+ok($r['s'] === 423 && $r['kode'] === 'CEK_KEHADIRAN_AKTIF', 'Endpoint lain diblokir (423) selama cek aktif');
+$tid = $b2['cek_kehadiran']['target_id'];
+$r = api('satpam2', 'POST', "satpam/cek-kehadiran/$tid/respons", ['form' => NEAR + ['foto' => foto(), 'klien_uuid' => uuid()]], t($D0, '21:15'));
+ok($r['s'] === 200 && $r['d']['status'] === 'DIRESPONS' && $r['d']['lama_respons_detik'] === 300, 'Respons swafoto+GPS tercatat, lama respons 300 dtk', $r['j']);
+ok(beranda('satpam2', t($D0, '21:16'))['cek_kehadiran'] === null, 'Overlay hilang setelah merespons');
+$r = api('satpam2', 'POST', "satpam/cek-kehadiran/$tid/respons", ['form' => NEAR + ['foto' => foto()]], t($D0, '21:16'));
+ok($r['s'] === 409, 'Respons ganda ditolak');
+$tid3 = beranda('satpam3', t($D0, '21:12'))['cek_kehadiran']['target_id'];
+$r = api('satpam3', 'POST', "satpam/cek-kehadiran/$tid3/respons", ['form' => NEAR + ['foto' => foto()]], t($D0, '21:21'));
+ok($r['s'] === 410, 'Respons setelah 10 menit ditolak (410)');
+ok(api('satpam3', 'POST', 'satpam/kendala', ['json' => ['jenis' => 'HP_MATI', 'narasi' => 'HP kehabisan baterai tadi']], t($D0, '21:22'))['s'] === 201, 'Setelah batas lewat, gerbang lepas; Lapor Kendala tercatat');
+$tk = tick(t($D0, '21:22'));
+ok(($tk['cek']['terlewat'] ?? 0) === 1 && q1("SELECT status FROM cek_kehadiran_target WHERE id=$tid3")['status'] === 'TERLEWAT', 'TC-18: tak merespons -> TERLEWAT', $tk);
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='CEK_TERLEWAT' AND pengguna_id={$IDS['superadmin']}")['c'] === 1, 'Superadmin dinotifikasi cek terlewat');
+// Cek acak jatuh tempo oleh tick
+$ac = $acKeep;
+$db->query("UPDATE cek_kehadiran SET status='DIJADWALKAN', waktu_dijadwalkan='" . t($D0, '21:30') . "' WHERE id={$ac['id']}");
+$tk = tick(t($D0, '21:31'));
+ok(($tk['cek']['dipicu'] ?? 0) === 1 && (int) q1("SELECT COUNT(*) c FROM cek_kehadiran_target WHERE cek_id={$ac['id']} AND status='MENUNGGU'")['c'] === 1, 'Cek ACAK jatuh tempo dipicu oleh tick', $tk);
+$rb2 = api('satpam2', 'GET', 'satpam/beranda', [], t($D0, '21:32')); $b2 = $rb2['d'] ?? [];
+$r = api('satpam2', 'POST', 'satpam/cek-kehadiran/' . ($b2['cek_kehadiran']['target_id'] ?? 0) . '/respons', ['form' => FAR + ['foto' => foto()]], t($D0, '21:33'));
+ok($r['s'] === 200 && $r['d']['di_luar_area'] === true, 'Respons di luar radius ditandai untuk ditinjau');
+$cr = api('superadmin', 'GET', 'admin/cek-kehadiran', [], t($D0, '21:34'))['d'];
+ok(count($cr) === 3 && !empty(array_filter($cr, fn ($c) => $c['status'] === 'TERLEWAT')), 'Riwayat cek kehadiran (Superadmin)');
+
+// ===================================================================
+section('PERGANTIAN 08.00 — pengganti tidak hadir (FR-11, BR-04, override)');
+lg('satpam3', t($D1, '08:20')); lg('satpam2', t($D1, '08:20')); lg('superadmin', t($D1, '08:20'));
+$r = api('satpam3', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:25'));
+ok($r['s'] === 409 && $r['kode'] === 'PULANG_TERKUNCI', 'Absen pulang terkunci sebelum Laporan Akhir');
+$tk = tick(t($D1, '08:31'));
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['satpam3']}")['c'] === 1, 'FR-11: petugas yang menunggu digantikan dinotifikasi', $tk);
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['superadmin']}")['c'] === 2, 'FR-11: Superadmin dinotifikasi (satpam4 & satpam5 belum masuk)');
+$r = api('satpam3', 'POST', 'satpam/serah-terima', ['form' => ['kejadian' => 'Aman', 'pesan' => 'Kunci gudang di laci', 'klien_uuid' => uuid()]], t($D1, '08:32'));
+ok($r['s'] === 201, 'Laporan Akhir bisa dikirim walau pengganti belum datang', $r['j']);
+ok(q1("SELECT jadwal_baru_id FROM serah_terima WHERE id={$r['d']['id']}")['jadwal_baru_id'] == q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam5']} AND tanggal='$D1'")['id'], 'Serah terima tetap ditujukan ke pengganti terjadwal (dibaca saat ia datang)');
+$r = api('satpam3', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:33'));
+ok($r['s'] === 200, 'Satpam3 absen pulang tanpa menunggu pengganti (jam shift sudah selesai)', $r['j']);
+$jd2 = q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam2']} AND tanggal='$D0'")['id'];
+$r = api('superadmin', 'POST', "admin/jadwal/$jd2/pulang-override", ['json' => ['alasan' => 'pendek']], t($D1, '08:40'));
+ok($r['s'] === 422, 'Override wajib alasan memadai');
+$r = api('superadmin', 'POST', "admin/jadwal/$jd2/pulang-override", ['json' => ['alasan' => 'HP satpam bermasalah, laporan akhir diserahkan lisan']], t($D1, '08:40'));
+ok($r['s'] === 200, 'Superadmin membuka Absen Pulang (override) untuk satpam2');
+$jd5 = q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam5']} AND tanggal='$D1'");
+$r = api('satpam2', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:41'));
+ok($r['s'] === 200, 'Satpam2 dapat absen pulang setelah override', $r['j']);
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PULANG_OVERRIDE'")['c'] === 1, 'Override tercatat di audit_log');
+$tk = tick(t($D1, '10:01'));
+ok(q1("SELECT status FROM jadwal WHERE id={$jd5['id']}")['status'] === 'MANGKIR', 'BR-04: tak absen 2 jam -> MANGKIR', $tk);
+
+section('PENGATURAN (FR-48) & PENGGUNA (FR-04)');
+lg('superadmin', t($D1, '10:59'));
+$r = api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['proyek' => ['radius_m' => 5]]], t($D1, '11:00'));
+ok($r['s'] === 422, 'Radius di luar rentang ditolak');
+$r = api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['proyek' => ['radius_m' => 200], 'pengaturan' => ['laporan.akhir_buka_menit_sebelum' => 45]]], t($D1, '11:00'));
+ok($r['s'] === 200 && (int) q1("SELECT radius_m r FROM proyek")['r'] === 200, 'Superadmin ubah radius & jam buka laporan akhir');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PENGATURAN_DIUBAH'")['c'] === 1, 'Perubahan pengaturan tercatat (nilai lama/baru)');
+ok(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['pengaturan' => ['kunci.ngawur' => 1]]], t($D1, '11:00'))['s'] === 422, 'Kunci pengaturan tak dikenal ditolak');
+$r = api('superadmin', 'PUT', 'superadmin/pengguna/' . $IDS['satpam2'], ['json' => ['password' => 'baru12345']], t($D1, '11:01'));
+ok($r['s'] === 200 && api('satpam2', 'GET', 'satpam/beranda', [], t($D1, '11:02'))['s'] === 401, 'Reset password mencabut sesi aktif');
+ok(lg('satpam2', t($D1, '11:03'), 'baru12345')['s'] === 200, 'Login dengan password baru');
+
+
+section('CRUD PENGGUNA (Superadmin)');
+$T = t($D1, '11:10');
+$sup = static fn (string $m, string $path, array $o = []) => api('superadmin', $m, 'superadmin/' . $path, $o, $T);
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'peran' => 'SATPAM', 'password' => 'rahasia1']]);
+ok($r['s'] === 422 && $r['kode'] === 'NAMA', 'Buat: nama wajib');
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'nama' => 'Budi Santoso', 'peran' => 'SATPAM', 'password' => 'rahasia1', 'no_hp' => 'abc']]);
+ok($r['s'] === 422 && $r['kode'] === 'NO_HP', 'Buat: nomor HP tidak valid ditolak');
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'Crud Satu!', 'nama' => 'Budi Santoso', 'peran' => 'SATPAM', 'password' => 'rahasia1']]);
+ok($r['s'] === 422 && $r['kode'] === 'USERNAME', 'Buat: format username divalidasi');
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'nama' => 'Budi Santoso', 'peran' => 'SATPAM', 'password' => 'rahasia1', 'no_hp' => '0812-3456-7890']]);
+ok($r['s'] === 201, 'Buat pengguna lengkap (nama, HP, peran, password)'); $cid = $r['d']['id'];
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'nama' => 'Lain', 'peran' => 'SATPAM', 'password' => 'rahasia1']]);
+ok($r['s'] === 409 && $r['kode'] === 'USERNAME_ADA', 'Buat: username ganda ditolak');
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.admin', 'nama' => 'Siti Admin', 'peran' => 'SUPERADMIN', 'password' => 'pendek']]);
+ok($r['s'] === 422 && $r['kode'] === 'PASSWORD', 'Buat: password superadmin min. 8 karakter');
+ok($sup('POST', 'pengguna', ['json' => ['username' => 'crud.admin', 'nama' => 'Siti Admin', 'peran' => 'ADMIN', 'password' => 'Rahasia#123']])['kode'] === 'PERAN', 'Buat: peran ADMIN sudah tidak ada (ditolak)');
+
+$r = $sup('GET', 'pengguna?cari=budi');
+ok($r['s'] === 200 && count($r['d']) === 1 && $r['d'][0]['username'] === 'crud.satu' && $r['d'][0]['no_hp'] === '0812-3456-7890', 'Daftar: cari nama');
+ok(count($sup('GET', 'pengguna?cari=0812')['d']) === 1, 'Daftar: cari nomor HP');
+ok(count($sup('GET', 'pengguna?cari=%25')['d']) === 0, 'Daftar: karakter % diperlakukan harfiah (bukan wildcard)');
+$semua = $sup('GET', 'pengguna')['d'];
+ok(count(array_filter($sup('GET', 'pengguna?peran=SATPAM')['d'], fn ($x) => $x['peran'] !== 'SATPAM')) === 0 && count($semua) > count($sup('GET', 'pengguna?peran=SATPAM')['d']), 'Daftar: filter peran');
+$db->query("UPDATE pengguna SET aktif=0 WHERE id=$cid"); $nonaktif = $sup('GET', 'pengguna?status=nonaktif')['d'];
+ok(count($nonaktif) >= 1 && $nonaktif[0]['username'] !== 'superadmin', 'Daftar: filter status nonaktif'); $db->query("UPDATE pengguna SET aktif=1 WHERE id=$cid");
+
+$r = $sup('GET', "pengguna/$cid");
+ok($r['s'] === 200 && $r['d']['nama'] === 'Budi Santoso' && array_key_exists('login_terakhir', $r['d']) && $r['d']['jadwal_total'] === 0, 'Detail pengguna (profil, perangkat, riwayat login)');
+ok($sup('GET', 'pengguna/999999')['s'] === 404, 'Detail: tidak ada = 404');
+
+// login sekali supaya punya sesi + perangkat
+$rl = http('POST', 'auth/login', ['json' => ['username' => 'crud.satu', 'password' => 'rahasia1'], 'now' => $T]); $tokC = $rl['d']['token'] ?? ''; $devC = $rl['d']['device_token'] ?? '';
+ok($rl['s'] === 200, 'Akun baru bisa login');
+$r = $sup('PUT', "pengguna/$cid", ['json' => ['nama' => 'Budi S.', 'no_hp' => '', 'username' => 'crud.budi']]);
+ok($r['s'] === 200, 'Ubah: nama, hapus HP, ganti username');
+$d = $sup('GET', "pengguna/$cid")['d'];
+ok($d['nama'] === 'Budi S.' && $d['no_hp'] === null && $d['username'] === 'crud.budi', 'Ubah tersimpan');
+ok($sup('PUT', "pengguna/$cid", ['json' => ['username' => 'satpam1']])['kode'] === 'USERNAME_ADA', 'Ubah: username milik orang lain ditolak');
+ok($sup('PUT', "pengguna/$cid", ['json' => ['nama' => 'ab']])['kode'] === 'NAMA', 'Ubah: nama terlalu pendek ditolak');
+ok(http('GET', 'satpam/beranda', ['token' => $tokC, 'device' => $devC, 'now' => $T])['s'] === 401, 'Ganti username mencabut sesi aktif');
+$rl = http('POST', 'auth/login', ['json' => ['username' => 'crud.budi', 'password' => 'rahasia1'], 'device' => $devC, 'now' => $T]); $tokC = $rl['d']['token'] ?? '';
+ok($rl['s'] === 200, 'Login dengan username baru');
+$r = $sup('PUT', "pengguna/$cid", ['json' => ['peran' => 'SUPERADMIN']]);
+ok($r['s'] === 200, 'Ubah peran SATPAM → SUPERADMIN');
+ok(http('GET', 'satpam/beranda', ['token' => $tokC, 'device' => $devC, 'now' => $T])['s'] === 401, 'Ubah peran mencabut sesi');
+ok((int) q1("SELECT COUNT(*) c FROM perangkat WHERE pengguna_id=$cid AND status='AKTIF'")['c'] === 0, 'Perangkat satpam direset saat bukan satpam lagi');
+ok($sup('PUT', "pengguna/$cid", ['json' => ['peran' => 'KEPALA']])['kode'] === 'PERAN', 'Ubah: peran tak dikenal ditolak');
+
+// perlindungan akun sendiri
+ok($sup('PUT', 'pengguna/' . $IDS['superadmin'], ['json' => ['peran' => 'SATPAM']])['kode'] === 'DIRI_SENDIRI', 'Tak bisa mengubah peran akun sendiri');
+ok($sup('PUT', 'pengguna/' . $IDS['superadmin'], ['json' => ['aktif' => 0]])['kode'] === 'DIRI_SENDIRI', 'Tak bisa menonaktifkan akun sendiri');
+ok($sup('DELETE', 'pengguna/' . $IDS['superadmin'])['kode'] === 'DIRI_SENDIRI', 'Tak bisa menghapus akun sendiri');
+ok(api('satpam2', 'DELETE', "superadmin/pengguna/$cid", [], $T)['s'] === 403 && api('satpam2', 'GET', 'superadmin/pengguna', [], $T)['s'] === 403, 'Satpam tidak bisa CRUD pengguna (403)');
+
+// hapus
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.hapus', 'nama' => 'Dewi Hapus', 'peran' => 'SATPAM', 'password' => 'rahasia1']]); $hid = $r['d']['id'];
+api('superadmin', 'PUT', 'admin/jadwal', ['json' => ['pengguna_id' => $hid, 'tanggal' => $D3, 'kode' => 'P']], t($D0, '06:20'));
+$rl = http('POST', 'auth/login', ['json' => ['username' => 'crud.hapus', 'password' => 'rahasia1'], 'now' => $T]); $tokH = $rl['d']['token']; $devH = $rl['d']['device_token'];
+$r = $sup('DELETE', "pengguna/$hid", ['json' => ['alasan' => 'Resign']]);
+ok($r['s'] === 200, 'Hapus pengguna (soft delete)');
+ok(http('GET', 'satpam/beranda', ['token' => $tokH, 'device' => $devH, 'now' => $T])['s'] === 401, 'Setelah dihapus: sesi langsung tidak berlaku');
+ok(http('POST', 'auth/login', ['json' => ['username' => 'crud.hapus', 'password' => 'rahasia1'], 'device' => $devH, 'now' => $T])['s'] === 401, 'Setelah dihapus: tidak bisa login');
+ok(count(array_filter($sup('GET', 'pengguna')['d'], fn ($x) => (int) $x['id'] === $hid)) === 0, 'Setelah dihapus: tidak muncul di daftar');
+ok($sup('GET', "pengguna/$hid")['s'] === 404 && $sup('DELETE', "pengguna/$hid")['s'] === 404, 'Hapus ulang / detail = 404');
+ok(q1("SELECT deleted_at FROM pengguna WHERE id=$hid")['deleted_at'] !== null, 'Baris tetap ada (riwayat terjaga), hanya ditandai terhapus');
+ok(q1("SELECT status FROM jadwal WHERE pengguna_id=$hid AND tanggal='$D3'")['status'] === 'DIBATALKAN', 'Jadwal mendatang akun terhapus dibatalkan');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PENGGUNA_DIHAPUS' AND entitas_id=$hid")['c'] === 1, 'Penghapusan tercatat di audit_log');
+$r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.hapus', 'nama' => 'Dewi Baru', 'peran' => 'SATPAM', 'password' => 'rahasia1']]);
+ok($r['s'] === 201, 'Username akun terhapus dapat dipakai ulang');
+
+section('KONFIGURASI (rute & unit, katalog poin, aturan cek acak) — PRD §15.1');
+$T = t($D1, '11:20');
+$sup = static fn (string $m, string $path, array $o = []) => api('superadmin', $m, 'superadmin/' . $path, $o, $T);
+// ---------- RUTE & UNIT ----------
+$r = $sup('GET', 'rute');
+ok($r['s'] === 200 && count($r['d']) === 2 && $r['d'][0]['ringkas']['aktif'] === 13 && $r['d'][1]['ringkas']['aktif'] === 13 && $r['d'][0]['ringkas']['unit'] === 10 && $r['d'][1]['ringkas']['unit'] === 9, 'Rute: 2 pos × 13 titik aktif (10 + 9 unit)');
+$pos1 = $r['d'][0]['id']; $pos2 = $r['d'][1]['id']; $t1 = $r['d'][0]['titik'];
+$idA1 = (int) array_values(array_filter($t1, fn ($x) => $x['unit_kode'] === 'A1'))[0]['id'];
+$idA2 = (int) array_values(array_filter($t1, fn ($x) => $x['unit_kode'] === 'A2'))[0]['id'];
+ok(array_slice(array_column($t1, 'nama'), 0, 4) === ['Swafoto berseragam di gerbang', 'Perimeter luar', 'Communal parking', 'Tampak depan A1'], 'Rute Pos 1 berurut sesuai seed');
+$r = $sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'UNIT', 'kode_unit' => 'z9']]);
+ok($r['s'] === 201 && $r['d']['urutan_rute'] === 14, 'Tambah unit (kode dinormalkan z9→Z9) ditambahkan di akhir rute'); $idZ9 = $r['d']['id'];
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'UNIT', 'kode_unit' => 'Z9']])['kode'] === 'UNIT_SUDAH_ADA', 'Tambah: unit ganda ditolak');
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'UNIT', 'kode_unit' => 'a b!']])['kode'] === 'KODE_UNIT', 'Tambah: format kode unit divalidasi');
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'UNIT', 'kode_unit' => 'B10']])['kode'] === 'UNIT_POS_LAIN', 'Tambah: unit milik pos lain ditolak');
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'AREA']])['kode'] === 'NAMA', 'Tambah area: nama wajib');
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'LAIN', 'nama' => 'xxx']])['kode'] === 'TIPE', 'Tambah: tipe tak dikenal ditolak');
+ok($sup('POST', 'rute/titik', ['json' => ['pos_id' => 99999, 'tipe' => 'AREA', 'nama' => 'xxx']])['s'] === 404, 'Tambah: pos tidak ada = 404');
+$r = $sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'AREA', 'nama' => 'Pos satpam dalam']]); $idArea = $r['d']['id'];
+ok($r['s'] === 201 && $r['d']['urutan_rute'] === 15, 'Tambah titik area');
+$r = $sup('PUT', "rute/titik/$idZ9", ['json' => ['kode_unit' => 'Z8']]);
+ok($r['s'] === 200 && q1("SELECT u.kode, t.nama FROM titik_foto t JOIN unit u ON u.id=t.unit_id WHERE t.id=$idZ9") === ['kode' => 'Z8', 'nama' => 'Tampak depan Z8'], 'Ubah kode unit: nama bawaan ikut berganti');
+ok($sup('PUT', "rute/titik/$idZ9", ['json' => ['kode_unit' => 'A1']])['kode'] === 'UNIT_SUDAH_ADA', 'Ubah: kode bentrok ditolak');
+ok($sup('PUT', "rute/titik/$idZ9", ['json' => ['nama' => 'ab']])['kode'] === 'NAMA', 'Ubah: nama terlalu pendek ditolak');
+ok($sup('PUT', "rute/titik/$idZ9", ['json' => []])['kode'] === 'KOSONG', 'Ubah: tanpa perubahan ditolak');
+ok($sup('PUT', "rute/titik/$idA1", ['json' => ['aktif' => 0]])['s'] === 200, 'Nonaktifkan titik A1');
+ok($sup('DELETE', "rute/titik/$idA2")['kode'] === 'TITIK_DIPAKAI', 'Hapus titik yang sudah ada di riwayat patroli ditolak (nonaktifkan saja)');
+$ids = array_column($sup('GET', 'rute')['d'][0]['titik'], 'id'); $balik = array_reverse($ids);
+ok($sup('PUT', "rute/pos/$pos1/urutan", ['json' => ['ids' => array_slice($ids, 1)]])['kode'] === 'URUTAN_TIDAK_VALID', 'Urutan: daftar tak lengkap ditolak');
+ok($sup('PUT', "rute/pos/$pos1/urutan", ['json' => ['ids' => $balik]])['s'] === 200 && array_column($sup('GET', 'rute')['d'][0]['titik'], 'id') === $balik, 'Susun ulang seluruh rute (dibalik) tersimpan');
+ok($sup('PUT', "rute/pos/$pos1/urutan", ['json' => ['ids' => $ids]])['s'] === 200 && array_column($sup('GET', 'rute')['d'][0]['titik'], 'id') === $ids, 'Susun ulang kembali ke urutan semula');
+$r = $sup('DELETE', "rute/titik/$idArea"); ok($r['s'] === 200 && $r['d']['unit_dihapus'] === null, 'Hapus titik area yang belum pernah dipakai');
+$r = $sup('DELETE', "rute/titik/$idZ9"); ok($r['s'] === 200 && $r['d']['unit_dihapus'] === 'Z8', 'Hapus titik unit baru: unitnya ikut terhapus (belum ada riwayat)');
+ok(array_column(q("SELECT urutan_rute FROM titik_foto WHERE pos_id=$pos1 ORDER BY urutan_rute"), 'urutan_rute') === array_map('strval', range(1, 13)), 'Nomor urut dirapikan tanpa celah (1..13)');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi LIKE 'RUTE_%'")['c'] >= 8, 'Perubahan rute tercatat di audit_log');
+ok(api('satpam2', 'GET', 'superadmin/rute', [], $T)['s'] === 403 && api('satpam2', 'PUT', "superadmin/rute/titik/$idA1", ['json' => ['aktif' => 1]], $T)['s'] === 403, 'Satpam tidak bisa mengubah rute (403)');
+// siapkan rute untuk uji integrasi patroli: tambah Z7 (aktif), A1 tetap NONAKTIF
+$r = $sup('POST', 'rute/titik', ['json' => ['pos_id' => $pos1, 'tipe' => 'UNIT', 'kode_unit' => 'Z7']]); ok($r['s'] === 201, 'Tambah unit Z7 untuk uji patroli');
+
+// ---------- KATALOG TEMUAN & POIN ----------
+$r = $sup('GET', 'katalog'); ok($r['s'] === 200 && count($r['d']) === 21 && $r['d'][0]['kode'] === 'T-01' && $r['d'][20]['kode'] === 'T-21', 'Katalog: 21 jenis temuan berurut T-01..T-21 (PRD §13.3)');
+$byKode = array_column($r['d'], null, 'kode'); $k7 = $byKode['T-07']; $k13 = $byKode['T-13'];
+ok((float) $k7['poin'] === 2.0 && (int) $k7['usulan'] === 0 && (float) $k13['poin'] === 10.0 && (float) $byKode['T-20']['poin'] === 5.0 && (int) $byKode['T-08']['aktif'] === 0, 'Katalog = PRD §13.3 (T-07 −2, T-13 −10, T-20 −5; dikonfirmasi PO; T-08 nonaktif)');
+ok($sup('PUT', 'katalog/' . $k7['id'], ['json' => ['poin' => -1]])['kode'] === 'POIN' && $sup('PUT', 'katalog/' . $k7['id'], ['json' => ['poin' => 101]])['kode'] === 'POIN' && $sup('PUT', 'katalog/' . $k7['id'], ['json' => ['poin' => 'abc']])['kode'] === 'POIN', 'Poin di luar 0–100 / bukan angka ditolak');
+ok($sup('PUT', 'katalog/' . $k7['id'], ['json' => ['tingkat' => 'X']])['kode'] === 'TINGKAT' && $sup('PUT', 'katalog/' . $k7['id'], ['json' => ['aspek' => 'Z']])['kode'] === 'ASPEK' && $sup('PUT', 'katalog/' . $k7['id'], ['json' => []])['kode'] === 'KOSONG', 'Tingkat/aspek tak valid & tanpa perubahan ditolak');
+$r = $sup('PUT', 'katalog/' . $k7['id'], ['json' => ['poin' => 3.5, 'tingkat' => 'SEDANG', 'konfirmasi' => true, 'alasan' => 'Disetujui PO']]);
+$q = q1("SELECT poin,tingkat,usulan FROM katalog_temuan WHERE id={$k7['id']}");
+ok($r['s'] === 200 && (float) $q['poin'] === 3.5 && $q['tingkat'] === 'SEDANG' && (int) $q['usulan'] === 0, 'Ubah poin & tingkat + konfirmasi PO menghapus tanda usulan');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='KATALOG_TEMUAN_DIUBAH' AND alasan='Disetujui PO'")['c'] === 1, 'Perubahan poin tercatat di audit (nilai lama/baru + alasan)');
+ok($sup('PUT', 'katalog/' . $k7['id'], ['json' => ['konfirmasi' => false]])['s'] === 200 && (int) q1("SELECT usulan FROM katalog_temuan WHERE id={$k7['id']}")['usulan'] === 1, 'Tanda usulan dapat dipasang kembali');
+ok($sup('PUT', 'katalog/99999', ['json' => ['poin' => 1]])['s'] === 404, 'Katalog: id tak ada = 404');
+ok(api('satpam2', 'GET', 'superadmin/katalog', [], $T)['s'] === 403, 'Satpam tidak bisa membuka katalog (403)');
+
+// ---------- ATURAN CEK ACAK ----------
+$r = $sup('GET', 'cek-aturan'); ok($r['s'] === 200 && count($r['d']) === 3 && (int) $r['d'][0]['maks_per_shift'] === 2, 'Aturan cek acak: 3 shift, default maks 2×/shift');
+$m9 = $sup('PUT', 'cek-aturan/P', ['json' => ['maks_per_shift' => 9]]); $m25 = $sup('PUT', 'cek-aturan/P', ['json' => ['maks_per_shift' => 2.5]]);
+ok($m9['kode'] === 'NILAI' && $m25['kode'] === 'NILAI', 'Maks per shift di luar 0–6 / bukan bilangan bulat ditolak', [$m9['j'], $m25['j']]);
+ok($sup('PUT', 'cek-aturan/P', ['json' => ['mulai_offset_menit' => 700, 'selesai_offset_menit' => 600]])['kode'] === 'RENTANG', 'Awal rentang harus < akhir rentang');
+ok($sup('PUT', 'cek-aturan/X', ['json' => ['maks_per_shift' => 1]])['s'] === 404 && $sup('PUT', 'cek-aturan/P', ['json' => []])['kode'] === 'KOSONG', 'Shift tak dikenal = 404; tanpa perubahan ditolak');
+ok($sup('PUT', 'cek-aturan/P', ['json' => ['maks_per_shift' => 3]])['s'] === 200 && (int) q1("SELECT maks_per_shift m FROM cek_kehadiran_aturan WHERE kode_shift='P'")['m'] === 3, 'Ubah maks cek per shift Pagi → 3');
+ok(api('satpam2', 'PUT', 'superadmin/cek-aturan/P', ['json' => ['maks_per_shift' => 1]], $T)['s'] === 403, 'Satpam tidak bisa mengubah aturan cek (403)');
+ok($sup('PUT', 'pengaturan', ['json' => ['pengaturan' => ['cek_kehadiran.batas_respons_menit' => 7, 'penilaian.masa_adaptasi_sampai' => '2026-12-02']]])['s'] === 200, 'Pengaturan: batas respons cek = 7 menit, masa adaptasi = 2026-12-02');
+ok(q1("SELECT nilai FROM pengaturan WHERE kunci='penilaian.masa_adaptasi_sampai'")['nilai'] === '"2026-12-02"', 'Tanggal masa adaptasi tersimpan');
+
+// ---------- INTEGRASI: perubahan berlaku pada patroli & shift berikutnya ----------
+lg('satpam5', t($D3, '07:30')); lg('satpam4', t($D3, '07:30'));
+$b5 = beranda('satpam5', t($D3, '07:44')); $r = api('satpam5', 'POST', 'satpam/absen/masuk', ['form' => NEAR + ['jadwal_id' => $b5['jadwal']['id'], 'foto' => foto()]], t($D3, '07:45'));
+ok($r['s'] === 200, 'Satpam5 (L, Pos 2) absen masuk D3');
+$b4 = beranda('satpam4', t($D3, '07:49')); $r = api('satpam4', 'POST', 'satpam/absen/masuk', ['form' => NEAR + ['jadwal_id' => $b4['jadwal']['id'], 'foto' => foto()]], t($D3, '07:50'));
+ok($r['s'] === 200, 'Satpam4 (P, Pos 1) absen masuk D3');
+ok((int) q1("SELECT COUNT(*) c FROM cek_kehadiran WHERE pemicu='ACAK' AND jadwal_id={$b4['jadwal']['id']}")['c'] === 3, 'Cek acak shift Pagi kini 3× (aturan baru berlaku utk shift berikutnya)');
+ok((int) q1("SELECT COUNT(*) c FROM cek_kehadiran WHERE pemicu='ACAK' AND jadwal_id={$b5['jadwal']['id']}")['c'] === 2, 'Shift Long tetap 2× (aturan per shift terpisah)');
+$z = patroliPenuh('satpam4', t($D3, '08:06'), t($D3, '08:30'), 'AMAN', 1);
+$ptr = api('satpam4', 'GET', 'satpam/patroli/' . $z['pid'], [], t($D3, '08:07'))['d'];
+ok($z['m']['s'] === 201 && $ptr['total'] === 13, 'Patroli memakai rute BARU: tetap 13 titik (Z7 masuk, A1 nonaktif)');
+$namaPatroli = array_column($ptr['titik'], 'nama_titik');
+ok(in_array('Tampak depan Z7', $namaPatroli, true) && !in_array('Tampak depan A1', $namaPatroli, true), 'Unit baru Z7 ada di checklist, unit nonaktif A1 tidak ada');
+ok($namaPatroli === array_column(q("SELECT nama FROM titik_foto WHERE pos_id=$pos1 AND aktif=1 ORDER BY urutan_rute"), 'nama'), 'Urutan checklist = urutan rute di Pengaturan');
+ok($z['r']['s'] === 200, 'Patroli dengan rute baru dapat diselesaikan (13/13)', $z['r']['j']);
+// batas respons: SATU angka dari Pengaturan (7 menit) juga untuk cek ACAK
+$ac = q1("SELECT id FROM cek_kehadiran WHERE pemicu='ACAK' AND status='DIJADWALKAN' AND jadwal_id={$b4['jadwal']['id']} ORDER BY id LIMIT 1");
+$db->query("UPDATE cek_kehadiran SET waktu_dijadwalkan='" . t($D3, '09:00') . "' WHERE id={$ac['id']}"); tick(t($D3, '09:01'));
+$tg = q1("SELECT TIMESTAMPDIFF(MINUTE, dikirim_at, batas_at) m FROM cek_kehadiran_target WHERE cek_id={$ac['id']}");
+ok($tg && (int) $tg['m'] === 7, 'Cek ACAK memakai batas respons dari Pengaturan (7 menit, bukan angka tersembunyi)', $tg);
+
+section('PENILAIAN KINERJA — temuan otomatis, nilai, klarifikasi, keputusan GM (PRD §13)');
+$T = t($D3, '09:30'); lg('superadmin', $T); lg('satpam1', $T);
+$tm = static fn (string $u, string $kode) => q("SELECT t.* FROM temuan t WHERE t.pengguna_id={$GLOBALS['IDS'][$u]} AND t.kode='$kode' ORDER BY t.id");
+ok(count($tm('satpam1', 'T-01')) === 1 && (float) $tm('satpam1', 'T-01')[0]['poin_efektif'] === 0.0, 'T-01: terlambat ≤ 15 menit tercatat otomatis, 0 poin');
+ok(count($tm('satpam3', 'T-05')) === 1 && (float) $tm('satpam3', 'T-05')[0]['poin_efektif'] === 2.0, 'T-05: laporan terlambat (15.05) −2');
+ok(count($tm('satpam3', 'T-20')) === 1 && (float) $tm('satpam3', 'T-20')[0]['poin_efektif'] === 5.0 && $tm('satpam3', 'T-20')[0]['aspek'] === 'A', 'T-20: tidak merespons cek kehadiran −5 (aspek A)');
+ok(count($tm('satpam5', 'T-03')) === 1 && (float) $tm('satpam5', 'T-03')[0]['poin_efektif'] === 20.0, 'T-03: mangkir −20');
+ok(count($tm('satpam3', 'T-06')) >= 2 && $tm('satpam3', 'T-06')[0]['rujukan_tipe'] === 'slot_laporan', 'T-06: laporan tidak dikirim −5 per laporan (setelah batas boleh terlambat)', count($tm('satpam3', 'T-06')));
+$n06 = count($tm('satpam3', 'T-06')); tick(t($D3, '09:31'));
+ok(count($tm('satpam3', 'T-06')) === $n06, 'Mesin temuan idempoten (tick ulang tidak menggandakan)');
+ok(!q("SELECT 1 FROM temuan t JOIN slot_laporan s ON s.id=t.rujukan_id AND t.rujukan_tipe='slot_laporan' JOIN jadwal j ON j.id=s.jadwal_id WHERE t.kode='T-06' AND j.status='MANGKIR'"), 'Shift mangkir tidak ikut kena T-06 per laporan (sudah T-03)');
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='TEMUAN_BARU' AND pengguna_id={$IDS['satpam3']}")['c'] >= 3, 'Satpam diberi tahu setiap temuan baru');
+$PER = (int) substr($D0, 8, 2) >= 26 ? date('Y-m', strtotime(substr($D0, 0, 8) . '01 +1 month')) : substr($D0, 0, 7);
+$rk = api('superadmin', 'GET', "admin/penilaian?periode=$PER", [], $T);
+ok($rk['s'] === 200 && $rk['d']['periode'] === $PER && str_starts_with($rk['d']['label'], '26 '), 'Rekap periode 26–25 (' . ($rk['d']['label'] ?? '?') . ')', $rk['j']);
+$byU = array_column($rk['d']['rekap'] ?? [], null, 'username');
+$cek = true; foreach ($byU as $u => $r) {
+    $harap = 0; foreach (['A' => 20, 'B' => 30, 'C' => 20, 'D' => 15, 'E' => 15] as $a => $bobot) { $pot = (float) (q1("SELECT COALESCE(SUM(poin_efektif),0) p FROM temuan WHERE pengguna_id={$r['pengguna_id']} AND periode='$PER' AND status<>'DIBATALKAN' AND aspek='$a'")['p']); $harap += max(0, $bobot - $pot); }
+    $kat = $harap >= 90 ? 'A' : ($harap >= 75 ? 'B' : ($harap >= 60 ? 'C' : 'D'));
+    if (abs($r['total'] - $harap) > 0.001 || $r['kategori'] !== $kat) { $cek = false; echo "   $u: api {$r['total']}/{$r['kategori']} harap $harap/$kat\n"; }
+}
+ok($cek && count($byU) >= 5, 'Nilai = Σ max(0, bobot aspek − poin) per aspek; kategori A/B/C/D sesuai ambang 90/75/60');
+ok($byU['satpam3']['total'] < 100 && $byU['satpam3']['jumlah_temuan'] >= 4, 'Satpam3 nilainya berkurang (' . $byU['satpam3']['total'] . ')');
+lg('satpam3', $T); $ns = api('satpam3', 'GET', 'satpam/nilai', [], $T)['d'];
+ok(abs($ns['nilai']['total'] - $byU['satpam3']['total']) < 0.001 && count($ns['temuan']) === $byU['satpam3']['jumlah_temuan'], 'Satpam melihat nilai & daftar temuannya sendiri (sama dengan rekap Superadmin)');
+ok(isset(beranda('satpam3', $T)['nilai']['total']), 'Beranda satpam memuat ringkasan nilai periode berjalan');
+// klarifikasi
+$t20 = $tm('satpam3', 'T-20')[0]['id'];
+ok(api('satpam3', 'POST', "satpam/temuan/$t20/klarifikasi", ['json' => ['narasi' => 'pendek']], $T)['kode'] === 'NARASI', 'Klarifikasi minimal 10 karakter');
+ok(api('satpam1', 'POST', "satpam/temuan/$t20/klarifikasi", ['json' => ['narasi' => 'bukan temuan saya sendiri']], $T)['s'] === 404, 'Tidak bisa klarifikasi temuan orang lain');
+$r = api('satpam3', 'POST', "satpam/temuan/$t20/klarifikasi", ['json' => ['narasi' => 'HP kehabisan baterai saat cek, sudah lapor kendala.']], $T);
+ok($r['s'] === 201, 'Satpam mengajukan klarifikasi dalam 3 hari', $r['j']);
+ok(api('satpam3', 'POST', "satpam/temuan/$t20/klarifikasi", ['json' => ['narasi' => 'klarifikasi kedua kalinya']], $T)['kode'] === 'SUDAH_DIAJUKAN', 'Klarifikasi hanya sekali per temuan');
+$t01 = $tm('satpam1', 'T-01')[0]['id']; lg('satpam1', t($D3, '09:40'));
+ok(api('satpam1', 'POST', "satpam/temuan/$t01/klarifikasi", ['json' => ['narasi' => 'macet di jalan raya pagi itu']], t($D3, '09:40'))['kode'] === 'LEWAT_BATAS', 'Lewat 3 hari: klarifikasi ditolak (dianggap menerima temuan)');
+$ak = api('superadmin', 'GET', "admin/penilaian?periode=$PER", [], $T)['d']['klarifikasi'];
+ok(count($ak) === 1 && (int) $ak[0]['temuan_id'] === (int) $t20, 'Klarifikasi masuk antrean keputusan Superadmin');
+ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='KLARIFIKASI_MASUK' AND pengguna_id={$IDS['superadmin']}")['c'] === 1, 'Superadmin dinotifikasi klarifikasi');
+// keputusan GM
+$sebelum = $byU['satpam3']['total'];
+ok(api('superadmin', 'POST', "admin/temuan/$t20/keputusan", ['json' => ['aksi' => 'KURANGI', 'poin' => 2, 'alasan' => 'singkat']], $T)['kode'] === 'ALASAN', 'Keputusan wajib alasan tertulis ≥ 10 karakter');
+ok(api('superadmin', 'POST', "admin/temuan/$t20/keputusan", ['json' => ['aksi' => 'KURANGI', 'poin' => 9, 'alasan' => 'Kendala baterai dapat dimaklumi sebagian.']], $T)['kode'] === 'POIN', 'Kurangi: poin baru harus lebih kecil dari poin semula');
+$r = api('superadmin', 'POST', "admin/temuan/$t20/keputusan", ['json' => ['aksi' => 'KURANGI', 'poin' => 2, 'alasan' => 'Kendala baterai dapat dimaklumi sebagian.']], $T);
+ok($r['s'] === 200 && $r['d']['status'] === 'DIKURANGI' && $r['d']['poin'] == 2, 'GM mengurangi poin T-20 dari 5 menjadi 2', $r['j']);
+$sesudah = api('superadmin', 'GET', "admin/penilaian/{$IDS['satpam3']}?periode=$PER", [], $T)['d'];
+ok(abs($sesudah['nilai']['total'] - ($sebelum + 3)) < 0.001 && $sesudah['temuan'][array_search($t20, array_column($sesudah['temuan'], 'id'))]['keputusan']['aksi'] === 'KURANGI', 'Nilai satpam naik 3 poin; keputusan tampil di rincian');
+ok(count(api('superadmin', 'GET', "admin/penilaian?periode=$PER", [], $T)['d']['klarifikasi']) === 0 && q1("SELECT status FROM klarifikasi WHERE temuan_id=$t20")['status'] === 'DIPUTUSKAN', 'Klarifikasi berstatus diputuskan');
+$t05 = $tm('satpam3', 'T-05')[0]['id'];
+$r = api('superadmin', 'POST', "admin/temuan/$t05/keputusan", ['json' => ['aksi' => 'BATALKAN', 'alasan' => 'Keterlambatan karena gangguan server, bukan kesalahan petugas.']], $T);
+ok($r['s'] === 200 && $r['d']['status'] === 'DIBATALKAN' && $r['d']['poin'] == 0, 'GM membatalkan temuan (poin 0)');
+$err = ''; try { $db->query("DELETE FROM keputusan_temuan WHERE temuan_id=$t05"); } catch (mysqli_sql_exception $e) { $err = $e->getMessage(); }
+ok($err !== '', 'Keputusan GM permanen (tidak bisa dihapus di DB)');
+ok(api('satpam3', 'POST', "admin/temuan/$t05/keputusan", ['json' => ['aksi' => 'BATALKAN', 'alasan' => 'coba-coba membatalkan sendiri']], $T)['s'] === 403, 'Satpam tidak bisa memutuskan temuan');
+// temuan manual + bukti
+$png = $TMP . '/bukti.png'; $im = imagecreatetruecolor(640, 400); imagefill($im, 0, 0, imagecolorallocate($im, 30, 90, 160)); imagepng($im, $png);
+$f0 = ['pengguna_id' => $IDS['satpam4'], 'kode' => 'T-11', 'waktu' => t($D3, '03:10'), 'narasi' => 'Kedapatan tidur di pos saat kunjungan manajemen pukul 03.10.'];
+ok(api('superadmin', 'POST', 'admin/temuan', ['form' => $f0], $T)['kode'] === 'SUMBER_BUKTI', 'Temuan manual wajib menyebut sumber bukti');
+ok(api('superadmin', 'POST', 'admin/temuan', ['form' => ['sumber_bukti' => 'CCTV', 'waktu' => t($D3, '23:59')] + $f0], $T)['kode'] === 'WAKTU', 'Waktu kejadian di masa depan ditolak');
+// masa adaptasi (diisi 2026-12-02 pada uji konfigurasi): temuan dicatat tetapi 0 poin
+$ad = api('superadmin', 'POST', 'admin/temuan', ['form' => ['pengguna_id' => $IDS['satpam5'], 'kode' => 'T-17', 'waktu' => t($D3, '08:00'), 'sumber_bukti' => 'ADUAN_PENGHUNI', 'narasi' => 'Uji masa adaptasi: aduan penghuni A3.']], $T);
+ok($ad['s'] === 201 && $ad['d']['poin'] == 0 && $ad['d']['masa_adaptasi'] === true && $ad['d']['poin_katalog'] == 3, 'Masa adaptasi: temuan tetap dicatat, poin 0', $ad['j']);
+ok(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['pengaturan' => ['penilaian.masa_adaptasi_sampai' => null]]], $T)['s'] === 200, 'Masa adaptasi diakhiri (dikosongkan)');
+$r = api('superadmin', 'POST', 'admin/temuan', ['form' => ['sumber_bukti' => 'KESAKSIAN_MANAJEMEN', 'lampiran[]' => new CURLFile($png, 'image/png', 'bukti.png')] + $f0], $T);
+ok($r['s'] === 201 && $r['d']['poin'] == 20 && $r['d']['sumber_bukti'] === 'KESAKSIAN_MANAJEMEN', 'Temuan manual T-11 (−20) + lampiran tangkapan layar PNG', $r['j']);
+api('superadmin', 'POST', 'admin/temuan', ['form' => ['pengguna_id' => $IDS['satpam4'], 'kode' => 'T-10', 'waktu' => t($D3, '03:40'), 'sumber_bukti' => 'CCTV', 'narasi' => 'Pos 1 kosong 25 menit terekam CCTV gerbang.']], $T);
+$n4 = api('superadmin', 'GET', "admin/penilaian/{$IDS['satpam4']}?periode=$PER", [], $T)['d'];
+$asC = array_column($n4['nilai']['aspek'], null, 'kode')['C'];
+ok($asC['skor'] == 0 && $asC['potong'] == 30, 'Skor aspek tidak bisa di bawah 0 (C: potong 30 dari bobot 20 → 0)');
+$lamp = $n4['temuan'][array_search('T-11', array_column($n4['temuan'], 'kode'))]['lampiran'][0] ?? 0;
+lg('satpam4', $T);
+ok($lamp && api('satpam4', 'GET', "berkas/$lamp", [], $T)['s'] === 200 && api('satpam3', 'GET', "berkas/$lamp", [], $T)['s'] === 403, 'Satpam bisa melihat bukti temuannya sendiri, satpam lain tidak');
+ok(api('satpam4', 'GET', 'admin/penilaian', [], $T)['s'] === 403, 'Satpam tidak bisa membuka rekap penilaian semua orang');
+// tinjauan → temuan
+$cekLuar = q1("SELECT id, pengguna_id FROM cek_kehadiran_target WHERE tinjauan_status='MENUNGGU' ORDER BY id LIMIT 1");
+ok(api('superadmin', 'POST', "admin/tinjauan/cek/{$cekLuar['id']}", ['json' => ['keputusan' => 'TEMUAN']], $T)['kode'] === 'CATATAN_WAJIB', 'Jadikan temuan dari antrean wajib alasan');
+$r = api('superadmin', 'POST', "admin/tinjauan/cek/{$cekLuar['id']}", ['json' => ['keputusan' => 'TEMUAN', 'catatan' => 'Lokasi 400 m dari pos, tidak wajar.']], $T);
+ok($r['s'] === 200 && $r['d']['temuan_id'] && q1("SELECT kode,poin_efektif FROM temuan WHERE id={$r['d']['temuan_id']}") === ['kode' => 'T-09', 'poin_efektif' => '5.00'], '"Jadikan temuan" dari antrean = temuan T-09 −5 berpoin', $r['j']);
+$tg = api('superadmin', 'GET', "admin/penilaian?periode=$PER", [], $T)['d'];
+ok(count($tg['katalog']) === 20 && !in_array('T-08', array_column($tg['katalog'], 'kode'), true) && in_array('T-21', array_column($tg['katalog'], 'kode'), true), 'Katalog aktif = PRD §13.3 (T-21 ada; T-08 izin rekan nonaktif)');
+ok(api('superadmin', 'POST', 'admin/penilaian/tutup', ['json' => ['periode' => $PER]], $T)['kode'] === 'BELUM_BERAKHIR', 'Tutup buku ditolak sebelum periode berakhir');
+$dash = api('superadmin', 'GET', 'admin/dashboard', [], $T)['d'];
+ok(count($dash['nilai']['satpam']) >= 5 && isset($dash['nilai']['satpam'][0]['kategori']), 'Dashboard Superadmin menampilkan nilai semua satpam');
+
+section('SAKLAR KUNCI PERANGKAT (masa pengembangan)');
+$T2 = t($D1, '11:40');
+ok(q1("SELECT nilai FROM pengaturan WHERE kunci='keamanan.kunci_perangkat'")['nilai'] === 'true', 'Bawaan seed: kunci perangkat AKTIF (aman untuk produksi)');
+ok(http('GET', 'waktu')['d']['kunci_perangkat'] === true, '/waktu memberi tahu klien bahwa kunci aktif');
+$r = http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'now' => $T2]);
+ok($r['s'] === 403 && $r['kode'] === 'PERANGKAT_TERKUNCI', 'Kunci aktif: login satpam dari HP lain ditolak');
+ok(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['pengaturan' => ['keamanan.kunci_perangkat' => false]]], $T2)['s'] === 200, 'Superadmin MEMATIKAN kunci perangkat');
+ok(http('GET', 'waktu')['d']['kunci_perangkat'] === false, '/waktu: kunci mati');
+$hp2 = http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'now' => $T2]);
+$hp3 = http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'device' => str_repeat('b', 64), 'now' => $T2]);
+ok($hp2['s'] === 200 && $hp3['s'] === 200 && empty($hp2['d']['device_token']), 'Kunci mati: login satpam yang sama dari 2 "HP" lain berhasil, tanpa mendaftarkan perangkat');
+$aktifSebelum = (int) q1("SELECT COUNT(*) c FROM perangkat WHERE status='AKTIF' AND pengguna_id={$IDS['satpam1']}")['c'];
+ok(http('GET', 'satpam/beranda', ['token' => $hp2['d']['token'], 'now' => $T2])['s'] === 200 && http('GET', 'satpam/beranda', ['token' => $hp3['d']['token'], 'now' => $T2])['s'] === 200, 'Kunci mati: kedua sesi dapat memakai aplikasi tanpa token perangkat');
+ok($aktifSebelum <= 1, 'Tidak ada perangkat baru yang terdaftar saat kunci mati');
+ok(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['pengaturan' => ['keamanan.kunci_perangkat' => true]]], $T2)['s'] === 200, 'Superadmin MENYALAKAN kembali kunci perangkat');
+ok(http('GET', 'satpam/beranda', ['token' => $hp2['d']['token'], 'now' => $T2])['kode'] === 'PERANGKAT_TERKUNCI', 'Kunci aktif lagi: sesi dari HP tak terdaftar langsung ditolak');
+ok(http('POST', 'auth/login', ['json' => ['username' => 'satpam1', 'password' => 'uji-satpam-26'], 'now' => $T2])['kode'] === 'PERANGKAT_TERKUNCI', 'Kunci aktif lagi: login dari HP lain ditolak seperti semula');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PENGATURAN_DIUBAH' AND sesudah_json LIKE '%kunci_perangkat%'")['c'] === 2, 'Mematikan/menyalakan kunci tercatat di audit');
+
+section('TUTUP BUKU PERIODE (PRD §13.1/13.4)');
+[, $akhirPer] = [null, $PER . '-25'];
+$TB = date('Y-m-d', strtotime($akhirPer . ' +1 day')) . ' 09:00:00'; lg('superadmin', $TB);
+$tid9 = (int) q1("SELECT id FROM temuan WHERE kode='T-02' OR kode='T-06' ORDER BY id LIMIT 1")['id'];
+$db->query("INSERT INTO klarifikasi (proyek_id,temuan_id,pengguna_id,narasi,diajukan_at,status) SELECT proyek_id,id,pengguna_id,'uji antrean tutup buku',NOW(),'MENUNGGU' FROM temuan WHERE id=$tid9");
+ok(api('superadmin', 'POST', 'admin/penilaian/tutup', ['json' => ['periode' => $PER]], $TB)['kode'] === 'KLARIFIKASI_MENUNGGU', 'Tutup buku ditolak bila masih ada klarifikasi belum diputuskan');
+api('superadmin', 'POST', "admin/temuan/$tid9/keputusan", ['json' => ['aksi' => 'TETAP', 'alasan' => 'Bukti cukup, temuan tetap berlaku.']], $TB);
+$r = api('superadmin', 'POST', 'admin/penilaian/tutup', ['json' => ['periode' => $PER]], $TB);
+ok($r['s'] === 200 && $r['d']['ditutup'] >= 5, 'Tutup buku: nilai akhir, kategori, peringkat tersimpan', $r['j']);
+$pb = q("SELECT pengguna_id,total,kategori,peringkat FROM penilaian_bulanan WHERE periode='$PER' AND status='DITUTUP' ORDER BY peringkat");
+ok(count($pb) >= 5 && (int) $pb[0]['peringkat'] === 1 && (float) $pb[0]['total'] >= (float) end($pb)['total'], 'Peringkat 1 = nilai tertinggi');
+$rx = api('superadmin', 'POST', 'admin/temuan', ['form' => ['pengguna_id' => $IDS['satpam1'], 'kode' => 'T-17', 'waktu' => t($D3, '10:00'), 'sumber_bukti' => 'ADUAN_PENGHUNI', 'narasi' => 'Aduan penghuni unit A2 soal sikap petugas.']], $TB);
+ok($rx['kode'] === 'PERIODE_DITUTUP', 'Temuan baru untuk periode tertutup ditolak (trigger DB)');
+$rx = api('superadmin', 'POST', "admin/temuan/$tid9/keputusan", ['json' => ['aksi' => 'BATALKAN', 'alasan' => 'mencoba mengubah setelah tutup buku']], $TB);
+ok($rx['kode'] === 'PERIODE_DITUTUP', 'Keputusan setelah tutup buku ditolak');
+ok(api('superadmin', 'POST', 'admin/penilaian/tutup', ['json' => ['periode' => $PER]], $TB)['kode'] === 'SUDAH_DITUTUP', 'Tutup buku dua kali ditolak');
+$baru = api('superadmin', 'GET', 'admin/penilaian', [], $TB)['d'];
+ok($baru['periode'] !== $PER && min(array_column($baru['rekap'], 'total')) == 100, 'Periode baru: semua satpam kembali 100 poin');
+$kd = array_column(api('superadmin', 'GET', "admin/penilaian?periode=$PER", [], $TB)['d']['rekap'], null, 'username');
+ok(str_contains($kd['satpam4']['tindak_lanjut'], 'SP') || $kd['satpam4']['kategori'] !== 'D', 'Tindak lanjut §13.4 untuk kategori D = Surat Peringatan (' . ($kd['satpam4']['kategori'] ?? '?') . ': ' . ($kd['satpam4']['tindak_lanjut'] ?? '') . ')');
+
+// ===================================================================
+echo "\n\033[1mHASIL: $pass lulus, $fail gagal\033[0m\n";
+if ($fail) { echo "Gagal:\n - " . implode("\n - ", $gagal) . "\n"; }
+exit($fail ? 1 : 0);

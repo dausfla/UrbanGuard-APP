@@ -1,0 +1,100 @@
+
+!writable/cache/index.html
+!writable/debugbar/.gitkeep
+!writable/logs/index.html
+!writable/session/index.html
+!writable/uploads/index.html
+# Composer
+# Don't save phpunit under version control.
+# Environment Files
+# IDE / Development Files
+# Jetbrains editors (PHPStorm, etc)
+# KDE directory preferences
+# Linux
+# Linux trash folder which might appear on any partition or disk
+# Modules Testing
+# Netbeans
+# OS X
+# OS X Thumbnails
+# Operating Specific Junk Files
+# Recycle Bin used on file shares
+# Sublime Text
+# Temporary Files
+# Test Files
+# These should never be under version control,
+# User Guide Temp Files
+# Visual Studio Code
+# Windows Installer files
+# Windows image file caches
+# Windows shortcuts
+# as it poses a security risk.
+# phpenv local config
+#-------------------------
+$RECYCLE.BIN/
+*.cab
+*.iml
+*.lnk
+*.msi
+*.msm
+*.msp
+*.stTheme.cache
+*.sublime-project
+*.sublime-workspace
+*.tmPreferences.cache
+*.tmlanguage.cache
+*~
+.AppleDouble
+.DS_Store
+.LSOverride
+.Trash-*
+._*
+.directory
+.env
+.idea/
+.nb-gradle/
+.php-version
+.phpintel
+.vagrant
+.vscode/
+/.env
+/.phpunit.*.cache
+/api/
+/node_modules/
+/phpunit*.xml
+/results/
+/vendor/
+/writable/shots/
+/writable/uploads/
+Desktop.ini
+Thumbs.db
+Vagrantfile
+_modules/*
+build/
+dist/
+ehthumbs.db
+nb-configuration.xml
+nbactions.xml
+nbbuild/
+nbdist/
+nbproject/
+php_errors.log
+phpunit
+tests/coverage*
+user_guide_src/build/*
+user_guide_src/cilexer/build/*
+user_guide_src/cilexer/dist/*
+user_guide_src/cilexer/pycilexer.egg-info/*
+vendor/
+writable/cache/*
+writable/debugbar/*
+writable/logs/*
+writable/session/*
+writable/uploads/*
+
+#-------------------------
+# Urban Guard: jangan pernah di-push
+#-------------------------
+/AKUN-RAHASIA.md
+/writable/backup/
+/writable/tmp-e2e/
+node_modules/

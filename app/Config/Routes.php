@@ -1,0 +1,107 @@
+<?php
+
+use CodeIgniter\Router\RouteCollection;
+
+/** @var RouteCollection $routes */
+
+// ---- Halaman PWA (shell) ----
+$routes->get('/', 'Web\Shell::satpam');
+$routes->get('admin', 'Web\Shell::admin');
+$routes->get('panduan', 'Web\Shell::panduan');
+$routes->get('offline', 'Web\Shell::offline');
+
+// ---- API v1 ----
+$routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function ($routes) {
+    $routes->get('waktu', 'AuthController::waktu');
+    $routes->post('auth/login', 'AuthController::login', ['filter' => 'throttle:20']);
+
+    // Boleh walau sesi idle > 12 jam (untuk memasukkan password ulang)
+    $routes->group('', ['filter' => 'auth:allowidle'], static function ($routes) {
+        $routes->post('auth/unlock', 'AuthController::unlock', ['filter' => 'throttle:20']);
+        $routes->post('auth/logout', 'AuthController::logout');
+        $routes->get('auth/me', 'AuthController::me');
+    });
+
+    // Semua peran
+    $routes->group('', ['filter' => 'auth'], static function ($routes) {
+        $routes->get('berkas/(:num)', 'BerkasController::show/$1');
+    });
+
+    // ---- SATPAM: tanpa gerbang cek kehadiran ----
+    $routes->group('satpam', ['filter' => ['auth', 'role:SATPAM']], static function ($routes) {
+        $routes->get('beranda', 'SatpamController::beranda');
+        $routes->post('cek-kehadiran/(:num)/respons', 'SatpamController::cekRespons/$1');
+        $routes->get('jadwal', 'SatpamController::jadwalSaya');
+        $routes->get('notifikasi', 'SatpamController::notifikasi');
+        $routes->get('nilai', 'SatpamController::nilai');
+        $routes->post('notifikasi/baca', 'SatpamController::notifikasiBaca');
+        $routes->post('push/subscribe', 'SatpamController::pushSubscribe');
+    });
+
+    // ---- SATPAM: diblokir selama cek kehadiran aktif (423) ----
+    $routes->group('satpam', ['filter' => ['auth', 'role:SATPAM', 'cekgate']], static function ($routes) {
+        $routes->post('absen/masuk', 'SatpamController::absenMasuk');
+        $routes->post('absen/pulang', 'SatpamController::absenPulang');
+
+        $routes->post('patroli/mulai', 'SatpamController::patroliMulai');
+        $routes->get('patroli/(:num)', 'SatpamController::patroliDetail/$1');
+        $routes->post('patroli/(:num)/foto', 'SatpamController::patroliFoto/$1');
+        $routes->post('patroli/(:num)/selesai', 'SatpamController::patroliSelesai/$1');
+
+        $routes->get('laporan', 'SatpamController::laporanSaya');
+        $routes->post('laporan/(:num)/catatan', 'SatpamController::laporanCatatan/$1');
+        $routes->post('kendala', 'SatpamController::kendala');
+        $routes->post('temuan/(:num)/klarifikasi', 'SatpamController::klarifikasi/$1');
+
+        $routes->get('serah-terima', 'SatpamController::serahTerimaAktif');
+        $routes->post('serah-terima', 'SatpamController::serahTerimaKirim');
+        $routes->post('serah-terima/(:num)/konfirmasi', 'SatpamController::serahTerimaKonfirmasi/$1');
+    });
+
+    // ---- SUPERADMIN: monitoring (dashboard, jadwal, tinjauan, dst.) ----
+    $routes->group('admin', ['filter' => ['auth', 'role:SUPERADMIN']], static function ($routes) {
+        // Penilaian kinerja (PRD §13)
+        $routes->get('penilaian', 'PenilaianController::rekap');
+        $routes->get('penilaian/(:num)', 'PenilaianController::detail/$1');
+        $routes->post('penilaian/tutup', 'PenilaianController::tutup');
+        $routes->post('temuan', 'PenilaianController::catat');
+        $routes->post('temuan/(:num)/keputusan', 'PenilaianController::putuskan/$1');
+        $routes->get('dashboard', 'AdminController::dashboard');
+        $routes->get('jadwal', 'AdminController::jadwal');
+        $routes->put('jadwal', 'AdminController::jadwalSet');
+        $routes->post('jadwal/impor', 'AdminController::jadwalImpor');
+        $routes->get('jadwal/template', 'AdminController::jadwalTemplate');
+        $routes->post('cek-kehadiran', 'AdminController::cekManual');
+        $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
+        $routes->get('foto-unit', 'AdminController::fotoUnit');
+        $routes->get('unit', 'AdminController::unitDaftar');
+        $routes->get('riwayat/(:segment)', 'AdminController::riwayat/$1');
+        $routes->get('patroli/(:num)', 'AdminController::patroliDetail/$1');
+        $routes->get('tinjauan', 'AdminController::tinjauan');
+        $routes->post('tinjauan/(:segment)/(:num)', 'AdminController::tinjauanPutus/$1/$2');
+        $routes->post('jadwal/(:num)/pulang-override', 'AdminController::pulangOverride/$1');
+    });
+
+    // ---- SUPERADMIN ----
+    $routes->group('superadmin', ['filter' => ['auth', 'role:SUPERADMIN']], static function ($routes) {
+        $routes->get('pengguna', 'SuperadminController::pengguna');
+        $routes->post('pengguna', 'SuperadminController::penggunaBuat');
+        $routes->get('pengguna/(:num)', 'SuperadminController::penggunaDetail/$1');
+        $routes->delete('pengguna/(:num)', 'SuperadminController::penggunaHapus/$1');
+        $routes->put('pengguna/(:num)', 'SuperadminController::penggunaUbah/$1');
+        $routes->post('pengguna/(:num)/reset-perangkat', 'SuperadminController::perangkatReset/$1');
+        $routes->get('pengaturan', 'SuperadminController::pengaturan');
+        $routes->put('pengaturan', 'SuperadminController::pengaturanSet');
+
+        // Rute patroli & unit, katalog temuan/poin, aturan cek acak (FR-48)
+        $routes->get('rute', 'KonfigurasiController::rute');
+        $routes->post('rute/titik', 'KonfigurasiController::ruteTambah');
+        $routes->put('rute/titik/(:num)', 'KonfigurasiController::ruteUbah/$1');
+        $routes->delete('rute/titik/(:num)', 'KonfigurasiController::ruteHapus/$1');
+        $routes->put('rute/pos/(:num)/urutan', 'KonfigurasiController::ruteUrutan/$1');
+        $routes->get('katalog', 'KonfigurasiController::katalog');
+        $routes->put('katalog/(:num)', 'KonfigurasiController::katalogUbah/$1');
+        $routes->get('cek-aturan', 'KonfigurasiController::cekAturan');
+        $routes->put('cek-aturan/(:segment)', 'KonfigurasiController::cekAturanUbah/$1');
+    });
+});

@@ -1,0 +1,204 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\BusinessException;
+use App\Support\Ctx;
+use App\Support\Tx;
+use CodeIgniter\HTTP\Files\UploadedFile;
+
+/** FR-52..54, BR-23. waktu_dijadwalkan RAHASIA: tidak pernah masuk respons API satpam. */
+class CekKehadiranService
+{
+    public static function targetAktif(int $uid): ?array
+    {
+        return db_connect()->query("SELECT * FROM cek_kehadiran_target WHERE pengguna_id=? AND status='MENUNGGU' AND batas_at>? ORDER BY batas_at LIMIT 1", [$uid, ClockService::fmt()])->getRowArray() ?: null;
+    }
+
+    /** Dipanggil saat absen masuk: bangkitkan jam acak untuk shift ini. */
+    public static function jadwalkanUntukJadwal(int $jadwalId, string $kode, string $mulai, string $selesai): int
+    {
+        $db = db_connect();
+        $j  = $db->table('jadwal')->where('id', $jadwalId)->get()->getRowArray();
+        $a  = $db->table('cek_kehadiran_aturan')->where(['proyek_id' => $j['proyek_id'], 'kode_shift' => $kode, 'aktif' => 1])->get()->getRowArray();
+        if (! $a || $db->table('cek_kehadiran')->where(['jadwal_id' => $jadwalId, 'pemicu' => 'ACAK'])->countAllResults()) {
+            return 0;
+        }
+        $now   = ClockService::now()->getTimestamp();
+        $awal  = max(strtotime($mulai) + (int) $a['mulai_offset_menit'] * 60, $now + 300);
+        $akhir = min(strtotime($mulai) + (int) $a['selesai_offset_menit'] * 60, strtotime($selesai) - 900);
+        if ($akhir <= $awal) {
+            return 0;
+        }
+        $n     = (int) $a['maks_per_shift'];
+        $jarak = (int) $a['jarak_minimal_menit'] * 60;
+        $waktu = self::acak($awal, $akhir, $n, $jarak);
+        foreach ($waktu as $t) {
+            $db->table('cek_kehadiran')->insert([
+                'proyek_id' => $j['proyek_id'], 'pemicu' => 'ACAK', 'aturan_id' => $a['id'], 'jadwal_id' => $jadwalId, 'status' => 'DIJADWALKAN',
+                'waktu_dijadwalkan' => date('Y-m-d H:i:s', $t), 'batas_respons_menit' => SettingService::int('cek_kehadiran.batas_respons_menit', 10, (int) $j['proyek_id']),
+            ]);
+        }
+
+        return count($waktu);
+    }
+
+    /** @return int[] n timestamp acak terurut dengan jarak minimal; mundur ke pembagian rata bila ruang sempit. */
+    public static function acak(int $awal, int $akhir, int $n, int $jarakMin): array
+    {
+        for ($coba = 0; $coba < 60; $coba++) {
+            $t = [];
+            for ($i = 0; $i < $n; $i++) {
+                $t[] = random_int($awal, $akhir);
+            }
+            sort($t);
+            $ok = true;
+            for ($i = 1; $i < $n; $i++) {
+                if ($t[$i] - $t[$i - 1] < $jarakMin) {
+                    $ok = false;
+                }
+            }
+            if ($ok) {
+                return $t;
+            }
+        }
+        $t = [];
+        $langkah = intdiv($akhir - $awal, $n + 1);
+        for ($i = 1; $i <= $n; $i++) {
+            $t[] = $awal + $langkah * $i + random_int(0, max(0, intdiv($langkah, 4)));
+        }
+
+        return $t;
+    }
+
+    /** Admin memicu manual untuk petugas bertugas (semua bila $userIds kosong). */
+    public static function manual(?array $userIds, ?string $catatan): array
+    {
+        $pid = (int) Ctx::$proyekId;
+
+        return Tx::run(function ($db) use ($userIds, $catatan, $pid) {
+            $ons = PresenceService::bertugas($pid);
+            if ($userIds) {
+                $ons = array_values(array_filter($ons, static fn ($o) => in_array((int) $o['pengguna_id'], array_map('intval', $userIds), true)));
+            }
+            if (! $ons) {
+                throw new BusinessException('TIDAK_ADA_PETUGAS', 'Tidak ada petugas yang sedang bertugas untuk dicek.', 409);
+            }
+            $now = ClockService::fmt();
+            $mnt = SettingService::int('cek_kehadiran.batas_respons_menit', 10);
+            $db->table('cek_kehadiran')->insert(['proyek_id' => $pid, 'pemicu' => 'MANUAL', 'dipicu_oleh' => Ctx::uid(), 'status' => 'AKTIF', 'dikirim_at' => $now, 'batas_respons_menit' => $mnt, 'catatan' => $catatan ? mb_substr($catatan, 0, 255) : null]);
+            $cid = (int) $db->insertID();
+            foreach ($ons as $o) {
+                self::buatTarget($cid, $pid, $o, $now, $mnt);
+            }
+            AuditService::log('CEK_KEHADIRAN_MANUAL', 'cek_kehadiran', $cid, null, ['target' => count($ons)]);
+
+            return ['id' => $cid, 'target' => count($ons), 'batas_at' => ClockService::plus($now, "+{$mnt} minutes")];
+        });
+    }
+
+    private static function buatTarget(int $cekId, int $pid, array $o, string $now, int $mnt): void
+    {
+        $db = db_connect();
+        $db->table('cek_kehadiran_target')->insert([
+            'proyek_id' => $pid, 'cek_id' => $cekId, 'pengguna_id' => $o['pengguna_id'], 'jadwal_id' => $o['jadwal_id'], 'pos_id' => $o['pos_id'],
+            'status' => 'MENUNGGU', 'dikirim_at' => $now, 'batas_at' => ClockService::plus($now, "+{$mnt} minutes"),
+        ]);
+        NotifikasiService::kirim($pid, (int) $o['pengguna_id'], 'CEK_KEHADIRAN', 'CEK KEHADIRAN', "Ambil swafoto sekarang. Batas $mnt menit.", ['url' => '/'], 'TINGGI', 'cek:' . $cekId);
+    }
+
+    public static function respons(int $targetId, ?UploadedFile $foto, array $meta): array
+    {
+        $uid = Ctx::uid();
+        $pid = (int) Ctx::$proyekId;
+        $db0 = db_connect();
+        if (! empty($meta['klien_uuid']) && ($e = $db0->table('cek_kehadiran_target')->where('klien_uuid', $meta['klien_uuid'])->get()->getRowArray())) {
+            return self::ringkas($e);
+        }
+        $t = $db0->table('cek_kehadiran_target')->where(['id' => $targetId, 'pengguna_id' => $uid])->get()->getRowArray();
+        if (! $t) {
+            throw new BusinessException('CEK_TIDAK_ADA', 'Cek kehadiran tidak ditemukan.', 404);
+        }
+        if ($t['status'] !== 'MENUNGGU') {
+            throw new BusinessException('CEK_SUDAH_SELESAI', 'Cek kehadiran ini sudah selesai.', 409, ['status' => $t['status']]);
+        }
+        if (ClockService::fmt() > $t['batas_at']) {
+            throw new BusinessException('CEK_LEWAT_BATAS', 'Batas waktu cek kehadiran sudah lewat.', 410);
+        }
+        $fotoId = FotoService::simpan($foto, 'CEK_KEHADIRAN', $meta);
+
+        return Tx::run(function ($db) use ($targetId, $uid, $pid, $fotoId, $meta) {
+            $t = $db->query('SELECT * FROM cek_kehadiran_target WHERE id=? AND pengguna_id=? FOR UPDATE', [$targetId, $uid])->getRowArray();
+            $now = ClockService::fmt();
+            if ($t['status'] !== 'MENUNGGU' || $now > $t['batas_at']) {
+                throw new BusinessException('CEK_LEWAT_BATAS', 'Batas waktu cek kehadiran sudah lewat.', 410);
+            }
+            $sp  = $db->table('status_petugas')->where('jadwal_id', $t['jadwal_id'])->get()->getRowArray();
+            $geo = GeoService::evaluasi($meta['lat'] ?? null, $meta['lng'] ?? null, $pid);
+            $db->table('cek_kehadiran_target')->where('id', $targetId)->update([
+                'status' => 'DIRESPONS', 'respons_at' => $now, 'lama_respons_detik' => ClockService::diffSeconds($now, $t['dikirim_at']),
+                'status_petugas_saat_respons' => $sp['status'] ?? null, 'berkas_id' => $fotoId, 'lat' => $meta['lat'] ?? null, 'lng' => $meta['lng'] ?? null,
+                'akurasi_m' => $meta['akurasi'] ?? null, 'jarak_m' => $geo['jarak'], 'di_luar_area' => $geo['di_luar'] ? 1 : 0,
+                'tinjauan_status' => $geo['di_luar'] ? 'MENUNGGU' : 'TIDAK_PERLU', 'klien_uuid' => $meta['klien_uuid'] ?? null,
+            ]);
+            self::tutupBilaSelesai((int) $t['cek_id']);
+            if ($geo['di_luar']) {
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'CEK_DI_LUAR_AREA', 'Cek kehadiran di luar area', Ctx::$user['nama_lengkap'] . ' merespons di luar radius.', ['url' => '/admin#tinjauan']);
+            }
+
+            return self::ringkas($db->table('cek_kehadiran_target')->where('id', $targetId)->get()->getRowArray());
+        });
+    }
+
+    private static function tutupBilaSelesai(int $cekId): void
+    {
+        $db = db_connect();
+        if (! $db->table('cek_kehadiran_target')->where(['cek_id' => $cekId, 'status' => 'MENUNGGU'])->countAllResults()) {
+            $db->table('cek_kehadiran')->where('id', $cekId)->update(['status' => 'SELESAI']);
+        }
+    }
+
+    public static function ringkas(array $t): array
+    {
+        return ['id' => (int) $t['id'], 'status' => $t['status'], 'dikirim_at' => $t['dikirim_at'], 'batas_at' => $t['batas_at'], 'respons_at' => $t['respons_at'] ?? null,
+            'lama_respons_detik' => isset($t['lama_respons_detik']) ? (int) $t['lama_respons_detik'] : null, 'di_luar_area' => (bool) ($t['di_luar_area'] ?? 0)];
+    }
+
+    /** Tick: picu cek acak yang jatuh tempo, tandai TERLEWAT. */
+    public static function tick(): array
+    {
+        $db  = db_connect();
+        $now = ClockService::fmt();
+        $fire = 0;
+        $lewat = 0;
+        foreach ($db->query("SELECT * FROM cek_kehadiran WHERE status='DIJADWALKAN' AND waktu_dijadwalkan<=?", [$now])->getResultArray() as $c) {
+            Tx::run(function ($db) use ($c, $now, &$fire) {
+                PresenceService::bertugas((int) $c['proyek_id'], true);
+                $cur = $db->query('SELECT * FROM cek_kehadiran WHERE id=? FOR UPDATE', [$c['id']])->getRowArray();
+                if ($cur['status'] !== 'DIJADWALKAN') {
+                    return;
+                }
+                $o = $db->query("SELECT sp.pengguna_id, sp.jadwal_id, sp.pos_id FROM status_petugas sp JOIN jadwal j ON j.id=sp.jadwal_id AND j.status='BERTUGAS' WHERE sp.jadwal_id=?", [$c['jadwal_id']])->getRowArray();
+                if (! $o) {
+                    $db->table('cek_kehadiran')->where('id', $c['id'])->update(['status' => 'DIBATALKAN']);
+
+                    return;
+                }
+                $db->table('cek_kehadiran')->where('id', $c['id'])->update(['status' => 'AKTIF', 'dikirim_at' => $now]);
+                // batas dibaca SAAT DIPICU dari Pengaturan (bukan snapshot saat dijadwalkan) -> perubahan Pengaturan langsung berlaku
+                self::buatTarget((int) $c['id'], (int) $c['proyek_id'], $o, $now, SettingService::int('cek_kehadiran.batas_respons_menit', 10, (int) $c['proyek_id']));
+                $fire++;
+            });
+        }
+        foreach ($db->query("SELECT t.*, u.nama_lengkap FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.status='MENUNGGU' AND t.batas_at<=?", [$now])->getResultArray() as $t) {
+            $db->table('cek_kehadiran_target')->where('id', $t['id'])->update(['status' => 'TERLEWAT']);
+            PenilaianService::catat((int) $t['proyek_id'], (int) $t['pengguna_id'], 'T-20', $t['batas_at'], ['rujukan_tipe' => 'cek_kehadiran_target', 'rujukan_id' => (int) $t['id'], 'jadwal_id' => $t['jadwal_id'] ? (int) $t['jadwal_id'] : null, 'narasi' => 'Tidak merespons cek kehadiran sampai batas ' . substr($t['batas_at'], 11, 5) . '.', 'dedupe' => 'T-20:cek:' . $t['id']]);
+            self::tutupBilaSelesai((int) $t['cek_id']);
+            NotifikasiService::usangkan('cek:' . $t['cek_id']);
+            NotifikasiService::kirim((int) $t['proyek_id'], NotifikasiService::adminIds((int) $t['proyek_id']), 'CEK_TERLEWAT', 'Cek kehadiran tidak direspons', $t['nama_lengkap'] . ' tidak merespons dalam batas waktu.', ['url' => '/admin#cek'], 'TINGGI');
+            $lewat++;
+        }
+
+        return ['dipicu' => $fire, 'terlewat' => $lewat];
+    }
+}

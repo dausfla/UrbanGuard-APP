@@ -1,0 +1,99 @@
+/* Urban Guard — perangkat: kamera dalam aplikasi (TANPA galeri), kompres <=300 KB, watermark, GPS. */
+(function () {
+  'use strict';
+  const UG = window.UG;
+  const MAKS_BYTE = 300 * 1024;
+
+  UG.geo = {
+    /** Selalu resolve; bila GPS gagal -> null (server menandai "di luar area" untuk ditinjau). */
+    get: () => new Promise((res) => {
+      if (!navigator.geolocation) return res({ lat: null, lng: null, akurasi: null, galat: 'GPS tidak tersedia' });
+      navigator.geolocation.getCurrentPosition(
+        (p) => res({ lat: +p.coords.latitude.toFixed(7), lng: +p.coords.longitude.toFixed(7), akurasi: +p.coords.accuracy.toFixed(1) }),
+        (e) => res({ lat: null, lng: null, akurasi: null, galat: e.code === 1 ? 'Izin lokasi ditolak' : 'Lokasi tidak ditemukan' }),
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+      );
+    }),
+  };
+
+  function toBlob(canvas, q) { return new Promise((r) => canvas.toBlob(r, 'image/jpeg', q)); }
+
+  UG.kamera = {
+    stream: null,
+    async mulai(video, facing) {
+      this.henti();
+      if (!navigator.mediaDevices?.getUserMedia) throw { pesan: 'Kamera tidak didukung. Gunakan Chrome terbaru dengan HTTPS.' };
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } } });
+      } catch (e) {
+        throw { pesan: e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan Chrome.' : 'Kamera tidak dapat dibuka.' };
+      }
+      video.srcObject = this.stream; await video.play();
+      for (let i = 0; i < 60 && !(video.videoWidth > 0 && video.readyState >= 2); i++) await new Promise((r) => setTimeout(r, 50)); // tunggu frame pertama
+      if (!(video.videoWidth > 0)) throw { pesan: 'Kamera belum menghasilkan gambar. Coba lagi.' };
+    },
+    henti() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
+    /** Ambil frame -> watermark -> kompres iteratif sampai <= 300 KB. */
+    async jepret(video, baris) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      if (!vw || !vh) throw new Error('kamera belum siap');
+      let sisi = 1280, q = 0.82, blob;
+      for (let i = 0; i < 9; i++) {
+        const s = Math.min(1, sisi / Math.max(vw, vh));
+        const c = document.createElement('canvas'); c.width = Math.round(vw * s); c.height = Math.round(vh * s);
+        const g = c.getContext('2d'); g.drawImage(video, 0, 0, c.width, c.height);
+        const fs = Math.max(13, Math.round(c.width / 38)); const lh = Math.round(fs * 1.3); const h = lh * baris.length + 10;
+        g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, c.height - h, c.width, h);
+        g.fillStyle = '#fff'; g.font = `600 ${fs}px sans-serif`; g.textBaseline = 'top';
+        baris.forEach((t, k) => g.fillText(t, 8, c.height - h + 5 + k * lh, c.width - 16));
+        blob = await toBlob(c, q); c.width = c.height = 0;
+        if (blob.size <= MAKS_BYTE) break;
+        if (q > 0.5) q -= 0.1; else sisi = Math.round(sisi * 0.85);
+      }
+      return blob;
+    },
+  };
+
+  /* Komponen kamera global: UG.ambilFoto({judul, baris:[...], depan:true}) -> {blob, url, lat, lng, akurasi, diambil} | null */
+  document.addEventListener('alpine:init', () => {
+    Alpine.store('cam', {
+      buka: false, siap: false, tahap: 'live', judul: '', petunjuk: '', facing: 'environment', galat: '', url: null, sibuk: false, gps: '', _res: null, _opt: null, _blob: null, _geo: null,
+      async ambil(opt) {
+        this._opt = opt; this.judul = opt.judul || 'Ambil Foto'; this.petunjuk = opt.petunjuk || ''; this.facing = opt.depan ? 'user' : 'environment';
+        this.galat = ''; this.siap = false; this.tahap = 'live'; this.url = null; this.gps = 'Mencari lokasi…'; this.buka = true;
+        this._geo = UG.geo.get().then((g) => { this.gps = g.lat != null ? `Lokasi ±${Math.round(g.akurasi)} m` : (g.galat || 'Lokasi tidak ada'); return g; });
+        await Alpine.nextTick();
+        try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; }
+        return new Promise((r) => { this._res = r; });
+      },
+      async jepret() {
+        if (this.sibuk || !this.siap) return; this.sibuk = true;
+        try {
+          const u = UG.store.user?.nama || '';
+          const baris = [UG.clock.fmt() + ' WIB', ...(this._opt.baris || [])].filter(Boolean);
+          this._blob = await UG.kamera.jepret(document.getElementById('ugVideo'), baris);
+          this.url = URL.createObjectURL(this._blob); this.tahap = 'pratinjau'; UG.kamera.henti();
+        } catch (e) { this.galat = 'Gagal mengambil foto.'; } finally { this.sibuk = false; }
+      },
+      async flip() { this.facing = this.facing === 'user' ? 'environment' : 'user'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
+      async ulang() { if (this.url) URL.revokeObjectURL(this.url); this.url = null; this.tahap = 'live'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
+      async pakai() {
+        this.sibuk = true; const g = await this._geo; this.sibuk = false;
+        const r = this._res; this._res = null; this.buka = false;
+        r({ blob: this._blob, url: this.url, ...g, diambil: UG.clock.fmt() });
+      },
+      batal() { UG.kamera.henti(); this.buka = false; const r = this._res; this._res = null; if (this.url) URL.revokeObjectURL(this.url); r && r(null); },
+    });
+    UG.ambilFoto = (opt) => Alpine.store('cam').ambil(opt);
+  });
+
+  /** Susun FormData upload foto + GPS + idempotensi. */
+  UG.formFoto = (hasil, nama, extra = {}) => {
+    const f = new FormData();
+    f.append(nama, hasil.blob, 'foto.jpg');
+    if (hasil.lat != null) { f.append('lat', hasil.lat); f.append('lng', hasil.lng); f.append('akurasi', hasil.akurasi); }
+    f.append('klien_diambil_at', hasil.diambil);
+    Object.entries(extra).forEach(([k, v]) => v != null && f.append(k, v));
+    return f;
+  };
+})();

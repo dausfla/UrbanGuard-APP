@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Services;
+
+use App\Exceptions\BusinessException;
+use App\Support\Ctx;
+use CodeIgniter\HTTP\Files\UploadedFile;
+
+/**
+ * BR-21/D-07: foto hanya dari kamera dalam aplikasi. Server tidak mempercayai watermark klien:
+ * gambar di-decode & di-encode ulang (membuang payload/EXIF), diberi STEMPEL SERVER, di-hash.
+ */
+class FotoService
+{
+    public const MAKS_BYTE_UPLOAD = 1_500_000; // klien menargetkan <= 300 KB; server longgar utk HP lama
+
+    /** @param array{lat?:?float,lng?:?float,akurasi?:?float,watermark?:?string,klien_diambil_at?:?string,klien_uuid?:?string,unit?:bool,tertunda?:bool} $meta */
+    public static function simpan(?UploadedFile $file, string $kategori, array $meta = []): int
+    {
+        $db = db_connect();
+        if (! empty($meta['klien_uuid'])) {
+            $ada = $db->table('berkas')->select('id')->where('klien_uuid', $meta['klien_uuid'])->get()->getRowArray();
+            if ($ada) {
+                return (int) $ada['id'];
+            }
+        }
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            throw new BusinessException('FOTO_WAJIB', 'Foto dari kamera wajib dilampirkan.', 422);
+        }
+        $bukti = $kategori === 'BUKTI'; // bukti temuan dari Superadmin: boleh tangkapan layar (PNG/WebP), lebih besar
+        if ($file->getSize() > ($bukti ? 6_000_000 : self::MAKS_BYTE_UPLOAD)) {
+            throw new BusinessException('FOTO_TERLALU_BESAR', 'Ukuran foto terlalu besar.', 413);
+        }
+        $raw = file_get_contents($file->getTempName());
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+        if ($bukti && in_array($mime, ['image/png', 'image/webp'], true)) {
+            $mime = 'image/jpeg'; // dikonversi ke JPEG di bawah
+        }
+        if ($mime !== 'image/jpeg') {
+            throw new BusinessException('FOTO_FORMAT', 'Format foto tidak valid (harus JPEG dari kamera).', 422);
+        }
+        $img = @imagecreatefromstring($raw);
+        if (! $img) {
+            throw new BusinessException('FOTO_RUSAK', 'Foto tidak dapat dibaca.', 422);
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        if ($w < 200 || $h < 200) {
+            throw new BusinessException('FOTO_KECIL', 'Resolusi foto terlalu kecil.', 422);
+        }
+        if (max($w, $h) > 1600) { // batasi dimensi
+            $s   = 1600 / max($w, $h);
+            $img = imagescale($img, (int) ($w * $s), (int) ($h * $s));
+            $w   = imagesx($img);
+            $h   = imagesy($img);
+        }
+
+        $sha   = hash('sha256', $raw);
+        $phash = self::dhash($img);
+        $now   = ClockService::fmt();
+        $dup   = $db->table('berkas')->select('id')->where(['pemilik_id' => Ctx::uid(), 'sha256' => $sha])->get(1)->getRowArray();
+
+        // Stempel server (di-render server, tak bisa dipalsukan klien)
+        $stempel = 'UG ' . $now . ' WIB #' . Ctx::uid();
+        $band    = imagecolorallocatealpha($img, 0, 0, 0, 40);
+        imagefilledrectangle($img, 0, $h - 22, $w, $h, $band);
+        imagestring($img, 4, 6, $h - 19, $stempel, imagecolorallocate($img, 255, 255, 255));
+
+        ob_start();
+        imagejpeg($img, null, 82);
+        $out = ob_get_clean();
+        imagedestroy($img);
+
+        $dir = WRITEPATH . 'uploads/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan foto.', 500);
+        }
+        $nama = bin2hex(random_bytes(12)) . '.jpg';
+        file_put_contents($dir . '/' . $nama, $out);
+
+        $retensi = ! empty($meta['unit'])
+            ? SettingService::int('foto.retensi_hari_unit', 90)
+            : SettingService::int('foto.retensi_hari_lain', 365);
+        $klienAt = $meta['klien_diambil_at'] ?? null;
+        $selisih = null;
+        if ($klienAt && strtotime($klienAt)) {
+            $selisih = ClockService::now()->getTimestamp() - strtotime($klienAt);
+        }
+
+        $db->table('berkas')->insert([
+            'proyek_id'        => Ctx::$proyekId,
+            'pemilik_id'       => Ctx::uid(),
+            'jenis'            => 'FOTO',
+            'kategori'         => $kategori,
+            'path_relatif'     => substr($dir . '/' . $nama, strlen(WRITEPATH)),
+            'mime'             => 'image/jpeg',
+            'ukuran_byte'      => strlen($out),
+            'lebar'            => $w,
+            'tinggi'           => $h,
+            'sha256'           => $sha,
+            'phash'            => $phash,
+            'duplikat_dari_id' => $dup['id'] ?? null,
+            'watermark_teks'   => isset($meta['watermark']) ? mb_substr($meta['watermark'], 0, 255) : null,
+            'lat'              => $meta['lat'] ?? null,
+            'lng'              => $meta['lng'] ?? null,
+            'akurasi_m'        => $meta['akurasi'] ?? null,
+            'diterima_at'      => $now,
+            'klien_diambil_at' => ($klienAt && strtotime($klienAt)) ? date('Y-m-d H:i:s', strtotime($klienAt)) : null,
+            'selisih_klien_detik' => $selisih,
+            'tertunda'         => ! empty($meta['tertunda']) ? 1 : 0,
+            'retensi_sampai'   => ClockService::now()->modify("+{$retensi} days")->format('Y-m-d'),
+            'klien_uuid'       => $meta['klien_uuid'] ?? null,
+        ]);
+
+        return (int) $db->insertID();
+    }
+
+    /** dHash 63-bit (muat di BIGINT bertanda positif). */
+    private static function dhash(\GdImage $img): int
+    {
+        $s = imagescale($img, 9, 8, IMG_BILINEAR_FIXED);
+        $bits = 0;
+        $n = 0;
+        for ($y = 0; $y < 8; $y++) {
+            for ($x = 0; $x < 8; $x++) {
+                if ($n >= 63) {
+                    break 2;
+                }
+                $a = imagecolorsforindex($s, imagecolorat($s, $x, $y));
+                $b = imagecolorsforindex($s, imagecolorat($s, $x + 1, $y));
+                $bits = ($bits << 1) | (($a['red'] + $a['green'] + $a['blue']) > ($b['red'] + $b['green'] + $b['blue']) ? 1 : 0);
+                $n++;
+            }
+        }
+
+        return $bits;
+    }
+
+    /** Baca berkas (kontrol akses dilakukan pemanggil). */
+    public static function path(array $berkas): ?string
+    {
+        $p = WRITEPATH . $berkas['path_relatif'];
+
+        return is_file($p) ? $p : null;
+    }
+}

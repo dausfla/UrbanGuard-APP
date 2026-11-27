@@ -799,6 +799,40 @@ $ptx = q1("SELECT id FROM patroli WHERE status='SELESAI' AND kondisi='ADA_TEMUAN
 $r = api('superadmin', 'PUT', "admin/riwayat/patroli/$ptx", ['json' => ['narasi' => 'Pintu pagar samping A6 tidak terkunci; sudah dikunci (dikoreksi).', 'alasan' => 'Melengkapi narasi temuan.']], $T);
 ok($r['s'] === 200 && q1("SELECT narasi FROM laporan WHERE patroli_id=$ptx")['narasi'] === 'Pintu pagar samping A6 tidak terkunci; sudah dikunci (dikoreksi).', 'Ubah narasi patroli ikut menyelaraskan laporannya');
 
+section('EKSPOR EXCEL ABSENSI (penggajian)');
+$T = t($D3, '10:10'); lg('superadmin', $T);
+$ek = static fn (array $q, string $u = 'superadmin') => api($u, 'GET', 'admin/ekspor/absensi?' . http_build_query($q), [], $T);
+ok($ek(['dari' => $D0, 'sampai' => $D3], 'satpam4')['s'] === 403, 'Ekspor hanya untuk Superadmin');
+ok($ek(['dari' => $D3, 'sampai' => $D0])['kode'] === 'RENTANG' && $ek(['dari' => $D0, 'sampai' => date('Y-m-d', strtotime("$D0 +100 day"))])['kode'] === 'RENTANG' && $ek(['dari' => 'kemarin', 'sampai' => $D0])['kode'] === 'TANGGAL', 'Rentang tidak valid / > 93 hari ditolak');
+$x = $ek(['dari' => $D0, 'sampai' => $D3]);
+ok($x['s'] === 200 && str_contains($x['hdr'], 'spreadsheetml') && preg_match('/filename="absensi-satpam-' . $D0 . '-sd-' . $D3 . '\.xlsx"/', $x['hdr']) && str_starts_with($x['raw'], 'PK'), 'Unduh Excel (.xlsx) dengan nama berkas berisi rentang tanggal');
+$fx = $TMP . '/ekspor.xlsx'; file_put_contents($fx, $x['raw']);
+$book = \PhpOffice\PhpSpreadsheet\IOFactory::load($fx);
+ok($book->getSheetNames() === ['Rekap', 'Detail Harian', 'Matriks'], 'Tiga sheet: Rekap, Detail Harian, Matriks');
+$rekap = $book->getSheetByName('Rekap')->toArray(null, true, false, false);
+$baris = []; foreach (array_slice($rekap, 4) as $rr) if ($rr[0] && $rr[0] !== 'TOTAL' && !str_starts_with((string) $rr[0], 'Catatan')) $baris[$rr[1]] = $rr;
+$cek = true;
+foreach (['satpam1', 'satpam2', 'satpam3', 'satpam4', 'satpam5'] as $u) {
+    $jdw = (int) q1("SELECT COUNT(*) c FROM jadwal WHERE pengguna_id={$IDS[$u]} AND tanggal BETWEEN '$D0' AND '$D3' AND kode_shift<>'OFF' AND status<>'DIBATALKAN'")['c'];
+    $hdr = (int) q1("SELECT COUNT(DISTINCT j.id) c FROM jadwal j JOIN absensi a ON a.jadwal_id=j.id AND a.jenis='MASUK' AND a.dibatalkan_at IS NULL WHERE j.pengguna_id={$IDS[$u]} AND j.tanggal BETWEEN '$D0' AND '$D3' AND j.kode_shift<>'OFF'")['c'];
+    $mk = (int) q1("SELECT COUNT(*) c FROM jadwal j WHERE j.pengguna_id={$IDS[$u]} AND j.tanggal BETWEEN '$D0' AND '$D3' AND j.status='MANGKIR' AND NOT EXISTS (SELECT 1 FROM absensi a WHERE a.jadwal_id=j.id AND a.jenis='MASUK' AND a.dibatalkan_at IS NULL)")['c'];
+    $r = $baris[$u] ?? null;
+    if (!$r || (int) $r[2] !== $jdw || (int) $r[3] !== $hdr || (int) $r[12] !== $mk) { $cek = false; echo "   $u: excel " . json_encode($r ? [$r[2], $r[3], $r[12]] : null) . " db [$jdw,$hdr,$mk]\n"; }
+}
+ok($cek, 'Rekap per satpam cocok dengan database (shift terjadwal, hadir, mangkir)');
+ok((int) ($baris['satpam5'][19] ?? 0) >= 1 && (int) ($baris['satpam4'][12] ?? 0) >= 1, 'Absen manual & mangkir terhitung di rekap');
+ok((int) $baris['satpam1'][10] >= 1 && (int) $baris['satpam1'][11] >= 30, 'Terlambat > 15 menit & total menit terlambat (hasil koreksi riwayat) terhitung');
+$det = $book->getSheetByName('Detail Harian')->toArray(null, true, false, false);
+$nDet = count(array_filter(array_slice($det, 4), fn ($r) => $r[0]));
+ok($nDet === (int) q1("SELECT COUNT(*) c FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id WHERE j.tanggal BETWEEN '$D0' AND '$D3' AND j.status<>'DIBATALKAN' AND u.peran='SATPAM'")['c'], "Detail Harian: satu baris per jadwal ($nDet)");
+ok(count(array_filter(array_slice($det, 4), fn ($r) => str_contains((string) $r[13], 'manual'))) >= 1, 'Detail menandai absen manual di kolom Keterangan');
+$mx = json_encode($book->getSheetByName('Matriks')->toArray(null, true, false, false));
+ok(str_contains($mx, '"MK"') && str_contains($mx, 'OFF') && str_contains($mx, 'Keterangan:'), 'Matriks berisi kode hadir/terlambat/MK/OFF + legenda');
+$x1 = $ek(['dari' => $D0, 'sampai' => $D3, 'pengguna_id' => $IDS['satpam3']]); file_put_contents($fx, $x1['raw']);
+$r1 = array_filter(array_slice(\PhpOffice\PhpSpreadsheet\IOFactory::load($fx)->getSheetByName('Rekap')->toArray(null, true, false, false), 4), fn ($r) => $r[0] && $r[0] !== 'TOTAL' && !str_starts_with((string) $r[0], 'Catatan'));
+ok(count($r1) === 1 && array_values($r1)[0][1] === 'satpam3' && str_contains($x1['hdr'], '-satpam3.xlsx'), 'Filter satu satpam: hanya baris satpam itu');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='EKSPOR_ABSENSI'")['c'] >= 2, 'Setiap ekspor tercatat di audit');
+
 section('SAKLAR KUNCI PERANGKAT (masa pengembangan)');
 $T2 = t($D1, '11:40');
 ok(q1("SELECT nilai FROM pengaturan WHERE kunci='keamanan.kunci_perangkat'")['nilai'] === 'true', 'Bawaan seed: kunci perangkat AKTIF (aman untuk produksi)');

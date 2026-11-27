@@ -179,6 +179,7 @@
           <div class="input-wrap rw-cari"><svg class="i"><use href="#i-search"/></svg><input type="search" placeholder="Cari nama satpam" aria-label="Cari nama satpam" x-model="rw.cari" @input.debounce.400ms="muatRiwayat()"></div>
           <label class="row sm rw-batal" style="gap:8px;cursor:pointer"><input type="checkbox" x-model="rw.batal" @change="muatRiwayat()" style="width:20px;height:20px">Tampilkan yang dibatalkan</label>
           <button class="btn btn-primary" x-show="rw.info?.boleh_tambah" @click="bukaTambahRiwayat()"><svg class="i"><use href="#i-plus"/></svg>Tambah</button>
+          <button class="btn" x-show="rw.jenis==='absensi'" @click="bukaEkspor()"><svg class="i"><use href="#i-download"/></svg>Ekspor Excel</button>
         </div>
         <div class="xs muted" x-show="rw.info" x-text="rw.info ? rw.info.label+' ('+(rw.info.dari===rw.info.sampai?rw.info.dari:rw.info.dari+' s.d. '+rw.info.sampai)+') · '+rw.info.jumlah+' data'+(rw.cari?' · nama mengandung “'+rw.cari+'”':'') : ''"></div>
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><template x-for="k in rwKolom"><th x-text="k.replace(/_/g,' ')"></th></template><th>Aksi</th></tr></thead><tbody>
@@ -443,6 +444,19 @@
   <div class="field"><label for="rf-al">Alasan (wajib, tercatat di jejak)</label><textarea id="rf-al" x-model="rf.v.alasan" placeholder="Minimal 10 karakter, mis. &quot;HP satpam mati, absen dikonfirmasi via telepon&quot;"></textarea></div>
   <p class="err" x-show="rf.err" x-text="rf.err"></p>
   <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat" x-text="rf.mode==='tambah'?'Simpan data baru':'Simpan koreksi'"></button>
+</form></div>
+
+<!-- ekspor Excel absensi (penggajian) -->
+<div class="scrim" x-show="ek.buka" x-cloak @click.self="ek.buka=false" @keydown.escape.window="ek.buka=false"><form class="sheet stack" @submit.prevent="unduhEkspor()" role="dialog" aria-label="Ekspor absensi">
+  <div class="row between"><h2>Ekspor absensi ke Excel</h2><button type="button" class="icon-btn plain" @click="ek.buka=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="sm muted">Untuk penggajian: rekap per satpam (hadir, jam kerja, terlambat, mangkir, libur/sakit/izin/cuti), detail harian, dan matriks tanggal.</div>
+  <div class="field"><label for="ek-p">Rentang</label><select id="ek-p" x-model="ek.preset" @change="setPresetEkspor()">
+    <option value="periode">Periode berjalan (tgl 26 – 25)</option><option value="periode_lalu">Periode lalu (tgl 26 – 25)</option><option value="bulan">Bulan ini (kalender)</option><option value="bulan_lalu">Bulan lalu (kalender)</option><option value="kustom">Pilih tanggal sendiri</option></select></div>
+  <div class="grid g2"><div class="field"><label for="ek-d">Dari</label><input id="ek-d" type="date" x-model="ek.dari" @change="ek.preset='kustom'"></div><div class="field"><label for="ek-s">Sampai</label><input id="ek-s" type="date" x-model="ek.sampai" @change="ek.preset='kustom'"></div></div>
+  <div class="field"><label for="ek-o">Satpam</label><select id="ek-o" x-model="ek.pengguna_id"><option value="">Semua satpam</option><template x-for="s in ek.satpam"><option :value="s.id" x-text="s.nama"></option></template></select></div>
+  <p class="err" x-show="ek.err" x-text="ek.err"></p>
+  <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat"><svg class="i"><use href="#i-download"/></svg>Unduh Excel</button>
+  <div class="xs muted">Maksimal 93 hari. Tanggal = tanggal mulai shift. Data yang dibatalkan di Riwayat tidak dihitung.</div>
 </form></div>
 
 <!-- jejak perubahan riwayat -->

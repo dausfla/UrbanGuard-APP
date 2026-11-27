@@ -75,6 +75,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
         $routes->get('foto-unit', 'AdminController::fotoUnit');
         $routes->get('unit', 'AdminController::unitDaftar');
+        $routes->get('ekspor/absensi', 'AdminController::eksporAbsensi');
         $routes->get('riwayat-opsi', 'AdminController::riwayatOpsi');
         $routes->get('riwayat/(:segment)', 'AdminController::riwayat/$1');
         $routes->post('riwayat/(:segment)', 'AdminController::riwayatTambah/$1');

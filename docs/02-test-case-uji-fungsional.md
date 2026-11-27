@@ -164,6 +164,18 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | R-10 | Patroli / Serah terima. | Tidak ada tombol Tambah (wajib foto di lokasi); Ubah narasi/angka & Hapus tersedia. | |
 | R-11 | Login satpam → buka `/admin` atau panggil fitur riwayat. | Ditolak — CRUD riwayat hanya Superadmin. | |
 
+## E2. Ekspor Excel absensi (penggajian)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| X-01 | Riwayat → **Absensi** → **Ekspor Excel**. | Lembar terbuka; rentang bawaan = periode berjalan 26–25; daftar satpam terisi. | |
+| X-02 | Pilih **Periode lalu / Bulan ini / Bulan lalu**, lalu ubah tanggal manual. | Tanggal Dari–Sampai berubah sesuai pilihan; ubah manual → pilihan jadi "Pilih tanggal sendiri". | |
+| X-03 | **Unduh Excel** (semua satpam). | Berkas `absensi-satpam-<dari>-sd-<sampai>.xlsx` dengan 3 sheet: **Rekap**, **Detail Harian**, **Matriks**. | |
+| X-04 | Cocokkan sheet Rekap dengan Riwayat untuk 1 satpam. | Shift terjadwal, hadir (L/P/M), jam kerja, terlambat (kali & total menit), mangkir, libur/sakit/izin/cuti, absen manual sesuai. Baris TOTAL menjumlah semua. | |
+| X-05 | Koreksi jam absen di Riwayat (R-03), ekspor lagi. | Rekap & Detail memakai jam hasil koreksi; Keterangan "jam dikoreksi Superadmin". Data yang dihapus (dibatalkan) tidak dihitung. | |
+| X-06 | Pilih satu satpam → Unduh. | Hanya satpam itu; nama berkas berakhiran `-<username>.xlsx`. | |
+| X-07 | Rentang > 93 hari / Dari setelah Sampai. | Ditolak dengan pesan jelas. | |
+
 ## N. Navigasi bawah
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

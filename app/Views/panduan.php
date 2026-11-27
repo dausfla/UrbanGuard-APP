@@ -270,7 +270,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <ul><li><b>Tambah</b> (Absensi, Laporan, Kendala): mencatat manual, mis. absen saat HP satpam mati atau laporan yang masuk lewat WhatsApp. Absen masuk manual pada shift yang tercatat mangkir otomatis membatalkan temuan mangkir. Patroli &amp; serah terima tidak bisa ditambah manual (wajib foto di lokasi).</li>
 <li><b>Ubah</b>: koreksi data (mis. jam absen, kondisi/narasi laporan, angka paket). Status tepat waktu/terlambat dan temuan berpoin dihitung ulang otomatis. <b>Nilai lama tetap tersimpan</b>.</li>
 <li><b>Hapus</b>: data <b>dibatalkan</b>, tidak dihapus permanen. Hilang dari riwayat &amp; temuan berpoinnya ikut dibatalkan. Centang <b>Tampilkan yang dibatalkan</b> lalu <b>Pulihkan</b> bila keliru.</li>
-<li><b>Jejak</b>: siapa, kapan, alasan, dan nilai sebelum → sesudah. Semua aksi wajib alasan; jejak tidak bisa dihapus.</li></ul></div>
+<li><b>Jejak</b>: siapa, kapan, alasan, dan nilai sebelum → sesudah. Semua aksi wajib alasan; jejak tidak bisa dihapus.</li></ul>
+<div class="callout tip"><b class="k">Ekspor Excel (penggajian)</b><span>Di Riwayat → <b>Absensi</b>, tombol <b>Ekspor Excel</b>: pilih periode (26–25, bulan kalender, atau tanggal sendiri) dan satpam (semua / satu orang). Berkas berisi <b>Rekap</b> per satpam (shift terjadwal, hadir per L/P/M, jam kerja jadwal &amp; aktual, terlambat, total menit terlambat, mangkir, libur/izin/sakit/cuti, absen manual), <b>Detail Harian</b>, dan <b>Matriks</b> tanggal berwarna. Data yang dibatalkan tidak dihitung; koreksi &amp; absen manual ikut dihitung.</span></div></div>
 <div class="two"><figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-riwayat.jpg" alt="Riwayat"></figure><figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-patroli-detail.jpg" alt="Detail patroli"></figure></div></div>
 
 <h3>4.5 Antrean Tinjauan</h3>

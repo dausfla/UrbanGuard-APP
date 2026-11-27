@@ -12,7 +12,7 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('admin', () => ({
     UG, view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
-    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
+    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get tabsNav() { return ['dashboard', 'penilaian', 'jadwal', 'tinjauan'].map((k) => SEMUA.find((t) => t.k === k)); },
@@ -85,6 +85,32 @@ document.addEventListener('alpine:init', () => {
         const d = await UG.api('GET', 'admin/riwayat/' + r.jenis + '?' + q.toString());
         r.info = { label: d.label, dari: d.dari, sampai: d.sampai, jumlah: d.jumlah, boleh_tambah: d.boleh_tambah };
         r.data = d.data.map((x) => ({ ...x, _waktu: x.waktu, waktu: r.rentang === 'hari' || r.rentang === 'tanggal' ? (x.waktu || '').substring(11, 16) : this.tglJam(x.waktu), durasi: x.durasi_detik != null ? Math.round(x.durasi_detik / 6) / 10 + ' mnt' : '' }));
+      });
+    },
+    /* ekspor Excel absensi (penggajian) */
+    async bukaEkspor() {
+      this.ek = { ...this.ek, buka: true, preset: 'periode', pengguna_id: '', err: '' }; this.setPresetEkspor();
+      if (!this.ek.satpam.length) { try { this.ek.satpam = (await UG.api('GET', 'admin/riwayat-opsi')).satpam; } catch { /* daftar satpam opsional */ } }
+    },
+    setPresetEkspor() {
+      const h = UG.clock.fmt().substring(0, 10); const [y, m, d] = h.split('-').map(Number);
+      const tgl = (yy, mm, dd) => { const t = new Date(Date.UTC(yy, mm - 1, dd)); return t.toISOString().substring(0, 10); };
+      const akhirBln = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+      const p = this.ek.preset; let dari, sampai;
+      if (p === 'periode' || p === 'periode_lalu') { const geser = (d >= 26 ? 1 : 0) - (p === 'periode_lalu' ? 1 : 0); dari = tgl(y, m - 1 + geser, 26); sampai = tgl(y, m + geser, 25); }
+      else if (p === 'bulan' || p === 'bulan_lalu') { const mm = m - (p === 'bulan_lalu' ? 1 : 0); dari = tgl(y, mm, 1); sampai = tgl(y, mm, akhirBln(y, mm)); }
+      else return;
+      this.ek.dari = dari; this.ek.sampai = sampai;
+    },
+    unduhEkspor() {
+      const e = this.ek; e.err = '';
+      const q = new URLSearchParams({ dari: e.dari, sampai: e.sampai }); if (e.pengguna_id) q.set('pengguna_id', e.pengguna_id);
+      return this.c(async () => {
+        const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/absensi?' + q.toString(), { headers: { Authorization: 'Bearer ' + UG.store.token, Accept: 'application/json' } });
+        if (!r.ok || !(r.headers.get('Content-Type') || '').includes('spreadsheet')) { const j = await r.json().catch(() => null); e.err = j?.pesan || 'Gagal membuat Excel.'; return; }
+        const nama = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'absensi.xlsx';
+        const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nama; document.body.appendChild(a); a.click(); a.remove();
+        e.buka = false; this.ok('Excel diunduh: ' + nama);
       });
     },
     /* CRUD riwayat (Superadmin) */

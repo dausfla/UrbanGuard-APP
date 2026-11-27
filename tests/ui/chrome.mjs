@@ -243,6 +243,14 @@ for (const nama of daftar) {
     await A.evaluate(() => Alpine.$data(document.body).bukaTambahRiwayat()); await sleep(800);
     ok(await A.evaluate(() => document.querySelectorAll('#rf-s option').length >= 4 && !!document.querySelector('#rf-k')), 'riwayat: form TAMBAH (pilih satpam, jenis, waktu, alasan)');
     await shot(A, `${nama}-47-admin-riwayat-tambah`); await audit(A, 'riwayat tambah'); await A.evaluate(() => { Alpine.$data(document.body).rf.buka = false; }); await sleep(200);
+    // --- Ekspor Excel absensi (penggajian) ---
+    await A.evaluate(() => { const d = Alpine.$data(document.body); d.rw.jenis = 'absensi'; return d.muatRiwayat(); }); await sleep(300);
+    await tap(A, 'Ekspor Excel', { opsi: { tunggu: 600 } });
+    ok(await A.evaluate(() => { const e = Alpine.$data(document.body).ek; return e.buka && /^\d{4}-\d{2}-26$/.test(e.dari) && /^\d{4}-\d{2}-25$/.test(e.sampai) && e.satpam.length >= 3; }), 'ekspor: lembar terbuka, rentang bawaan periode 26–25, daftar satpam');
+    await shot(A, `${nama}-48-admin-ekspor`); await audit(A, 'ekspor excel');
+    const ex = await A.evaluate(async () => { const e = Alpine.$data(document.body).ek; const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/absensi?dari=' + e.dari + '&sampai=' + e.sampai, { headers: { Authorization: 'Bearer ' + UG.store.token } }); const b = await r.arrayBuffer(); return { ct: r.headers.get('Content-Type'), cd: r.headers.get('Content-Disposition'), pk: String.fromCharCode(...new Uint8Array(b.slice(0, 2))) }; });
+    ok(/spreadsheet/.test(ex.ct) && /absensi-satpam-.*\.xlsx/.test(ex.cd) && ex.pk === 'PK', 'ekspor: berkas .xlsx terunduh', JSON.stringify(ex));
+    await A.evaluate(() => { Alpine.$data(document.body).ek.buka = false; }); await sleep(200);
     await buka('cek'); await sleep(600); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek');
     if (lebar < 1000) { await tap(A, 'Menu', { exact: true }); await sleep(400); await shot(A, `${nama}-29-admin-menu`); await A.keyboard.press('Escape'); }
     // superadmin

@@ -5,6 +5,7 @@ namespace App\Controllers\Api;
 use App\Exceptions\BusinessException;
 use App\Services\AuditService;
 use App\Services\CekKehadiranService;
+use App\Services\EksporAbsensiService;
 use App\Services\ClockService;
 use App\Services\JadwalService;
 use App\Services\PatroliService;
@@ -143,6 +144,20 @@ class AdminController extends ApiController
     }
 
     // ---- Riwayat (FR-45 dasar)
+    // ---- Ekspor Excel absensi (penggajian)
+    public function eksporAbsensi()
+    {
+        try {
+            $in = $this->in();
+            [$nama, $bin] = EksporAbsensiService::buat($this->proyek(), (string) ($in['dari'] ?? ''), (string) ($in['sampai'] ?? ''), ! empty($in['pengguna_id']) ? (int) $in['pengguna_id'] : null);
+        } catch (BusinessException $e) {
+            return $this->run(fn () => throw $e);
+        }
+
+        return $this->response->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $nama . '"')->setHeader('Cache-Control', 'no-store')->setBody($bin);
+    }
+
     // ---- Riwayat: baca + CRUD dengan jejak (RiwayatService)
     public function riwayat(string $jenis)
     {

@@ -42,6 +42,22 @@ class TickService
             }
         }
 
+        // Lupa absen pulang: shift ditutup otomatis sekian jam setelah jam selesai (tanpa Superadmin).
+        $jamTutup = SettingService::int('absen.pulang_otomatis_jam', 2);
+        $r['pulang_otomatis'] = 0;
+        foreach ($db->query("SELECT j.*, u.nama_lengkap FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id WHERE j.status='BERTUGAS' AND j.selesai_at + INTERVAL ? HOUR <= ?", [$jamTutup, $now])->getResultArray() as $j) {
+            Tx::run(function ($db) use ($j, $jamTutup) {
+                $db->table('jadwal')->where(['id' => $j['id'], 'status' => 'BERTUGAS'])->update(['status' => 'SELESAI']);
+                if (! $db->affectedRows()) {
+                    return;
+                }
+                $db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE jadwal_id=? AND status='DIJADWALKAN'", [$j['id']]);
+                AuditService::log('PULANG_OTOMATIS', 'jadwal', (int) $j['id'], ['status' => 'BERTUGAS'], ['status' => 'SELESAI', 'tanpa_absen_pulang' => true], "Tidak absen pulang sampai {$jamTutup} jam setelah shift selesai.", (int) $j['proyek_id']);
+                NotifikasiService::kirim((int) $j['proyek_id'], (int) $j['pengguna_id'], 'PULANG_OTOMATIS', 'Shift ditutup otomatis', "Shift {$j['kode_shift']} Anda ditutup sistem karena tidak absen pulang. Tercatat \"tidak absen pulang\".", ['url' => '/']);
+            });
+            $r['pulang_otomatis']++;
+        }
+
         // FR-23: slot tak dikirim (hanya bagi shift yang benar-benar bertugas; mangkir ditangani T-03)
         $db->query("UPDATE slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id SET s.status='TIDAK_DIKIRIM' WHERE s.status='MENUNGGU' AND s.batas_kirim_at<=? AND j.status IN ('BERTUGAS','SELESAI')", [$now]);
         $r['slot_tidak_dikirim'] = $db->affectedRows();

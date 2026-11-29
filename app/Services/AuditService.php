@@ -26,8 +26,16 @@ class AuditService
             'sesudah_json' => $sesudah === null ? null : json_encode($sesudah),
             'alasan'       => $alasan,
             'ip'           => Ctx::$ip,
-            'user_agent'   => substr((string) service('request')->getUserAgent(), 0, 255),
+            'user_agent'   => self::agen(),
             'dibuat_at'    => ClockService::fmt(),
         ]);
+    }
+
+    /** User agent permintaan; 'sistem (cli)' bila dijalankan penjadwal (ug:tick). */
+    private static function agen(): string
+    {
+        $req = service('request');
+
+        return method_exists($req, 'getUserAgent') ? substr((string) $req->getUserAgent(), 0, 255) : 'sistem (cli)';
     }
 }

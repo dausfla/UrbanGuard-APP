@@ -108,7 +108,7 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 |---|---|---|---|
 | F-01 | Satpam absen dari lokasi > radius (atau sebelum B-06). | Absen **tetap tercatat**, ditandai "di luar area", masuk **Antrean Tinjauan** → coba **Terima** dan **Jadikan temuan** (wajib catatan). | |
 | F-02 | Petugas terjadwal **tidak absen** sampai +30 menit. | Superadmin dapat notifikasi "belum absen masuk". +2 jam → jadwal **MANGKIR**. | |
-| F-03 | Satpam tidak bisa kirim Laporan Akhir (mis. HP rusak) setelah jam shift selesai → Dashboard kartu petugas → **Buka Absen Pulang** (alasan ≥ 10 huruf). | Satpam bisa Absen Pulang; tercatat di audit. | |
+| F-03 | Satpam belum kirim Laporan Akhir, jam shift sudah selesai → tekan **ABSEN PULANG**. Lalu: satpam lain sengaja **tidak** absen pulang. | Tombol pulang sudah terbuka otomatis (ada pengingat laporan akhir; tetap bisa pulang). Yang lupa absen pulang: shift ditutup otomatis 2 jam setelah selesai, tercatat "tidak absen pulang", satpam dapat notifikasi. **Tidak ada langkah Superadmin.** | |
 | F-04 | **Rute & Unit**: geser satu titik, nonaktifkan, aktifkan lagi. | Berlaku di patroli **berikutnya**; patroli yang sedang jalan tidak berubah. | |
 | F-05 | **Katalog Temuan**: ubah poin T-07, centang "Sudah dikonfirmasi PO". | Tanda USULAN hilang. *(Poin baru dipakai di Tahap 2.)* | |
 | F-06 | **Pengaturan**: ubah `laporan.akhir_buka_menit_sebelum` jadi 30. | Tombol Laporan Akhir baru muncul 30 menit sebelum shift selesai. **Kembalikan ke 60.** | |

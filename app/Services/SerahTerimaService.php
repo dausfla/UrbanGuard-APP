@@ -11,16 +11,18 @@ use CodeIgniter\HTTP\Files\UploadedFile;
 class SerahTerimaService
 {
     /**
-     * Alur sederhana: boleh pulang segera setelah LAPORAN AKHIR sendiri terkirim
-     * (tidak menunggu pengganti). Superadmin tetap bisa membuka paksa (override).
+     * Absen pulang OTOMATIS terbuka sesuai jadwal (keputusan PO 29 Nov 2026), tanpa Superadmin:
+     *  - sejak jam shift selesai: selalu boleh (Laporan Akhir yang tidak dikirim tercatat T-06 oleh mesin temuan);
+     *  - sebelum jam selesai: hanya bila Laporan Akhir terkirim DAN pengganti sudah datang.
+     * Override Superadmin (data lama) tetap dihormati.
      */
     public static function bolehPulang(array $j): array
     {
-        if (! empty($j['pulang_override_at'])) {
+        if (! empty($j['pulang_override_at']) || ClockService::fmt() >= $j['selesai_at']) {
             return [true, ''];
         }
         if (! db_connect()->table('serah_terima')->where('jadwal_lama_id', $j['id'])->countAllResults()) {
-            return [false, 'Kirim LAPORAN AKHIR dulu.'];
+            return [false, 'Kirim LAPORAN AKHIR dulu. Absen pulang terbuka otomatis pukul ' . substr($j['selesai_at'], 11, 5) . '.'];
         }
         // Pos tidak boleh ditinggal sebelum jam shift selesai, kecuali pengganti sudah datang.
         if (ClockService::fmt() < $j['selesai_at']) {

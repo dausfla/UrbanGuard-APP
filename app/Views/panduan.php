@@ -139,7 +139,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>2. Patroli</td><td><b>MULAI PATROLI</b></td><td>Tepat di jam patroli: jam mulai shift (08.00/20.00), 14.00, dan 02.00 (shift Long juga 20.00).</td></tr>
 <tr><td>3. Jaga pos</td><td><i>(tidak ada tombol)</i></td><td>Di antara jam patroli. Layar menunjukkan hitung mundur ke tugas berikutnya.</td></tr>
 <tr><td>4. Laporan akhir</td><td><b>KIRIM LAPORAN AKHIR</b></td><td>60 menit sebelum shift selesai, atau lebih awal bila pengganti sudah absen masuk.</td></tr>
-<tr><td>5. Absen pulang</td><td><b>ABSEN PULANG</b></td><td>Langsung setelah Laporan Akhir terkirim (paling cepat jam shift selesai, kecuali pengganti sudah datang).</td></tr>
+<tr><td>5. Absen pulang</td><td><b>ABSEN PULANG</b></td><td>Terbuka <b>otomatis sesuai jadwal</b> saat jam shift selesai (lebih awal bila Laporan Akhir terkirim dan pengganti sudah datang). Tidak perlu dibuka Superadmin.</td></tr>
 </table></div>
 <div class="step with-fig"><div>
 <h3><span class="no">3</span>Saat tidak ada tombol: jaga pos</h3>
@@ -207,7 +207,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/akhir-form.jpg" alt="Form laporan akhir"><figcaption>Form (paket &amp; foto rak)</figcaption></figure></div></div>
 <div class="step with-fig"><div>
 <h3><span class="no">5</span>Tekan ABSEN PULANG</h3>
-<p>Setelah Laporan Akhir terkirim, tombol <b>ABSEN PULANG</b> langsung muncul. Swafoto, selesai. <b>Tidak perlu menunggu pengganti menekan DITERIMA.</b></p>
+<p>Tombol <b>ABSEN PULANG</b> terbuka <b>otomatis saat jam shift selesai</b> (atau lebih awal bila Laporan Akhir sudah terkirim dan pengganti sudah datang). Swafoto, selesai. Tidak perlu menunggu pengganti menekan DITERIMA, dan tidak perlu dibuka Superadmin. Kalau Laporan Akhir belum dikirim, aplikasi mengingatkan dulu; bila tetap pulang, laporan akhir tercatat tidak dikirim. <b>Lupa absen pulang?</b> Sistem menutup shift otomatis 2 jam setelah jam selesai dan mencatatnya "tidak absen pulang".</p>
 <div class="callout info"><b class="k">Belum jam pulang?</b><span>Pos tidak boleh ditinggal sebelum jam shift selesai, kecuali pengganti sudah datang (absen masuk). Alasannya selalu tertulis di bawah tombol.</span></div></div>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-pulang.jpg" alt="Absen pulang"><figcaption>Absen pulang terbuka</figcaption></figure></div>
 
@@ -255,7 +255,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <div class="step"><div>
 <ul><li><b>Empat kotak atas</b>: petugas bertugas, laporan masuk (yang sudah jatuh tempo), petugas yang <b>sedang patroli</b>, dan <b>perlu tinjauan</b> (klik untuk membuka antrean).</li>
 <li><b>Kartu Pos 1 / Pos 2</b>: siapa yang bertugas, jam masuk (tepat waktu/terlambat), statusnya (Standby/Patroli), dan penanda <b>di luar area</b>. Pos tanpa petugas berwarna merah <b>KOSONG</b>.</li>
-<li><b>Buka Absen Pulang</b>: muncul bila jam shift petugas sudah lewat. Pakai hanya bila petugas tidak bisa mengirim Laporan Akhir (mis. HP rusak) — wajib isi alasan, tercatat di audit.</li>
+<li><b>Absen pulang tidak perlu dibuka manual.</b> Terbuka otomatis sesuai jadwal; shift yang lupa absen pulang ditutup sistem 2 jam setelah selesai (<code>absen.pulang_otomatis_jam</code>).</li>
 <li><b>Picu cek kehadiran sekarang</b>: meminta semua petugas yang sedang bertugas swafoto dalam 10 menit.</li>
 <li><b>Slot laporan</b>: tiap laporan wajib berikut statusnya — Tepat waktu, Terlambat, <b>Belum masuk</b>, Menunggu.</li></ul></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-dashboard.jpg" alt="Dashboard admin"><figcaption>Dashboard (halaman menyegarkan diri tiap 8 detik)</figcaption></figure></div>
@@ -298,7 +298,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <li><b>Klarifikasi menunggu keputusan</b> tampil di atas rekap. Tekan <b>Putuskan</b>: <b>Tetap</b>, <b>Kurangi</b> (isi poin baru), atau <b>Batalkan</b> — wajib alasan tertulis, tercatat permanen.</li>
 <li>Klik baris satpam untuk <b>rincian</b>: semua temuan, klarifikasi, keputusan, dan bukti.</li>
 <li><b>Kembalikan ke 100</b> (di rincian satpam): semua temuan berpoin satpam itu pada periode terbuka dibatalkan sekaligus. Temuannya tetap tercatat (status Dibatalkan) dan bisa <b>diurungkan</b> lewat tombol di notifikasi atau di rincian.</li>
-<li><b>Catatan/alasan Superadmin opsional</b> di semua tempat (temuan, keputusan, tinjauan, riwayat, SP, jadwal, reset HP, buka absen pulang). Ada pilihan catatan sekali ketuk. Bila dikosongkan, jejak tetap tercatat dengan teks "Tanpa catatan".</li>
+<li><b>Catatan/alasan Superadmin opsional</b> di semua tempat (temuan, keputusan, tinjauan, riwayat, SP, jadwal, reset HP). Ada pilihan catatan sekali ketuk. Bila dikosongkan, jejak tetap tercatat dengan teks "Tanpa catatan".</li>
 <li><b>Tutup buku</b> (setelah tanggal 25 lewat dan semua klarifikasi diputuskan): nilai akhir, kategori, dan peringkat disimpan; temuan periode itu terkunci.</li>
 <li><b>Ekspor Excel</b>: rekap kinerja periode yang dipilih (3 sheet: <b>Rekap Kinerja</b> per satpam: nilai, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut; <b>Temuan</b>; <b>SP &amp; Teguran</b>).</li></ul>
 <div class="callout info"><b class="k">Masa adaptasi</b><span>Bila <b>Pengaturan → penilaian.masa_adaptasi_sampai</b> diisi, temuan sampai tanggal itu tetap tercatat tetapi <b>0 poin</b>.</span></div></div></div>
@@ -381,7 +381,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>Patroli harus lengkap</td><td>13 foto wajib; tombol selesai terkunci. ADA TEMUAN wajib narasi ≥ 20 karakter + foto.</td></tr>
 <tr><td>Foto hanya dari kamera</td><td>Tidak ada pilihan galeri. Cap waktu memakai jam server, bukan jam HP.</td></tr>
 <tr><td>Laporan final</td><td>Tidak bisa diedit/dihapus; koreksi lewat catatan tambahan bertanda waktu.</td></tr>
-<tr><td>Laporan akhir sebelum pulang</td><td>Absen pulang terbuka setelah Laporan Akhir terkirim (paling cepat jam shift selesai, kecuali pengganti sudah datang). Tidak menunggu pengganti menekan DITERIMA.</td></tr>
+<tr><td>Absen pulang sesuai jadwal</td><td>Terbuka otomatis saat jam shift selesai (lebih awal hanya bila Laporan Akhir terkirim dan pengganti sudah datang). Laporan Akhir yang tidak dikirim tercatat sebagai temuan. Lupa absen pulang → shift ditutup otomatis 2 jam kemudian.</td></tr>
 <tr><td>Satu akun satu HP <i>(bisa dimatikan sementara)</i></td><td>Bila aktif: login dari HP lain ditolak sampai di-reset Superadmin. Saklar: Pengaturan → <code>keamanan.kunci_perangkat</code>.</td></tr>
 <tr><td>Lokasi tidak menolak</td><td>Di luar radius tetap tercatat tetapi ditandai untuk ditinjau.</td></tr>
 </table></div>
@@ -394,7 +394,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <details class="faq"><summary>Tombol ABSEN MASUK tidak muncul.</summary><p>Tombol baru muncul 60 menit sebelum jam shift. Pastikan Superadmin sudah mengisi jadwal Anda untuk hari ini (menu Jadwal Saya).</p></details>
 <details class="faq"><summary>Muncul "Perangkat ini tidak terdaftar" / login ditolak di HP baru.</summary><p>Kunci perangkat sedang aktif dan akun terikat ke HP pertama. Minta Superadmin menekan <b>Reset HP</b> pada akun Anda, lalu login lagi di HP baru. (Selama pengembangan kunci ini dimatikan.)</p></details>
 <details class="faq"><summary>Tidak ada tombol sama sekali.</summary><p>Berarti tidak ada tugas saat ini: <b>jaga pos</b>. Layar menunjukkan jam tugas berikutnya dan hitung mundurnya. Tombol akan muncul sendiri.</p></details>
-<details class="faq"><summary>Absen pulang terkunci.</summary><p>Baca alasan di bawah tombol: biasanya Laporan Akhir belum dikirim, atau belum jam selesai shift dan pengganti belum datang. Bila Laporan Akhir tidak bisa dikirim (HP bermasalah), hubungi Superadmin untuk <b>Buka Absen Pulang</b>.</p></details>
+<details class="faq"><summary>Absen pulang terkunci.</summary><p>Sebelum jam shift selesai, absen pulang hanya terbuka bila Laporan Akhir sudah terkirim <b>dan</b> pengganti sudah datang. Tepat jam shift selesai, tombol terbuka otomatis. Tidak perlu menghubungi Superadmin.</p></details>
 <details class="faq"><summary>Layar merah CEK KEHADIRAN tidak mau hilang.</summary><p>Memang harus dijawab: tekan AMBIL SWAFOTO, ambil foto, Pakai foto. Layar hilang bila sudah direspons atau waktu 10 menit habis.</p></details>
 <details class="faq"><summary>Kamera tidak terbuka / "Izin kamera ditolak".</summary><p>Ketuk ikon gembok di kiri alamat Chrome → Izin → Kamera/Lokasi → Izinkan, lalu muat ulang. Kamera hanya bekerja di alamat berawalan <b>https://</b>.</p></details>
 <details class="faq"><summary>Saya salah menulis laporan. Bisa diubah?</summary><p>Tidak. Laporan final. Tambahkan <b>catatan tambahan</b> untuk mengoreksi; isi asli tetap tersimpan sebagai bukti.</p></details>

@@ -84,7 +84,7 @@
             </div>
             <div class="a2-inbox">
               <template x-for="x in inboxTampil" :key="x.kunci"><div class="a2-row" :class="ib.pergi[x.kunci]?'pergi':''">
-                <span class="a2-type" :class="x.tipe" x-text="{tinjau:'Tinjauan',klar:'Klarifikasi',sp:'Rekomendasi',kendala:'Kendala',hadir:'Kehadiran'}[x.tipe]"></span>
+                <span class="a2-type" :class="x.tipe" x-text="{tinjau:'Tinjauan',klar:'Klarifikasi',sp:'Rekomendasi',kendala:'Kendala'}[x.tipe]"></span>
                 <div class="t"><b x-text="x.nama+' · '+x.judul"></b><span x-text="x.detail"></span></div>
                 <div class="a2-act">
                   <template x-if="x.tipe==='tinjau'"><span class="a2-act">
@@ -100,8 +100,6 @@
                     <button class="btn btn-sm" @click="ibTutup(x)">Nanti</button></span></template>
                   <template x-if="x.tipe==='kendala'"><span class="a2-act">
                     <button class="btn btn-sm" @click="ibTutup(x)">Tandai dibaca</button></span></template>
-                  <template x-if="x.tipe==='hadir'"><span class="a2-act">
-                    <button class="btn btn-sm" @click="bukaPulang({jadwal_id:x.jadwal_id, nama:x.nama})"><svg class="i"><use href="#i-lock"/></svg>Buka absen pulang</button></span></template>
                 </div></div></template>
               <div class="a2-empty" x-show="!inboxTampil.length"><svg class="i"><use href="#i-check"/></svg><b>Semua beres</b><span x-text="ibF==='semua'?'Tidak ada yang perlu dicek sekarang.':'Tidak ada item di kategori ini.'"></span></div>
             </div>

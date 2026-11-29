@@ -508,8 +508,8 @@ ok(count($rp) === 1 && (int) $rp[0]['foto_tertunda'] === 9 && (int) $rp[0]['tert
 // ===================================================================
 section('PERGANTIAN 08.00 — pengganti tidak hadir (FR-11, BR-04, override)');
 lg('satpam3', t($D1, '08:20')); lg('satpam2', t($D1, '08:20')); lg('superadmin', t($D1, '08:20'));
-$r = api('satpam3', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:25'));
-ok($r['s'] === 409 && $r['kode'] === 'PULANG_TERKUNCI', 'Absen pulang terkunci sebelum Laporan Akhir');
+$ap = aksi(beranda('satpam3', t($D1, '08:25')), 'ABSEN_PULANG');
+ok($ap && $ap['aktif'] === true && $ap['data']['tanpa_laporan_akhir'] === true, 'Shift selesai: ABSEN PULANG terbuka otomatis sesuai jadwal (tanpa Superadmin), dengan tanda laporan akhir belum dikirim', $ap);
 $tk = tick(t($D1, '08:31'));
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['satpam3']}")['c'] === 1, 'FR-11: petugas yang menunggu digantikan dinotifikasi', $tk);
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['superadmin']}")['c'] === 2, 'FR-11: Superadmin dinotifikasi (satpam4 & satpam5 belum masuk)');
@@ -519,14 +519,13 @@ ok(q1("SELECT jadwal_baru_id FROM serah_terima WHERE id={$r['d']['id']}")['jadwa
 $r = api('satpam3', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:33'));
 ok($r['s'] === 200, 'Satpam3 absen pulang tanpa menunggu pengganti (jam shift sudah selesai)', $r['j']);
 $jd2 = q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam2']} AND tanggal='$D0'")['id'];
-$r = api('superadmin', 'POST', "admin/jadwal/$jd2/pulang-override", ['json' => []], t($D1, '08:40'));
-ok(q1("SELECT pulang_override_alasan a FROM jadwal WHERE id=$jd2")['a'] === 'Tanpa catatan' && q1("SELECT isi FROM notifikasi WHERE tipe='PULANG_DIBUKA' ORDER BY id DESC LIMIT 1")['isi'] === 'Anda dapat Absen Pulang sekarang.', 'Override tanpa catatan: tercatat "Tanpa catatan", satpam dapat pesan jelas');
-ok($r['s'] === 200, 'Superadmin membuka Absen Pulang (override) untuk satpam2');
+// satpam2 (M, selesai 08.00) lupa absen pulang → tidak perlu Superadmin: sistem menutup shift otomatis 2 jam setelah jam selesai
 $jd5 = q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam5']} AND tanggal='$D1'");
-$r = api('satpam2', 'POST', 'satpam/absen/pulang', ['form' => NEAR + ['foto' => foto()]], t($D1, '08:41'));
-ok($r['s'] === 200, 'Satpam2 dapat absen pulang setelah override', $r['j']);
-ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PULANG_OVERRIDE'")['c'] === 1, 'Override tercatat di audit_log');
+ok(q1("SELECT status FROM jadwal WHERE id=$jd2")['status'] === 'BERTUGAS' && tick(t($D1, '09:59'))['pulang_otomatis'] === 0, 'Belum 2 jam setelah shift selesai: shift belum ditutup');
 $tk = tick(t($D1, '10:01'));
+ok(($tk['pulang_otomatis'] ?? 0) === 1 && q1("SELECT status FROM jadwal WHERE id=$jd2")['status'] === 'SELESAI' && !q1("SELECT 1 FROM absensi WHERE jadwal_id=$jd2 AND jenis='PULANG'"), 'Lupa absen pulang: shift ditutup otomatis (tanpa Superadmin), tercatat tanpa absen pulang', $tk);
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi='PULANG_OTOMATIS' AND entitas_id=$jd2")['c'] === 1 && (int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='PULANG_OTOMATIS' AND pengguna_id={$IDS['satpam2']}")['c'] === 1 && tick(t($D1, '10:02'))['pulang_otomatis'] === 0, 'Tercatat di audit + satpam diberi tahu; idempoten');
+ok(aksi(beranda('satpam2', t($D1, '10:03')), 'ABSEN_PULANG') === null, 'Setelah ditutup, tombol absen pulang tidak muncul lagi');
 ok(q1("SELECT status FROM jadwal WHERE id={$jd5['id']}")['status'] === 'MANGKIR', 'BR-04: tak absen 2 jam -> MANGKIR', $tk);
 
 section('PENGATURAN (FR-48) & PENGGUNA (FR-04)');

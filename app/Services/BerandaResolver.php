@@ -97,10 +97,10 @@ class BerandaResolver
                     $aksi[] = self::a('KIRIM_LAPORAN_AKHIR', 'KIRIM LAPORAN AKHIR', ['pos1' => (int) $pos['urutan_patroli'] === 1]);
                 }
             }
-            // 6. Absen pulang
-            if ($st['sebagai_lama'] || ! empty($j['pulang_override_at'])) {
+            // 6. Absen pulang: setelah Laporan Akhir, atau otomatis sejak jam shift selesai (sesuai jadwal)
+            if ($st['sebagai_lama'] || ! empty($j['pulang_override_at']) || $now >= $j['selesai_at']) {
                 [$boleh, $alasan] = SerahTerimaService::bolehPulang($j);
-                $aksi[] = self::a('ABSEN_PULANG', 'ABSEN PULANG', ['jadwal_id' => (int) $j['id']], $boleh && ! $patroli, $patroli ? 'Selesaikan patroli dulu.' : ($boleh ? null : $alasan));
+                $aksi[] = self::a('ABSEN_PULANG', 'ABSEN PULANG', ['jadwal_id' => (int) $j['id'], 'tanpa_laporan_akhir' => ! $st['sebagai_lama'] && $akhir !== null], $boleh && ! $patroli, $patroli ? 'Selesaikan patroli dulu.' : ($boleh ? null : $alasan));
             }
 
             // Daftar langkah shift (checklist sederhana untuk satpam)

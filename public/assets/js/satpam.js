@@ -101,6 +101,7 @@ document.addEventListener('alpine:init', () => {
         switch (a.kode) {
           case 'ABSEN_MASUK': case 'ABSEN_PULANG': {
             const masuk = a.kode === 'ABSEN_MASUK';
+            if (!masuk && d.tanpa_laporan_akhir && !(await UG.konfirmasi({ judul: 'Laporan akhir belum dikirim', pesan: 'Sebaiknya tekan KIRIM LAPORAN AKHIR dulu. Kalau tetap pulang, laporan akhir tercatat tidak dikirim.', ya: 'Tetap absen pulang', tidak: 'Kembali', bahaya: true }))) return;
             const h = await UG.ambilFoto({ judul: masuk ? 'Absen masuk' : 'Absen pulang', petunjuk: 'Swafoto berseragam', depan: true, baris: [nama + ' · ' + pos, masuk ? 'ABSEN MASUK' : 'ABSEN PULANG'] });
             if (!h) return;
             const k = a.kode + (d.jadwal_id || '');

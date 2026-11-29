@@ -15,12 +15,11 @@ document.addEventListener('alpine:init', () => {
     { k: 'tim', t: 'Tim', i: 'users', tabs: ['jadwal', 'pengguna'] },
     { k: 'atur', t: 'Atur', i: 'sliders', tabs: ['rute', 'katalog', 'pengaturan'] },
   ];
-  const FILTER_INBOX = [{ k: 'semua', t: 'Semua' }, { k: 'tinjau', t: 'Tinjauan' }, { k: 'klar', t: 'Klarifikasi' }, { k: 'sp', t: 'SP' }, { k: 'kendala', t: 'Kendala' }, { k: 'hadir', t: 'Kehadiran' }];
+  const FILTER_INBOX = [{ k: 'semua', t: 'Semua' }, { k: 'tinjau', t: 'Tinjauan' }, { k: 'klar', t: 'Klarifikasi' }, { k: 'sp', t: 'SP' }, { k: 'kendala', t: 'Kendala' }];
   const LS_TUTUP = 'ug_adm_inbox_tutup';
   const bacaTutup = () => { try { return JSON.parse(localStorage.getItem(LS_TUTUP) || '{}'); } catch { return {}; } };
   /** Catatan sekali ketuk (catatan Superadmin opsional, keputusan PO 29 Nov 2026). */
   const CATATAN = {
-    override: ['Pengganti tidak hadir', 'HP satpam bermasalah', 'Dikonfirmasi lisan'],
     hapus: ['Data ganda', 'Salah input', 'Uji coba'], pulih: ['Salah hapus', 'Data ternyata benar'],
     terima: ['GPS HP meleset', 'Dikonfirmasi lisan', 'Wajar'], temuan: ['Tidak ada di lokasi', 'Bukti CCTV', 'Tidak wajar'],
     batalSp: ['Salah catat', 'Salah orang', 'Dibatalkan manajemen'], reset: ['Ganti HP', 'HP rusak / hilang'],
@@ -134,11 +133,6 @@ document.addEventListener('alpine:init', () => {
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; }); },
     async cekManual() { if (!(await UG.konfirmasi({ judul: 'Picu cek kehadiran?', pesan: 'Semua petugas yang sedang bertugas akan diminta swafoto dalam 10 menit.', ya: 'Picu sekarang', bahaya: true }))) return; return this.c(async () => { const r = await UG.api('POST', 'admin/cek-kehadiran', { json: {} }); this.ok('Cek kehadiran dikirim ke ' + r.target + ' petugas (batas ' + UG.clock.jam(r.batas_at) + ').'); this.muatTab(); }); },
 
-    async bukaPulang(o) {
-      const a = await UG.isian({ judul: 'Buka Absen Pulang ' + o.nama + '?', pesan: 'Pakai hanya bila petugas pengganti tidak hadir sehingga serah terima tidak mungkin dilakukan. Tindakan ini tercatat di audit.', label: 'Catatan (opsional)', pilihan: CATATAN.override, ya: 'Buka kunci', bahaya: true, multiline: true });
-      if (a === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/jadwal/' + o.jadwal_id + '/pulang-override', { json: { alasan: a } }); this.ok(o.nama + ' kini dapat Absen Pulang.'); this.muatDashboard(); });
-    },
 
     /* jadwal */
     muatJadwal() { return this.c(async () => { this.jd.g = await UG.api('GET', 'admin/jadwal?bulan=' + this.jd.bulan); }); },

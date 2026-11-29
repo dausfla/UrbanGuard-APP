@@ -72,7 +72,7 @@ class AdminController extends ApiController
         });
     }
 
-    /** Kotak masuk "Perlu tindakan" untuk Beranda: tinjauan, klarifikasi, rekomendasi SP, kendala 48 jam, shift selesai belum pulang. */
+    /** Kotak masuk "Perlu tindakan" untuk Beranda: tinjauan, klarifikasi, rekomendasi SP, kendala 48 jam. (Absen pulang terbuka otomatis sesuai jadwal.) */
     private function inbox(int $pid, string $now): array
     {
         $db = db_connect();
@@ -105,12 +105,6 @@ class AdminController extends ApiController
             [$pid, ClockService::plus($now, '-48 hours')])->getResultArray() as $k) {
             $out[] = ['kunci' => 'kendala:' . $k['id'], 'tipe' => 'kendala', 'id' => (int) $k['id'], 'nama' => $k['nama'], 'judul' => mb_substr($k['narasi'], 0, 80),
                 'detail' => ['HP_MATI' => 'HP mati', 'SINYAL' => 'Sinyal', 'MENANGANI_KEJADIAN' => 'Menangani kejadian', 'SAKIT' => 'Sakit', 'LAINNYA' => 'Lainnya'][$k['jenis']] . ' · ' . substr($k['dibuat_at'], 5, 11) . ($k['tertunda'] ? ' · tertunda' : ''), 'waktu' => $k['dibuat_at']];
-        }
-        foreach (PresenceService::bertugas($pid) as $b) {
-            if ($b['selesai_at'] < $now) {
-                $out[] = ['kunci' => 'pulang:' . $b['jadwal_id'], 'tipe' => 'hadir', 'id' => (int) $b['jadwal_id'], 'nama' => $b['nama'], 'judul' => 'shift selesai, belum absen pulang',
-                    'detail' => 'Shift ' . $b['kode_shift'] . ' selesai ' . substr($b['selesai_at'], 11, 5), 'jadwal_id' => (int) $b['jadwal_id'], 'waktu' => $b['selesai_at']];
-            }
         }
 
         return $out;

@@ -28,7 +28,7 @@ class LaporanService
         return ['id' => (int) $db->insertID(), 'dibuat_at' => $now];
     }
 
-    public static function kendala(string $jenis, string $narasi, ?int $slotId, ?string $uuid): array
+    public static function kendala(string $jenis, string $narasi, ?int $slotId, ?string $uuid, array $in = []): array
     {
         if (! in_array($jenis, ['HP_MATI', 'SINYAL', 'MENANGANI_KEJADIAN', 'SAKIT', 'LAINNYA'], true)) {
             throw new BusinessException('JENIS_KENDALA', 'Jenis kendala tidak dikenal.', 422);
@@ -45,10 +45,13 @@ class LaporanService
         if ($slotId && ! $db->table('slot_laporan')->where(['id' => $slotId, 'pengguna_id' => Ctx::uid()])->countAllResults()) {
             throw new BusinessException('SLOT_TIDAK_VALID', 'Slot tidak valid.', 422);
         }
-        $now = ClockService::fmt();
-        $db->table('kendala')->insert(['proyek_id' => Ctx::$proyekId, 'pengguna_id' => Ctx::uid(), 'jadwal_id' => $j['id'] ?? null, 'slot_laporan_id' => $slotId, 'jenis' => $jenis, 'narasi' => $narasi, 'dibuat_at' => $now, 'klien_uuid' => $uuid]);
+        $tt  = TertundaService::waktu($in); // FR-49: kendala bisa ditulis tanpa sinyal
+        $now = $tt['waktu'];
+        $db->table('kendala')->insert(['proyek_id' => Ctx::$proyekId, 'pengguna_id' => Ctx::uid(), 'jadwal_id' => $j['id'] ?? null, 'slot_laporan_id' => $slotId, 'jenis' => $jenis, 'narasi' => $narasi, 'dibuat_at' => $now,
+            'tertunda' => $tt['tertunda'] ? 1 : 0, 'diterima_server_at' => $tt['tertunda'] ? $tt['diterima'] : null, 'klien_uuid' => $uuid]);
         $id = (int) $db->insertID();
-        NotifikasiService::kirim((int) Ctx::$proyekId, NotifikasiService::adminIds((int) Ctx::$proyekId), 'KENDALA', 'Kendala dilaporkan', Ctx::$user['nama_lengkap'] . " ($jenis): " . mb_substr($narasi, 0, 140), ['url' => '/admin#riwayat']);
+        $tunda = $tt['tertunda'] ? ' [dibuat ' . substr($now, 11, 5) . ', tertunda ' . TertundaService::teksSelisih($tt['selisih_detik']) . ']' : '';
+        NotifikasiService::kirim((int) Ctx::$proyekId, NotifikasiService::adminIds((int) Ctx::$proyekId), 'KENDALA', 'Kendala dilaporkan', Ctx::$user['nama_lengkap'] . " ($jenis): " . mb_substr($narasi, 0, 140) . $tunda, ['url' => '/admin#riwayat']);
 
         return ['id' => $id, 'dibuat_at' => $now];
     }

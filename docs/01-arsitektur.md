@@ -21,6 +21,7 @@ Keputusan Product Owner agar alur mudah dipahami satpam. Bagian lama di bawah di
 | Beranda satpam | 11 prioritas tombol | CEK_KEHADIRAN › ABSEN_MASUK › LANJUT_PATROLI › TERIMA_SERAH_TERIMA › MULAI_PATROLI › KIRIM_LAPORAN_AKHIR › ABSEN_PULANG. Ditambah `langkah` (checklist "Tugas shift ini": SELESAI/SEKARANG/NANTI/TERLEWAT). |
 | Cek kehadiran acak | — | **Tetap** seperti semula. |
 | Penilaian kinerja (PRD §13, ditambahkan 26 Nov 2026) | Tahap 2 | **Aktif.** `PenilaianService`: periode 26–25 (kunci `YYYY-MM` = bulan berakhir), 100 poin = bobot A–E, skor aspek ≥ 0, kategori A/B/C/D, temuan otomatis (T-01/02/03/04/05/06/07/20) + dari antrean tinjauan (T-09/T-06) + manual bersumber bukti, klarifikasi ≤ 3 hari, keputusan GM (TETAP/KURANGI/BATALKAN, alasan wajib), tutup buku (penilaian_bulanan + peringkat; trigger mengunci periode), rekomendasi tindak lanjut §13.4. Katalog = §13.3 (+T-21, T-08 nonaktif). Migrasi: `database/migrasi/2026-11-26-penilaian.sql`. `Tx::run` kini `transException(true)` agar galat trigger tidak tertelan. |
+| Tahap 3 (29 Nov 2026) | — | **FR-42** `SanksiService` + menu Sanksi & SP: rekomendasi BR-19 dari temuan periode berjalan yang belum ditindaklanjuti (tidak dirujuk SP & dicatat setelah sanksi terakhir) + kategori periode tertutup (C → teguran tertulis, C 2× / D → SP naik); pencatatan manual (nomor wajib untuk SP, berlaku 6 bulan −1 hari otomatis, potong gaji ≤ 50%/bulan BR-20, scan PDF/foto `berkas.kategori=SP` tanpa retensi), batal = `sp.dibatalkan_at` + alasan. **FR-46** `EksporPenilaianService` (Rekap Kinerja, Temuan, SP & Teguran). **FR-55** `CekKehadiranService::statistik` + `GET admin/cek-kehadiran/statistik`. **FR-20** `PatroliService::pengingat` (Pos `urutan_patroli=1`, jam lapor di `patroli.pengingat_tutup_gerbang`). **FR-49** lihat §12. Migrasi: `database/migrasi/2026-11-29-tahap3.sql`. |
 | Riwayat (Superadmin) | baca per tanggal | Filter hari/minggu/bulan/tanggal + cari nama; **CRUD dengan jejak** (`RiwayatService`): tambah manual (absensi/laporan/kendala), koreksi kolom tertentu, hapus = `dibatalkan_at` (bisa dipulihkan). Trigger tetap menolak UPDATE/DELETE langsung; UPDATE hanya bila `@ug_koreksi` disetel setelah jejak ditulis ke `koreksi_riwayat` (permanen). Temuan berpoin terkait disesuaikan otomatis. Migrasi: `database/migrasi/2026-11-26-riwayat-crud.sql` + muat ulang `triggers.sql`. |
 
 ## 1. Keputusan Teknis
@@ -306,7 +307,7 @@ Karena aturan "Pos 2 terbuka setelah 30 menit" dihitung *saat request*, tick yan
 
 Ditandai **(usulan)** di kode/seed; semuanya dapat diubah di Pengaturan.
 
-1. **Daftar unit, urutan rute fisik, dan koordinat Pos 1** — PRD §15.1 butir 6–7 menyatakan *wajib dikonfirmasi sebelum Tahap 1*. Seed memakai urutan penulisan PRD dan koordinat `NULL` (absen akan selalu "di luar area" sampai diisi).
+1. **Daftar unit, urutan rute fisik, dan koordinat Pos 1** — PRD §15.1 butir 6–7 menyatakan *wajib dikonfirmasi sebelum Tahap 1*. Seed memakai urutan penulisan PRD. **Koordinat Pos 1 sudah diisi (29 Nov 2026)** dari pin Google Maps "Kost Putri Casa Nawasena - IPB Dramaga Bogor" (https://maps.app.goo.gl/YhYh9DTNvzD6UrJT8): −6.5674757, 106.7299187, radius 150 m. Pin peta bisa meleset beberapa puluh meter dari pos fisik; uji absen di Pos 1 & Pos 2.
 2. **Batas 30 menit patroli = batas lunak.** Timer terus berjalan, patroli ditandai `melebihi_batas` (dasar T-07, Tahap 2), tidak dipotong paksa. Kalau ingin batas keras, beri tahu saya.
 3. **Izin sudah `DISETUJUI` tapi peminta tidak menekan Mulai** → penyetuju terkunci selamanya. Usulan: `HANGUS` setelah 5 menit (`izin.batas_mulai_menit`).
 4. **Pengganti tidak hadir (mangkir) → petugas lama tidak bisa Absen Pulang** (BR-13 mengunci). PRD tak menjawab. Usulan: Admin dapat **override** (`serah_terima.override_*`, alasan wajib, tercatat audit). Perlu persetujuan karena ini celah terhadap BR-13.
@@ -336,6 +337,8 @@ Ditandai **(usulan)** di kode/seed; semuanya dapat diubah di Pengaturan.
 
 **Implementasi Tahap 1 (Langkah 2):** 163 uji E2E backend (satu hari kerja penuh, jam simulasi) dan 366 uji Chrome asli (6 ukuran layar, kamera palsu) lulus. **Belum teruji:** HP Android sungguhan (kamera fisik, GPS nyata), Service Worker & Web Push, performa di HP RAM 2 GB/3G (NFR-02), dan MySQL 8 asli.
 
+**Tahap 3 (29 Nov 2026):** 418 uji E2E backend (termasuk 59 baru untuk FR-20/42/46/49/55) dan 922 uji Chrome asli (6 ukuran layar; termasuk patroli dengan 3 foto + laporan tanpa sinyal yang terkirim otomatis setelah sinyal kembali) lulus. Migrasi `2026-11-29-tahap3.sql` diuji pada DB berskema lama. Diuji di MariaDB 10.4 (server sementara, port 3307). **Belum teruji:** mode sinyal lemah di HP Android sungguhan (IndexedDB menyimpan foto, mode pesawat), dan absen di lokasi asli dengan koordinat baru.
+
 ### Skema (Langkah 1)
 
 Dimuat bersih ke MariaDB 10.4.28: **42 tabel, 15 trigger**, seed menghasilkan 13 titik/pos dan slot P=3, M=3, L=5. Diuji langsung di DB: perangkat aktif kedua ditolak lalu diterima setelah reset; izin kedua untuk peminta/penyetuju yang sama ditolak; `UPDATE`/`DELETE` pada `laporan` ditolak; `titik_foto` tipe UNIT tanpa `unit_id` ditolak; temuan baru pada periode `DITUTUP` ditolak. **Belum** diuji di MySQL 8 asli (hanya MariaDB).
@@ -355,9 +358,20 @@ Semua nilai awal sudah tersimpan dan **dapat diubah Superadmin lewat panel tanpa
 | 3 | T-12 / T-13 | −5 sedang / −10 berat | `katalog_temuan` (usulan) | Katalog Temuan | Temuan manual: Tahap 2 |
 | 4 | Batas mangkir | 2 jam | `pengaturan` | Pengaturan | Ya (jadwal → MANGKIR) |
 | 5 | Patroli < 10 mnt ditandai | aktif, tanpa poin | `pengaturan` | Pengaturan | Ya (antrean tinjauan) |
-| 6 | Radius & titik pusat | 150 m | `proyek` | Pengaturan → Area absen | Ya. ❓ koordinat Pos 1 asli belum diisi |
+| 6 | Radius & titik pusat | 150 m | `proyek` | Pengaturan → Area absen | Ya. Koordinat dari Google Maps (−6.5674757, 106.7299187); ❓ uji di lokasi |
 | 7 | Daftar unit & urutan rute | sesuai tulisan PRD (19 unit) | `unit`, `titik_foto` | **Rute & Unit** | Ya. ❓ belum dikonfirmasi PO |
 | 8 | Masa adaptasi | 7 hari setelah live | `pengaturan` | Pengaturan (tanggal) | Mekanisme: Tahap 2. ❓ tanggal go-live |
 | 9 | T-20 & maks cek/shift | −5 sedang; 2×/shift | `katalog_temuan`, `cek_kehadiran_aturan` | Katalog Temuan; Pengaturan → Cek acak | Maks/shift & jam acak: ya; poin: Tahap 2 |
 
 Catatan teknis: batas waktu menjawab cek kehadiran kini **satu sumber** (`pengaturan: cek_kehadiran.batas_respons_menit`) dan dibaca saat cek dipicu — sebelumnya cek acak memakai angka lain yang tersembunyi di tabel aturan (kolom itu dihapus). Perubahan rute berlaku mulai patroli berikutnya (checklist patroli adalah snapshot saat dimulai).
+
+## 12. Mode sinyal lemah (FR-49)
+
+**Cakupan:** foto patroli (titik & temuan), *Selesai & kirim laporan* patroli, Lapor Kendala. **Tidak** termasuk: absen masuk/pulang, mulai patroli, laporan akhir/serah terima, cek kehadiran, karena semuanya butuh waktu dan lokasi saat itu juga (cek kehadiran memang untuk membuktikan petugas hadir *sekarang*).
+
+**Klien** (`core.js` → `UG.antre`): `UG.api(..., { antre: {label, kunci, meta}, batasMs })`. Bila fetch gagal (offline) atau melewati `batasMs` (sinyal lemah: foto 25 dtk), permintaan disimpan di IndexedDB `ug` v2, store `antre` (FormData beserta blob foto), ditambah `tertunda=1` & `klien_at` (jam HP yang sudah disinkronkan ke jam server). Permintaan dengan `kunci` sama yang masih ada di antrean langsung diantrekan agar urutan foto → selesai terjaga. Pengiriman FIFO saat event `online`, tiap 20 dtk, dan sebelum beranda dimuat. Status 0/401/423/429/5xx (≤ 8×) = coba lagi nanti; 4xx lain = dipindah ke daftar *gagal* (ditampilkan di beranda). Item hanya dikirim untuk pengguna yang membuatnya (`uid`). Layar patroli menggabungkan foto yang masih di antrean (`gabungAntre`) sehingga checklist dan tombol Selesai tetap jalan tanpa sinyal.
+
+**Server** (`TertundaService::waktu`): bila `tertunda` + `klien_at`, waktu kejadian = `klien_at`, dengan syarat: dipotong ke *sekarang* bila di masa depan, tidak lebih awal dari batas bawah (mulai patroli / foto terakhir), dan paling lama `offline.maks_tertunda_menit` (240) sebelum diterima. Lebih dari itu ditolak `409 TERTUNDA_KEDALUWARSA`. Tercatat: `berkas.tertunda` + `selisih_klien_detik`, `foto_patroli.diambil_at` = jam di HP, `laporan.tertunda` + `diterima_server_at` (dikirim_at = jam di HP → status tepat/terlambat & durasi patroli dihitung dari jam itu), `kendala.tertunda` + `diterima_server_at`. Bila tick sempat membuat **T-06** untuk slot itu padahal laporan dibuat sebelum batas, T-06 dibatalkan otomatis dengan alasan tercatat di `keputusan_temuan`. Riwayat (laporan, patroli, kendala) menampilkan pil **tertunda N mnt**; rekap Excel kinerja memuat jumlah laporan tertunda per satpam. Idempoten lewat `klien_uuid` (berkas, laporan, kendala; foto temuan tidak digandakan).
+
+**Batas yang disengaja:** jam HP pada dasarnya bisa dimanipulasi. Mitigasinya: jam disinkronkan ke server, ada jendela 240 menit, tanda *tertunda* + selisih selalu tampil ke Superadmin, dan stempel foto server mencantumkan "diambil HH:MM (tertunda)".
+

@@ -16,5 +16,5 @@
   </div>
 </div>
 <div class="toast" :class="[$store.toast.tipe, $store.toast.nonav ? 'nonav':'']" x-show="$store.toast.pesan" x-cloak role="status" @click="$store.toast.pesan=''">
-  <svg class="i"><use :href="$store.toast.tipe==='bad' ? '#i-alert' : '#i-check'"/></svg><span x-text="$store.toast.pesan"></span>
+  <svg class="i"><use :href="$store.toast.tipe==='bad' ? '#i-alert' : ($store.toast.tipe==='warn' ? '#i-wifi-off' : '#i-check')"/></svg><span x-text="$store.toast.pesan"></span>
 </div>

@@ -104,6 +104,7 @@
           <span class="pill" :class="nl.data?.ditutup?'':'info'" x-text="nl.data?.ditutup?'Sudah ditutup':'Periode terbuka'"></span>
           <span class="grow"></span>
           <button class="btn" x-show="nl.data && nl.data.bisa_tutup && !nl.data.ditutup" @click="tutupBuku()"><svg class="i"><use href="#i-lock"/></svg>Tutup buku</button>
+          <button class="btn" @click="unduhPenilaian()" :disabled="memuat"><svg class="i"><use href="#i-download"/></svg>Ekspor Excel</button>
           <button class="btn btn-primary" @click="bukaCatat()"><svg class="i"><use href="#i-plus"/></svg>Catat temuan</button>
         </div>
         <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div>Setiap periode (tgl 26 – 25) satpam mulai <b>100 poin</b>: A 20 · B 30 · C 20 · D 15 · E 15. Poin berkurang tiap temuan; skor aspek tidak bisa di bawah 0. Kategori: <b>A</b> 90–100 · <b>B</b> 75–89 · <b>C</b> 60–74 · <b>D</b> &lt; 60.</div></div>
@@ -137,6 +138,34 @@
             <td><button class="btn btn-sm" @click.stop="bukaNilai(r.pengguna_id)">Rincian</button></td></tr></template>
             <tr x-show="!nl.data.rekap.length"><td colspan="11" class="muted">Belum ada satpam.</td></tr></tbody></table></div></div></template>
         <div class="xs muted">Temuan otomatis: terlambat (T-01/02), mangkir (T-03), serah terima tak dikonfirmasi 15 mnt (T-04), laporan terlambat (T-05) / tidak dikirim (T-06), patroli &gt; 30 mnt (T-07), cek kehadiran tak direspons (T-20). Lainnya dicatat manual dengan sumber bukti.</div>
+      </section>
+
+      <!-- ===== SANKSI & SP (FR-42, BR-19/20) ===== -->
+      <section x-show="tab==='sanksi'" class="stack-l">
+        <div class="row wrap"><div class="grow sm muted">Sistem hanya <b>merekomendasikan</b> sesuai tangga sanksi. Keputusan, nomor, dan tanda tangan surat tetap oleh manajemen; potong gaji dilakukan di luar aplikasi.</div>
+          <button class="btn btn-primary" @click="bukaSp()"><svg class="i"><use href="#i-plus"/></svg>Catat SP / teguran</button></div>
+        <div class="card stack-s">
+          <div class="card-title"><svg class="i"><use href="#i-alert"/></svg>Rekomendasi sanksi <span class="pill warn" x-show="sk?.rekomendasi?.length" x-text="sk?.rekomendasi?.length"></span></div>
+          <template x-if="!sk"><div class="skel" style="height:80px"></div></template>
+          <div class="muted sm" x-show="sk && !sk.rekomendasi.length">Tidak ada rekomendasi. Semua temuan periode berjalan sudah ditindaklanjuti atau belum mencapai tangga sanksi.</div>
+          <template x-for="r in (sk?.rekomendasi||[])" :key="r.pengguna_id"><div class="row top wrap" style="padding:10px 0;border-top:1px solid var(--line)">
+            <div class="grow" style="min-width:220px"><div class="row wrap"><b x-text="r.nama"></b><span class="pill" :class="r.tingkat.startsWith('SP')?'bad':'warn'" x-text="r.label+(r.potongan_gaji_persen?' + potong gaji '+r.potongan_gaji_persen+'%':'')"></span><span class="pill xs" x-show="r.sp_berlaku" x-text="r.sp_berlaku?.label+' berlaku s.d. '+tglPendek(r.sp_berlaku?.berlaku_sampai)"></span></div>
+              <ul class="sm" style="margin:6px 0 0 18px;padding:0"><template x-for="a in r.alasan"><li x-text="a"></li></template></ul></div>
+            <button class="btn btn-sm btn-primary" @click="bukaSp(r)">Catat</button></div></template>
+        </div>
+        <div class="row wrap"><select style="width:auto" x-model="skf.pengguna_id" @change="muatSanksi()" aria-label="Filter satpam"><option value="">Semua satpam</option><template x-for="s in (sk?.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select>
+          <label class="row sm rw-batal" style="gap:8px;cursor:pointer"><input type="checkbox" x-model="skf.batal" @change="muatSanksi()" style="width:20px;height:20px">Tampilkan yang dibatalkan</label></div>
+        <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Tanggal</th><th>Satpam</th><th>Tingkat</th><th>Nomor</th><th>Berlaku s.d.</th><th>Potong gaji</th><th>Status</th><th>Surat</th><th></th></tr></thead><tbody>
+          <template x-for="r in (sk?.daftar||[])" :key="r.id"><tr :style="r.status==='DIBATALKAN'?'opacity:.6':''">
+            <td data-l="Tanggal" class="mono" x-text="r.tanggal"></td><td data-l="Satpam"><b x-text="r.nama"></b><div class="xs muted" x-text="r.alasan"></div></td>
+            <td data-l="Tingkat"><span class="pill" :class="r.tingkat.startsWith('SP')?'bad':'warn'" x-text="r.label"></span></td><td data-l="Nomor" x-text="r.nomor||'—'"></td>
+            <td data-l="Berlaku s.d." class="mono" x-text="r.berlaku_sampai||'—'"></td><td data-l="Potong gaji" x-text="r.potongan_gaji_persen?r.potongan_gaji_persen+'%':'—'"></td>
+            <td data-l="Status"><span class="pill" :class="{BERLAKU:'bad',BERAKHIR:'',TERCATAT:'info',DIBATALKAN:''}[r.status]" x-text="{BERLAKU:'Berlaku',BERAKHIR:'Berakhir',TERCATAT:'Tercatat',DIBATALKAN:'Dibatalkan'}[r.status]" :title="r.alasan_batal||''"></span></td>
+            <td data-l="Surat"><div class="row wrap" style="gap:6px"><button class="btn btn-sm" x-show="r.berkas_id" @click="lihatSurat(r)"><svg class="i"><use href="#i-eye"/></svg>Lihat</button>
+              <label class="btn btn-sm" x-show="r.status!=='DIBATALKAN'"><svg class="i"><use href="#i-upload"/></svg><span x-text="r.berkas_id?'Ganti':'Unggah'"></span><input type="file" accept="application/pdf,image/jpeg,image/png" hidden @change="unggahSurat(r,$event)"></label></div></td>
+            <td class="act"><button class="btn btn-sm btn-ghost" x-show="r.status!=='DIBATALKAN'" @click="batalSp(r)">Batalkan</button></td></tr></template>
+          <tr x-show="sk && !sk.daftar.length"><td colspan="9" class="muted">Belum ada SP / teguran tercatat.</td></tr></tbody></table></div></div>
+        <div class="xs muted">Tangga sanksi (BR-19): ringan ke-1 → teguran lisan, ke-2 → teguran tertulis, ke-3 dalam satu periode dihitung sedang · sedang → SP 1 · berat → SP 2 + potong gaji 10% · sangat berat → SP 3 (PHK) · sedang/berat saat SP berlaku → SP naik satu tingkat · nilai kategori D → SP naik satu tingkat, C → teguran tertulis. SP berlaku 6 bulan; potongan gaji maksimal 50% per bulan (BR-20).</div>
       </section>
 
       <!-- ===== JADWAL ===== -->
@@ -185,7 +214,7 @@
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><template x-for="k in rwKolom"><th x-text="k.replace(/_/g,' ')"></th></template><th>Aksi</th></tr></thead><tbody>
           <template x-for="r in rw.data" :key="r.id"><tr :class="[rw.jenis==='patroli'?'klik':'', r.dibatalkan_at?'rw-batal-baris':'']" @click="rw.jenis==='patroli' && detailPatroli(r.id)">
             <template x-for="k in rwKolom"><td :data-l="k.replace(/_/g,' ')"><span x-text="r[k] ?? '—'"></span>
-              <template x-if="k==='nama'"><span class="rw-tanda"><span class="pill xs" x-show="+r.manual">manual</span><span class="pill info xs" x-show="r.dikoreksi_at">dikoreksi</span><span class="pill bad xs" x-show="r.dibatalkan_at">dibatalkan</span></span></template></td></template>
+              <template x-if="k==='nama'"><span class="rw-tanda"><span class="pill xs" x-show="+r.manual">manual</span><span class="pill info xs" x-show="r.dikoreksi_at">dikoreksi</span><span class="pill bad xs" x-show="r.dibatalkan_at">dibatalkan</span><span class="pill warn xs" x-show="+r.tertunda || +r.foto_tertunda" :title="'Dibuat tanpa sinyal, dikirim dari HP kemudian'" x-text="'tertunda'+(r.tertunda_detik>0?' '+Math.round(r.tertunda_detik/60)+' mnt':(+r.foto_tertunda?' ('+r.foto_tertunda+' foto)':''))"></span></span></template></td></template>
             <td data-l="Aksi" @click.stop><div class="row rw-aksi">
               <button class="btn btn-sm" x-show="!r.dibatalkan_at" @click="bukaUbahRiwayat(r)" :aria-label="'Ubah '+r.nama"><svg class="i"><use href="#i-sliders"/></svg>Ubah</button>
               <button class="btn btn-sm" x-show="!r.dibatalkan_at" style="color:var(--bad)" @click="batalRiwayat(r)" :aria-label="'Hapus '+r.nama"><svg class="i"><use href="#i-x"/></svg>Hapus</button>
@@ -202,20 +231,44 @@
           <template x-for="r in (tj?.absensi||[])" :key="r.id"><div class="card row top"><img class="thumb-s" width="72" height="72" style="border-radius:12px;object-fit:cover;cursor:zoom-in" alt="" x-init="foto(r.berkas_id,$el)" @click="besar($el.src,r.nama)">
             <div class="grow"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="r.jenis+' · '+r.waktu_server"></div><div class="sm" x-text="r.jarak_m!=null?(r.jarak_m+' m dari titik pusat'):'GPS tidak tersedia'"></div>
               <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm btn-ok" @click="putus('absensi',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('absensi',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
-        <div class="stack" x-show="tj && tj.patroli.length"><h2>Patroli di bawah 10 menit <span class="pill warn" x-text="tj?.patroli.length"></span></h2>
+        <div class="stack" x-show="tj && tj.patroli.length"><h2>Patroli perlu ditinjau <span class="pill warn" x-text="tj?.patroli.length"></span></h2>
           <template x-for="r in (tj?.patroli||[])" :key="r.id"><div class="card row top"><span class="avatar" x-text="UG.inisial(r.nama)"></span>
-            <div class="grow"><div class="b" x-text="r.nama+' · '+r.pos"></div><div class="xs muted" x-text="r.mulai_at"></div><div class="sm" x-text="'Durasi '+(Math.round(r.durasi_detik/6)/10)+' menit'"></div>
-              <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" @click="lihatPatroli(r)">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('patroli',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('patroli',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
+            <div class="grow"><div class="b" x-text="r.nama+' · '+r.pos"></div><div class="xs muted" x-text="r.mulai_at"></div><div class="sm" x-show="+r.terlalu_singkat" x-text="'Di bawah 10 menit: durasi '+(Math.round(r.durasi_detik/6)/10)+' menit'"></div>
+              <div class="sm" x-show="+r.tertunda && !+r.terlalu_singkat" x-text="'Laporan tanpa sinyal: dibuat '+jamHM(r.dikirim_at)+' di HP, diterima server '+jamHM(r.diterima_server_at)+' (batas kirim '+jamHM(r.batas_kirim_at)+'). Pastikan memang tidak ada sinyal.'"></div>
+              <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" @click="lihatPatroli(r)">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('patroli',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('patroli',r.id,'TEMUAN',+r.terlalu_singkat?null:'T-05')">Jadikan temuan</button></div></div></div></template></div>
         <div class="stack" x-show="tj && tj.cek.length"><h2>Cek kehadiran di luar area <span class="pill warn" x-text="tj?.cek.length"></span></h2>
           <template x-for="r in (tj?.cek||[])" :key="r.id"><div class="card row top"><img width="72" height="72" style="border-radius:12px;object-fit:cover;cursor:zoom-in" alt="" x-init="foto(r.berkas_id,$el)" @click="besar($el.src,r.nama)">
             <div class="grow"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="r.respons_at"></div><div class="sm" x-text="r.jarak_m!=null?(r.jarak_m+' m'):'GPS tidak tersedia'"></div>
               <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm btn-ok" @click="putus('cek',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('cek',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
-        <div class="xs muted">"Jadikan temuan" langsung mencatat temuan berpoin (absen/cek di luar area: T-09 −5; patroli terlalu singkat: T-06 −5) dan satpam diberi tahu. Satpam boleh klarifikasi 3 hari; keputusan akhir di menu <a href="#" @click.prevent="buka('penilaian')">Penilaian Kinerja</a>.</div>
+        <div class="xs muted">"Jadikan temuan" langsung mencatat temuan berpoin (absen/cek di luar area: T-09 −5; patroli terlalu singkat: T-06 −5; laporan tertunda yang ternyata terlambat: T-05 −2) dan satpam diberi tahu. Satpam boleh klarifikasi 3 hari; keputusan akhir di menu <a href="#" @click.prevent="buka('penilaian')">Penilaian Kinerja</a>.</div>
       </section>
 
       <!-- ===== CEK KEHADIRAN ===== -->
       <section x-show="tab==='cek'" class="stack">
         <div><button class="btn btn-bad" @click="cekManual()"><svg class="i"><use href="#i-pin"/></svg>Picu cek kehadiran untuk semua petugas bertugas</button></div>
+        <!-- FR-55 statistik per satpam -->
+        <div class="card stack">
+          <div class="row wrap between"><div class="card-title" style="margin:0"><svg class="i"><use href="#i-award"/></svg>Statistik per satpam</div>
+            <div class="row wrap"><select style="width:auto" x-model="ck.preset" @change="setPresetCek()" aria-label="Rentang statistik"><option value="periode">Periode berjalan (26 – 25)</option><option value="periode_lalu">Periode lalu</option><option value="7">7 hari terakhir</option><option value="30">30 hari terakhir</option><option value="kustom">Pilih tanggal</option></select>
+              <input type="date" style="width:auto" x-model="ck.dari" @change="ck.preset='kustom';muatCek()" aria-label="Dari"><input type="date" style="width:auto" x-model="ck.sampai" @change="ck.preset='kustom';muatCek()" aria-label="Sampai"></div></div>
+          <template x-if="ck.stat"><div class="grid g4 kpis">
+            <div class="kotak"><span class="xs muted">Cek terkirim</span><b class="mono" style="font-size:1.4rem" x-text="ck.stat.total.jumlah"></b></div>
+            <div class="kotak"><span class="xs muted">Direspons</span><b class="mono t-ok" style="font-size:1.4rem" x-text="ck.stat.total.persen_respons!=null ? angka(ck.stat.total.persen_respons)+'%' : '—'"></b><span class="xs muted" x-text="ck.stat.total.direspons+' kali'"></span></div>
+            <div class="kotak"><span class="xs muted">Terlewat</span><b class="mono" :class="ck.stat.total.terlewat?'t-bad':''" style="font-size:1.4rem" x-text="ck.stat.total.terlewat"></b></div>
+            <div class="kotak"><span class="xs muted">Rata-rata respons</span><b class="mono" style="font-size:1.4rem" x-text="durasi(ck.stat.total.rata_detik)"></b></div>
+          </div></template>
+          <div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Satpam</th><th>Jumlah</th><th>Direspons</th><th>Terlewat</th><th>% respons</th><th>Rata-rata</th><th>Tercepat</th><th>Terlama</th><th>Di luar area</th><th></th></tr></thead><tbody>
+            <template x-for="r in (ck.stat?.satpam||[])" :key="r.pengguna_id"><tr :class="+ck.pengguna_id===r.pengguna_id?'on':''">
+              <td data-l="Satpam"><b x-text="r.nama"></b></td><td data-l="Jumlah" class="mono" x-text="r.jumlah"></td><td data-l="Direspons" class="mono" x-text="r.direspons"></td>
+              <td data-l="Terlewat"><span class="mono" :class="r.terlewat?'t-bad b':''" x-text="r.terlewat"></span></td>
+              <td data-l="% respons" class="mono" x-text="r.persen_respons!=null?angka(r.persen_respons)+'%':'—'"></td><td data-l="Rata-rata" class="mono" x-text="durasi(r.rata_detik)"></td>
+              <td data-l="Tercepat" class="mono" x-text="durasi(r.tercepat_detik)"></td><td data-l="Terlama" class="mono" x-text="durasi(r.terlama_detik)"></td>
+              <td data-l="Di luar area" class="mono" x-text="r.di_luar_area"></td>
+              <td class="act"><button class="btn btn-sm" @click="ck.pengguna_id = +ck.pengguna_id===r.pengguna_id ? '' : String(r.pengguna_id); muatCek()" x-text="+ck.pengguna_id===r.pengguna_id?'Semua':'Riwayat'"></button></td></tr></template>
+            <tr x-show="ck.stat && !ck.stat.satpam.length"><td colspan="10" class="muted">Belum ada cek kehadiran pada rentang ini.</td></tr></tbody></table></div>
+          <div class="xs muted">% respons dihitung dari cek yang sudah selesai (direspons + terlewat). Cek yang masih berjalan tidak dihitung.</div>
+        </div>
+        <div class="row between"><b x-text="'Riwayat cek'+(ck.pengguna_id ? ' · '+((ck.stat?.satpam||[]).find(x=>x.pengguna_id===+ck.pengguna_id)?.nama||'') : '')"></b><span class="xs muted" x-text="cekRiwayat.length+' baris'"></span></div>
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Petugas</th><th>Pemicu</th><th>Dikirim</th><th>Status</th><th>Respons</th><th>Jarak</th><th>Saat respons</th><th>Foto</th></tr></thead><tbody>
           <template x-for="c in cekRiwayat" :key="c.id"><tr><td data-l="Petugas" x-text="c.nama"></td><td data-l="Pemicu" x-text="c.pemicu"></td><td data-l="Dikirim" class="mono" x-text="c.dikirim_at"></td>
             <td data-l="Status"><span class="pill" :class="{DIRESPONS:'ok',TERLEWAT:'bad',MENUNGGU:'warn'}[c.status]" x-text="c.status"></span></td>
@@ -444,6 +497,22 @@
   <div class="field"><label for="rf-al">Alasan (wajib, tercatat di jejak)</label><textarea id="rf-al" x-model="rf.v.alasan" placeholder="Minimal 10 karakter, mis. &quot;HP satpam mati, absen dikonfirmasi via telepon&quot;"></textarea></div>
   <p class="err" x-show="rf.err" x-text="rf.err"></p>
   <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat" x-text="rf.mode==='tambah'?'Simpan data baru':'Simpan koreksi'"></button>
+</form></div>
+
+<!-- catat SP / teguran (FR-42) -->
+<div class="scrim" x-show="spf.buka" x-cloak @click.self="spf.buka=false" @keydown.escape.window="spf.buka=false"><form class="sheet stack" @submit.prevent="simpanSp()" role="dialog" aria-label="Catat SP">
+  <div class="row between"><h2>Catat SP / teguran</h2><button type="button" class="icon-btn plain" @click="spf.buka=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="kotak" x-show="spf.alasanRek.length"><div class="xs b muted">DASAR REKOMENDASI</div><template x-for="a in spf.alasanRek"><div class="sm" x-text="'• '+a"></div></template></div>
+  <div class="field"><label for="sp-s">Satpam</label><select id="sp-s" x-model="spf.pengguna_id"><option value="">— pilih —</option><template x-for="s in (sk?.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select></div>
+  <div class="grid g2"><div class="field"><label for="sp-t">Tingkat</label><select id="sp-t" x-model="spf.tingkat" @change="if(spf.tingkat!=='SP2' && !spf.potongManual) spf.potongan_gaji_persen=''; if(spf.tingkat==='SP2' && spf.potongan_gaji_persen==='') spf.potongan_gaji_persen=10"><template x-for="[k,v] in Object.entries(sk?.tingkat||{})"><option :value="k" x-text="v"></option></template></select></div>
+    <div class="field"><label for="sp-d">Tanggal surat</label><input id="sp-d" type="date" x-model="spf.tanggal" :max="sk?.hari_ini"></div></div>
+  <div class="grid g2"><div class="field"><label for="sp-n" x-text="spf.tingkat.startsWith('SP')?'Nomor surat (wajib)':'Nomor surat (opsional)'"></label><input id="sp-n" type="text" x-model="spf.nomor" placeholder="mis. 012/SP/RBK/XII/2026"></div>
+    <div class="field"><label for="sp-p">Potong gaji (%) · dicatat saja</label><input id="sp-p" type="number" min="0" max="50" x-model="spf.potongan_gaji_persen" @input="spf.potongManual=true"></div></div>
+  <div class="sm" x-show="spf.tingkat.startsWith('SP') && spf.tanggal" x-text="'Berlaku 6 bulan: sampai '+tglPendek(berlakuSp(spf.tanggal))"></div>
+  <div class="field"><label for="sp-a">Pelanggaran / alasan</label><textarea id="sp-a" x-model="spf.alasan" placeholder="Minimal 10 karakter"></textarea></div>
+  <div class="field"><label for="sp-f">Scan surat bertanda tangan (PDF/foto, boleh menyusul)</label><input id="sp-f" type="file" accept="application/pdf,image/jpeg,image/png" @change="spf.surat=$event.target.files[0]||null"></div>
+  <p class="err" x-show="spf.err" x-text="spf.err"></p>
+  <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat">Simpan &amp; beri tahu satpam</button>
 </form></div>
 
 <!-- ekspor Excel absensi (penggajian) -->

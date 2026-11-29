@@ -534,7 +534,9 @@ CREATE TABLE laporan (
   isi_json         JSON NULL,                         -- checklist perlengkapan pos, dsb (fleksibel)
   status_waktu     ENUM('TEPAT_WAKTU','TERLAMBAT') NOT NULL,
   menit_terlambat  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-  dikirim_at       DATETIME NOT NULL,                 -- waktu server
+  dikirim_at       DATETIME NOT NULL,                 -- waktu server; bila tertunda = waktu di HP (jam tersinkron server)
+  tertunda         TINYINT(1) NOT NULL DEFAULT 0,     -- dikirim dari antrean HP tanpa sinyal (FR-49)
+  diterima_server_at DATETIME NULL,                   -- bila tertunda: saat server menerima (selisih = ini - dikirim_at)
   klien_uuid       CHAR(36) NULL,
   manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
   dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
@@ -579,6 +581,8 @@ CREATE TABLE kendala (
   jenis            ENUM('HP_MATI','SINYAL','MENANGANI_KEJADIAN','SAKIT','LAINNYA') NOT NULL,
   narasi           TEXT NOT NULL,
   dibuat_at        DATETIME NOT NULL,
+  tertunda         TINYINT(1) NOT NULL DEFAULT 0,     -- FR-49
+  diterima_server_at DATETIME NULL,
   klien_uuid       CHAR(36) NULL,
   manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
   dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
@@ -855,6 +859,9 @@ CREATE TABLE sp (
   berkas_id        BIGINT UNSIGNED NULL,              -- scan surat bertanda tangan
   dicatat_oleh     BIGINT UNSIGNED NOT NULL,
   dicatat_at       DATETIME NOT NULL,
+  dibatalkan_at    DATETIME NULL,                     -- salah catat: dibatalkan dengan alasan, baris tetap ada
+  dibatalkan_oleh  BIGINT UNSIGNED NULL,
+  alasan_batal     TEXT NULL,
   PRIMARY KEY (id),
   KEY ix_sp_orang (pengguna_id, berlaku_sampai),
   CONSTRAINT fk_sp_proyek   FOREIGN KEY (proyek_id)    REFERENCES proyek(id),

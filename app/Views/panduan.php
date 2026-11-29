@@ -58,6 +58,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
   <a class="sub" href="#s-siap">Persiapan HP</a><a class="sub" href="#s-alur">Alur 5 langkah</a><a class="sub" href="#s-absen">1 · Absen masuk</a><a class="sub" href="#s-patroli">2 · Patroli</a><a class="sub" href="#s-terima">Menerima serah terima</a><a class="sub" href="#s-akhir">3–4 · Laporan akhir &amp; pulang</a><a class="sub" href="#s-cek">Cek kehadiran</a><a class="sub" href="#s-nilai">Nilai saya &amp; klarifikasi</a><a class="sub" href="#s-lain">Kendala, jadwal, notifikasi</a>
   <a href="#admin"><b>4.</b> Superadmin: memantau</a>
   <a class="sub" href="#a-nilai">Penilaian kinerja</a>
+  <a class="sub" href="#a-sanksi">Sanksi &amp; SP</a>
   <a href="#superadmin"><b>5.</b> Superadmin: mengelola</a>
   <a class="sub" href="#su-pengaturan">Pengaturan umum</a><a class="sub" href="#su-cek">Cek acak per shift</a><a class="sub" href="#su-rute">Rute &amp; unit</a><a class="sub" href="#su-katalog">Katalog temuan &amp; poin</a>
   <a href="#aturan"><b>6.</b> Aturan yang dijaga sistem</a>
@@ -170,7 +171,9 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3><span class="no">2</span>Foto 13 titik berurutan</h3>
 <ul><li>Aplikasi menunjukkan <b>titik yang sedang giliran</b>: gerbang, perimeter luar, area, lalu <b>tampak depan tiap unit</b>.</li>
 <li>Tekan <b>Ambil foto</b>. Dengan <b>"Lanjut otomatis"</b> menyala, kamera langsung terbuka lagi untuk titik berikutnya.</li>
-<li>Salah foto? Ketuk nomornya di baris kotak-kotak untuk mengulang.</li></ul>
+<li>Salah foto? Ketuk nomornya di baris kotak-kotak untuk mengulang.</li>
+<li><b>Patroli Pos 1 pukul 14.00 dan 02.00</b>: muncul kotak kuning <b>Tutup gerbang</b>. Pastikan gerbang utama tertutup sebelum berkeliling.</li>
+<li><b>Sinyal hilang di tengah patroli?</b> Lanjutkan saja. Foto disimpan di HP (kotak nomornya bergaris putus-putus) dan <b>dikirim otomatis</b> saat sinyal kembali. Tombol Selesai juga tetap bisa ditekan.</li></ul>
 </div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/patroli.jpg" alt="Layar patroli"><figcaption>Titik pertama</figcaption></figure>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/patroli-tengah.jpg" alt="Patroli berjalan"><figcaption>6 dari 13 selesai</figcaption></figure></div></div>
@@ -287,15 +290,24 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <li><b>Catat temuan</b> (manual): pilih satpam, jenis temuan (katalog §13.3), waktu kejadian, <b>sumber bukti</b> (data aplikasi, aduan penghuni, kesaksian manajemen, CCTV, WhatsApp, buku paket/tamu, saksi lain), uraian, dan lampiran foto/tangkapan layar bila ada.</li>
 <li><b>Klarifikasi menunggu keputusan</b> tampil di atas rekap. Tekan <b>Putuskan</b>: <b>Tetap</b>, <b>Kurangi</b> (isi poin baru), atau <b>Batalkan</b> — wajib alasan tertulis, tercatat permanen.</li>
 <li>Klik baris satpam untuk <b>rincian</b>: semua temuan, klarifikasi, keputusan, dan bukti.</li>
-<li><b>Tutup buku</b> (setelah tanggal 25 lewat dan semua klarifikasi diputuskan): nilai akhir, kategori, dan peringkat disimpan; temuan periode itu terkunci.</li></ul>
+<li><b>Tutup buku</b> (setelah tanggal 25 lewat dan semua klarifikasi diputuskan): nilai akhir, kategori, dan peringkat disimpan; temuan periode itu terkunci.</li>
+<li><b>Ekspor Excel</b>: rekap kinerja periode yang dipilih (3 sheet: <b>Rekap Kinerja</b> per satpam: nilai, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut; <b>Temuan</b>; <b>SP &amp; Teguran</b>).</li></ul>
 <div class="callout info"><b class="k">Masa adaptasi</b><span>Bila <b>Pengaturan → penilaian.masa_adaptasi_sampai</b> diisi, temuan sampai tanggal itu tetap tercatat tetapi <b>0 poin</b>.</span></div></div></div>
 
 <h3>4.7 Cek Kehadiran</h3>
 <div class="step"><div>
-<p>Riwayat semua cek (acak dan manual): siapa, status (Direspons/Terlewat), lama respons, jarak, dan fotonya. Tombol merah memicu cek sekarang. Cek acak dibuat sistem saat petugas absen masuk (maksimal 2× per shift) dan waktunya <b>tidak diketahui satpam</b>.</p></div>
+<p>Riwayat semua cek (acak dan manual): siapa, status (Direspons/Terlewat), lama respons, jarak, dan fotonya. Tombol merah memicu cek sekarang. Cek acak dibuat sistem saat petugas absen masuk (maksimal 2× per shift) dan waktunya <b>tidak diketahui satpam</b>.</p>
+<p><b>Statistik per satpam</b> (bawaan: periode berjalan 26–25; bisa periode lalu, 7/30 hari, atau tanggal sendiri): jumlah cek, direspons, terlewat, <b>% respons</b>, rata-rata/tercepat/terlama waktu respons, dan respons di luar area. Tekan <b>Riwayat</b> pada baris untuk menyaring daftar cek satpam itu.</p></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-cek.jpg" alt="Cek kehadiran admin"></figure></div>
 
-<h3>4.8 Di HP</h3>
+<h3 id="a-sanksi">4.8 Sanksi &amp; SP</h3>
+<div class="step"><div>
+<ul><li><b>Rekomendasi sanksi</b> dihitung otomatis sesuai tangga sanksi (BR-19): ringan ke-1 → teguran lisan, ke-2 → teguran tertulis, ke-3 dalam satu periode → dihitung sedang (SP 1); sedang → SP 1; berat → SP 2 + potong gaji 10%; sangat berat → SP 3 (PHK); pelanggaran sedang/berat saat SP masih berlaku → SP naik satu tingkat; nilai periode kategori D → SP naik, C → teguran tertulis.</li>
+<li><b>Catat SP / teguran</b>: satpam, tingkat, tanggal &amp; nomor surat (nomor wajib untuk SP), potong gaji (hanya dicatat; maksimal 50% per bulan), alasan, dan <b>scan surat bertanda tangan</b> (PDF/foto, boleh diunggah menyusul). Masa berlaku SP <b>6 bulan</b> dihitung otomatis. Satpam diberi tahu dan dapat melihat suratnya di menu <b>Nilai</b>.</li>
+<li>Salah catat? <b>Batalkan</b> dengan alasan. Catatan tetap tersimpan sebagai jejak.</li></ul>
+<div class="callout info"><b class="k">Keputusan tetap manual</b><span>Sistem hanya merekomendasikan. Keputusan, nomor, dan tanda tangan surat oleh manajemen; pemotongan gaji dilakukan di luar aplikasi.</span></div></div></div>
+
+<h3>4.9 Di HP</h3>
 <div class="step"><div><p>Panel yang sama dapat dipakai di HP: menu pindah ke bawah dan tabel berubah menjadi kartu.</p></div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/admin-hp.jpg" alt="Admin di HP"></figure><figure class="shot phone"><img loading="lazy" src="/assets/panduan/admin-hp-menu.jpg" alt="Menu admin di HP"></figure></div></div>
 </section>
@@ -377,7 +389,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <details class="faq"><summary>Layar merah CEK KEHADIRAN tidak mau hilang.</summary><p>Memang harus dijawab: tekan AMBIL SWAFOTO, ambil foto, Pakai foto. Layar hilang bila sudah direspons atau waktu 10 menit habis.</p></details>
 <details class="faq"><summary>Kamera tidak terbuka / "Izin kamera ditolak".</summary><p>Ketuk ikon gembok di kiri alamat Chrome → Izin → Kamera/Lokasi → Izinkan, lalu muat ulang. Kamera hanya bekerja di alamat berawalan <b>https://</b>.</p></details>
 <details class="faq"><summary>Saya salah menulis laporan. Bisa diubah?</summary><p>Tidak. Laporan final. Tambahkan <b>catatan tambahan</b> untuk mengoreksi; isi asli tetap tersimpan sebagai bukti.</p></details>
-<details class="faq"><summary>Tidak ada sinyal.</summary><p>Aplikasi menampilkan banner "Tidak ada sinyal". Di Tahap 1 data <b>belum bisa disimpan dulu</b> lalu dikirim otomatis (mode sinyal lemah menyusul di Tahap 3). Pindah ke tempat bersinyal / gunakan wifi pos, lalu ulangi. Tekan <b>Kendala</b> setelah sinyal kembali bila terlambat karena ini.</p></details>
+<details class="faq"><summary>Tidak ada sinyal.</summary><p><b>Foto patroli, laporan patroli, dan Lapor Kendala tetap bisa diisi.</b> Data disimpan di HP. Beranda menampilkan "X data tersimpan di HP", lalu data dikirim otomatis saat sinyal kembali (atau tekan <b>Kirim sekarang</b>). Data itu ditandai <b>tertunda</b> beserta selisih waktunya, dan jam yang dipakai adalah jam saat Anda mengisinya. <b>Absen masuk/pulang, mulai patroli, laporan akhir, dan cek kehadiran tetap butuh sinyal</b>: pindah ke tempat bersinyal / wifi pos. Jangan menghapus data Chrome selama masih ada data tersimpan. Data yang tertunda lebih dari 4 jam tidak diterima otomatis, jadi laporkan lewat Kendala.</p></details>
 <details class="faq"><summary>Akun terkunci.</summary><p>Salah password 5 kali mengunci 15 menit. Tunggu, atau minta Superadmin menekan <b>Buka kunci login</b>.</p></details>
 <details class="faq"><summary>Daftar unit atau urutan foto patroli tidak sesuai jalan kaki sebenarnya.</summary><p>Superadmin membuka <b>Rute &amp; Unit</b>, lalu menggeser atau mengubah titik. Berlaku mulai patroli berikutnya.</p></details>
 <details class="faq"><summary>Pos 2 tampil KOSONG dan ada laporan "Belum masuk".</summary><p>Pos 2 belum dijaga (mis. hanya 2 satpam). Isi jadwal shift Long untuk Pos 2 agar laporannya terisi.</p></details>
@@ -387,8 +399,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h2>8. Yang belum ada</h2>
 <p>Supaya tidak ada salah harap, berikut yang <b>belum</b> aktif:</p>
 <ul>
-<li><b>Pencatatan SP</b>: sistem sudah memberi <b>rekomendasi tindak lanjut</b> (teguran/SP) sesuai §13.4, tetapi penerbitan &amp; arsip surat SP belum ada di aplikasi.</li>
-<li><b>Tahap 3</b>: mode sinyal lemah (kirim otomatis saat sinyal kembali), pencatatan SP, rekap Excel, kartu penilaian PDF, pengingat tutup gerbang, statistik cek kehadiran.</li>
+<li><b>Kartu penilaian PDF</b> per satpam (cetak). Sementara itu pakai <b>Ekspor Excel</b> di Penilaian Kinerja, atau cetak halaman rincian nilai dari browser.</li>
+<li><b>Mode sinyal lemah</b> belum mencakup absen masuk/pulang, mulai patroli, laporan akhir/serah terima, dan cek kehadiran (sengaja: butuh waktu &amp; lokasi saat itu juga).</li>
 <li><b>Versi 1.1</b>: modul paket (terima/serahkan), log buka pintu kamar, dan laporan kejadian. Sementara itu paket tetap di Buku Paket kertas; buka pintu dan kejadian tetap lewat WhatsApp. Instruksi khusus &amp; darurat juga tetap lewat WhatsApp.</li>
 </ul>
 </section>
@@ -413,7 +425,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>8</td><td>Masa adaptasi</td><td><b>Pengaturan</b> → <code>penilaian.masa_adaptasi_sampai</code> (tanggal)</td></tr>
 <tr><td>9</td><td>Maks cek kehadiran per shift</td><td><b>Pengaturan</b> → Cek kehadiran acak</td></tr></table></div>
 <h3>Sebelum dipakai sungguhan (daftar periksa)</h3>
-<ol><li>Jadwal <b>Desember 2026</b> (Pak Erwin, Robby, Juan, Ilham, Yudi) sudah dimasukkan sesuai dokumen jadwal; periksa di menu <b>Jadwal</b>.</li><li><b>Nyalakan kunci perangkat</b> (Pengaturan → <code>keamanan.kunci_perangkat</code> → Aktif).</li><li>Isi koordinat &amp; radius Pos 1 (Pengaturan → Pakai lokasi saya).</li><li>Periksa <b>Rute &amp; Unit</b>: daftar unit dan urutan rute sesuai jalan kaki; konfirmasi nilai poin di <b>Katalog Temuan</b>.</li><li>Buat akun satpam asli; hapus akun contoh; ganti semua password.</li><li>Isi jadwal bulan berjalan.</li><li>Pasang di HP satpam dan latih 1 jam (izin kamera/lokasi/notifikasi, pengaturan baterai, 5 langkah alur).</li><li>Pakai alamat <b>https://</b> (kamera, GPS, dan notifikasi tidak jalan tanpa itu).</li><li>Uji coba 1 hari bersama seluruh satpam sebelum menggantikan WhatsApp.</li></ol>
+<ol><li>Jadwal <b>Desember 2026</b> (Pak Erwin, Robby, Juan, Ilham, Yudi) sudah dimasukkan sesuai dokumen jadwal; periksa di menu <b>Jadwal</b>.</li><li><b>Nyalakan kunci perangkat</b> (Pengaturan → <code>keamanan.kunci_perangkat</code> → Aktif).</li><li>Periksa koordinat &amp; radius Pos 1 (sudah diisi dari Google Maps: −6.5674757, 106.7299187, radius 150 m). Bila absen di pos masih "di luar area", tekan Pengaturan → Pakai lokasi saya saat berdiri di Pos 1.</li><li>Periksa <b>Rute &amp; Unit</b>: daftar unit dan urutan rute sesuai jalan kaki; konfirmasi nilai poin di <b>Katalog Temuan</b>.</li><li>Buat akun satpam asli; hapus akun contoh; ganti semua password.</li><li>Isi jadwal bulan berjalan.</li><li>Pasang di HP satpam dan latih 1 jam (izin kamera/lokasi/notifikasi, pengaturan baterai, 5 langkah alur).</li><li>Pakai alamat <b>https://</b> (kamera, GPS, dan notifikasi tidak jalan tanpa itu).</li><li>Uji coba 1 hari bersama seluruh satpam sebelum menggantikan WhatsApp.</li></ol>
 </section>
 
 </main></div></div>

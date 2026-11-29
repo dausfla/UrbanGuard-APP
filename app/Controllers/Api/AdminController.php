@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use App\Services\AuditService;
 use App\Services\CekKehadiranService;
 use App\Services\EksporAbsensiService;
+use App\Services\EksporPenilaianService;
 use App\Services\ClockService;
 use App\Services\JadwalService;
 use App\Services\PatroliService;
@@ -98,15 +99,35 @@ class AdminController extends ApiController
     public function cekRiwayat()
     {
         return $this->run(function () {
-            $rows = db_connect()->query(
-                "SELECT t.id, c.pemicu, t.status, t.dikirim_at, t.batas_at, t.respons_at, t.lama_respons_detik, t.jarak_m, t.di_luar_area, t.tinjauan_status, t.berkas_id,
-                        t.status_petugas_saat_respons AS status_saat_respons, u.nama_lengkap AS nama
+            $in = $this->in();
+            $q = "SELECT t.id, c.pemicu, t.status, t.dikirim_at, t.batas_at, t.respons_at, t.lama_respons_detik, t.jarak_m, t.di_luar_area, t.tinjauan_status, t.berkas_id,
+                        t.status_petugas_saat_respons AS status_saat_respons, u.nama_lengkap AS nama, t.pengguna_id
                  FROM cek_kehadiran_target t JOIN cek_kehadiran c ON c.id=t.cek_id JOIN pengguna u ON u.id=t.pengguna_id
-                 WHERE t.proyek_id=? ORDER BY t.id DESC LIMIT 100",
-                [$this->proyek()]
-            )->getResultArray();
+                 WHERE t.proyek_id=?";
+            $arg = [$this->proyek()];
+            if (! empty($in['pengguna_id'])) {
+                $q .= ' AND t.pengguna_id=?';
+                $arg[] = (int) $in['pengguna_id'];
+            }
+            foreach (['dari' => '>= ?', 'sampai' => '< ? + INTERVAL 1 DAY'] as $k => $op) {
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($in[$k] ?? ''))) {
+                    $q .= " AND t.dikirim_at {$op}";
+                    $arg[] = $in[$k] . ($k === 'dari' ? ' 00:00:00' : '');
+                }
+            }
 
-            return $this->ok($rows);
+            return $this->ok(db_connect()->query($q . ' ORDER BY t.id DESC LIMIT 200', $arg)->getResultArray());
+        });
+    }
+
+    /** FR-55: statistik cek kehadiran per satpam (bawaan: periode penilaian berjalan 26–25). */
+    public function cekStatistik()
+    {
+        return $this->run(function () {
+            $in = $this->in();
+            [$a, $b] = PenilaianService::rentang(PenilaianService::periodeDari(ClockService::fmt()));
+
+            return $this->ok(CekKehadiranService::statistik($this->proyek(), (string) ($in['dari'] ?? substr($a, 0, 10)), (string) ($in['sampai'] ?? substr($b, 0, 10))));
         });
     }
 
@@ -150,6 +171,21 @@ class AdminController extends ApiController
         try {
             $in = $this->in();
             [$nama, $bin] = EksporAbsensiService::buat($this->proyek(), (string) ($in['dari'] ?? ''), (string) ($in['sampai'] ?? ''), ! empty($in['pengguna_id']) ? (int) $in['pengguna_id'] : null);
+        } catch (BusinessException $e) {
+            return $this->run(fn () => throw $e);
+        }
+
+        return $this->response->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $nama . '"')->setHeader('Cache-Control', 'no-store')->setBody($bin);
+    }
+
+    // ---- FR-46 rekap kinerja per satpam & periode ke Excel
+    public function eksporPenilaian()
+    {
+        try {
+            $in = $this->in();
+            $per = preg_match('/^\d{4}-\d{2}$/', (string) ($in['periode'] ?? '')) ? $in['periode'] : PenilaianService::periodeDari(ClockService::fmt());
+            [$nama, $bin] = EksporPenilaianService::buat($this->proyek(), $per, ! empty($in['pengguna_id']) ? (int) $in['pengguna_id'] : null);
         } catch (BusinessException $e) {
             return $this->run(fn () => throw $e);
         }
@@ -220,7 +256,11 @@ class AdminController extends ApiController
 
             return $this->ok([
                 'absensi' => $db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama,a.lat,a.lng FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray(),
-                'patroli' => $db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,u.nama_lengkap AS nama,p.kode AS pos FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray(),
+                'patroli' => $db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,
+                                                l.tertunda,l.dikirim_at,l.diterima_server_at,s.batas_kirim_at
+                                         FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
+                                         LEFT JOIN laporan l ON l.patroli_id=pa.id LEFT JOIN slot_laporan s ON s.id=pa.slot_laporan_id
+                                         WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray(),
                 'cek' => $db->query("SELECT t.id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
             ]);
         });

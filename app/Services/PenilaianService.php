@@ -359,7 +359,7 @@ class PenilaianService
         }
         $db = db_connect();
         [, $akhir] = self::rentang($periode);
-        $sp = $db->query("SELECT tingkat FROM sp WHERE proyek_id=? AND pengguna_id=? AND tingkat IN ('SP1','SP2','SP3') AND (berlaku_sampai IS NULL OR berlaku_sampai >= ?) ORDER BY FIELD(tingkat,'SP3','SP2','SP1') LIMIT 1", [$pid, $uid, substr($akhir, 0, 10)])->getRowArray();
+        $sp = $db->query("SELECT tingkat FROM sp WHERE proyek_id=? AND pengguna_id=? AND tingkat IN ('SP1','SP2','SP3') AND dibatalkan_at IS NULL AND (berlaku_sampai IS NULL OR berlaku_sampai >= ?) ORDER BY FIELD(tingkat,'SP3','SP2','SP1') LIMIT 1", [$pid, $uid, substr($akhir, 0, 10)])->getRowArray();
         $naik = ['' => 'SP 1', 'SP1' => 'SP 2', 'SP2' => 'SP 3 (PHK)', 'SP3' => 'SP 3 (PHK)'][$sp['tingkat'] ?? ''];
         if ($kat === 'D') {
             return 'Surat Peringatan: ' . $naik . ($sp ? ' (naik dari ' . $sp['tingkat'] . ' yang masih berlaku).' : '.');

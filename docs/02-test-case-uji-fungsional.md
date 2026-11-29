@@ -1,4 +1,4 @@
-# Test Case Uji Fungsional & Demo — Urban Guard (Tahap 1 + Penilaian Kinerja)
+# Test Case Uji Fungsional & Demo — Urban Guard (Tahap 1–3 + Penilaian Kinerja)
 
 Dokumen ini untuk menguji alur aplikasi langsung dengan jam sungguhan, sekaligus menjadi naskah demo ke tim. Kerjakan berurutan; tiap baris punya kolom **Hasil** untuk dicentang (✓ sesuai / ✗ tidak sesuai + catatan).
 
@@ -55,7 +55,7 @@ Dokumen ini untuk menguji alur aplikasi langsung dengan jam sungguhan, sekaligus
 | B-03 | Klik satu sel Desember → ganti kode **tanpa alasan** → Simpan. | Ditolak: wajib alasan. Isi alasan → tersimpan. **Kembalikan** ke nilai PDF. | |
 | B-04 | Klik sel tanggal yang sudah lewat. | Tidak bisa diubah. | |
 | B-05 | **Template Excel** → unduh. | Berkas .xlsx berisi nama satpam & tanggal. | |
-| B-06 | **Pengaturan → Area absen**: berdiri di lokasi uji (atau Pos 1), tekan **Pakai lokasi saya** → Simpan. *(Koordinat sekarang masih fiktif — tanpa langkah ini semua absen ditandai "di luar area".)* | Titik pusat & radius tersimpan. | |
+| B-06 | **Pengaturan → Area absen**: periksa titik pusat **−6.5674757, 106.7299187** (pin Google Maps Casa Nawasena), radius 150 m. Absen dari Pos 1 & Pos 2. Bila masih "di luar area", berdiri di Pos 1 → **Pakai lokasi saya** → Simpan. | Absen di pos tidak ditandai "di luar area". | |
 
 ## C. Satpam — satu shift penuh (malam ini: **Robby**, shift M 26 Nov)
 
@@ -124,6 +124,10 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | G-05 | Putar HP mendatar; coba di tablet & laptop. | Tata letak menyesuaikan, tidak ada geser ke samping. | |
 | G-06 | Pukul ≥ 18.00 (tampilan Otomatis). | Tema gelap otomatis. | |
 | G-07 | Matikan data/wifi sebentar. | Banner "Tidak ada sinyal". Nyalakan → hilang & data segar. | |
+| G-08 | **Sinyal lemah saat patroli (FR-49):** mulai patroli dengan sinyal, foto beberapa titik, lalu **mode pesawat** → foto sisa titik → Selesai & kirim. | Foto tetap tersimpan (kotak nomor bergaris putus-putus), muncul "Tanpa sinyal: … disimpan di HP". Beranda: "N data tersimpan di HP". | |
+| G-09 | Matikan mode pesawat (atau tekan **Kirim sekarang**). | Banner hilang, "Semua data tertunda sudah terkirim". Superadmin → Riwayat → Laporan/Patroli: pil **tertunda N mnt**; status tepat waktu dihitung dari jam saat diisi. | |
+| G-10 | Mode pesawat → **Kendala** → kirim → nyalakan lagi. | Kendala tersimpan lalu terkirim; Superadmin dapat notifikasi berisi "tertunda …". | |
+| G-11 | Mode pesawat → coba **Absen masuk** / jawab cek kehadiran. | Ditolak dengan pesan sinyal: absen & cek kehadiran tetap butuh sinyal. | |
 
 ## P. Penilaian kinerja (PRD §13)
 
@@ -175,6 +179,20 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | X-05 | Koreksi jam absen di Riwayat (R-03), ekspor lagi. | Rekap & Detail memakai jam hasil koreksi; Keterangan "jam dikoreksi Superadmin". Data yang dihapus (dibatalkan) tidak dihitung. | |
 | X-06 | Pilih satu satpam → Unduh. | Hanya satpam itu; nama berkas berakhiran `-<username>.xlsx`. | |
 | X-07 | Rentang > 93 hari / Dari setelah Sampai. | Ditolak dengan pesan jelas. | |
+
+## T. Tahap 3 — SP, rekap Excel kinerja, statistik cek, tutup gerbang
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| T-01 | Patroli **Pos 1** pukul **14.00** atau **02.00**. | Kotak kuning **Tutup gerbang** di layar patroli. Patroli 08.00/20.00 dan Pos 2 tidak menampilkannya. | |
+| T-02 | Superadmin → **Cek Kehadiran** → Statistik: ganti rentang (periode berjalan / periode lalu / 7 hari / tanggal sendiri). | Per satpam: jumlah, direspons, terlewat, % respons, rata-rata/tercepat/terlama, di luar area; total di atas. **Riwayat** pada baris = saring daftar cek satpam itu. | |
+| T-03 | Catat 1 temuan ringan (mis. T-17) untuk satu satpam → menu **Sanksi & SP**. | Rekomendasi **Teguran lisan** + dasar temuannya. Temuan ringan ke-2 → **Teguran tertulis**; ke-3 dalam periode → **SP 1** ("ringan ke-3 → dihitung sedang"). | |
+| T-04 | **Catat** dari rekomendasi SP 1: tanpa nomor → simpan; lalu isi nomor, tanggal, unggah PDF/foto surat. | Tanpa nomor ditolak. Tersimpan: **berlaku 6 bulan** otomatis, status Berlaku, rekomendasi hilang. Satpam dapat notifikasi; di menu **Nilai** satpam ada kartu SP + **Lihat surat**. | |
+| T-05 | Catat temuan sedang (mis. T-12) untuk satpam yang sama saat SP 1 berlaku. | Rekomendasi naik ke **SP 2** (+ usulan potong gaji 10%). | |
+| T-06 | Catat SP dengan potong gaji 45%, lalu catatan lain di bulan sama dengan 10%. | Yang kedua ditolak: maksimal 50% per bulan (BR-20). | |
+| T-07 | Baris SP → **Unggah/Ganti** surat (coba berkas .txt, lalu PDF). Lalu **Batalkan** (alasan). | .txt ditolak. Batal: hilang dari daftar; centang **Tampilkan yang dibatalkan** → tampil berstatus Dibatalkan. | |
+| T-08 | Setelah tutup buku: satpam kategori **C** / **D**. | Rekomendasi: C → teguran tertulis; D (atau C dua periode) → SP naik satu tingkat. | |
+| T-09 | Penilaian Kinerja → pilih periode → **Ekspor Excel**. | `rekap-kinerja-YYYY-MM.xlsx`: **Rekap Kinerja** (nilai & peringkat = tutup buku, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut), **Temuan**, **SP & Teguran**. | |
 
 ## N. Navigasi bawah
 

@@ -9,7 +9,7 @@ SET NAMES utf8mb4;
 SET @p := NULL;
 
 INSERT INTO proyek (kode, nama, pusat_lat, pusat_lng, radius_m)
-VALUES ('CASA', 'Casa Nawasena', NULL, NULL, 150);   -- TODO: isi koordinat Pos 1
+VALUES ('CASA', 'Casa Nawasena', -6.5674757, 106.7299187, 150);   -- Pos 1: pin Google Maps "Kost Putri Casa Nawasena - IPB Dramaga Bogor" (https://maps.app.goo.gl/YhYh9DTNvzD6UrJT8)
 SET @p := LAST_INSERT_ID();
 
 INSERT INTO pos (proyek_id, kode, nama, urutan_patroli) VALUES
@@ -96,6 +96,8 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'absen.notif_belum_masuk_menit',   '30',  'FR-11'),
  (@p,'patroli.maks_menit',              '30',  'Batas timer patroli (BR-09)'),
  (@p,'patroli.min_menit_tinjau',        '10',  'Di bawah ini ditandai tinjauan (usulan)'),
+ (@p,'patroli.pengingat_tutup_gerbang','["14:00","02:00"]', 'FR-20: jam patroli Pos 1 yang menampilkan pengingat tutup gerbang'),
+ (@p,'offline.maks_tertunda_menit',     '240', 'FR-49: isian dari HP tanpa sinyal diterima bila waktu di HP paling lama sekian menit sebelum terkirim'),
  (@p,'laporan.batas_kirim_menit',       '60',  'BR-10'),
  (@p,'laporan.maks_terlambat_menit',    '180', 'USULAN: laporan masih bisa dikirim (berstatus Terlambat) sampai jam lapor + nilai ini'),
  (@p,'laporan.akhir_buka_menit_sebelum','60',  'Laporan akhir dibuka sekian menit sebelum shift selesai (lebih awal bila pengganti sudah absen masuk)'),

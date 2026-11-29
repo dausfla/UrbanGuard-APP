@@ -6,7 +6,7 @@ document.addEventListener('alpine:init', () => {
     cek: null, cekErr: '', p: null, pf: { kondisi: 'AMAN', narasi: '', paket: 0 }, autoNext: localStorage.getItem('ug_auto') !== '0',
     st: null, stFoto: null, catat: false, catatan: '', perm: { camera: 'prompt', geolocation: 'prompt', notifications: 'default' },
     akhir: { pos1: false, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null },
-    kd: { jenis: 'HP_MATI', narasi: '' }, nl: null, nlPeriode: '', jadwal: [], notif: [], notifBaru: 0, _uuid: {}, _seen: {}, _gagal: 0,
+    kd: { jenis: 'HP_MATI', narasi: '' }, antre: 0, antreGagal: [], nl: null, nlPeriode: '', jadwal: [], notif: [], notifBaru: 0, _uuid: {}, _seen: {}, _gagal: 0,
 
     /* ---------- siklus hidup ---------- */
     async init() {
@@ -14,6 +14,8 @@ document.addEventListener('alpine:init', () => {
       window.addEventListener('ug:logout', (e) => { this.bersih(); this.err = e.detail?.pesan || ''; this.view = 'login'; });
       window.addEventListener('ug:unlock', () => { this.f.password = ''; this.err = ''; this.view = 'unlock'; });
       window.addEventListener('ug:cek', () => this.refresh());
+      window.addEventListener('ug:antre', (e) => this.diAntre(e.detail || {}));
+      this.antre = UG.antre.jumlah();
       window.addEventListener('online', () => { this.online = true; this.refresh(); });
       window.addEventListener('offline', () => (this.online = false));
       window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.installEvt = e; });
@@ -53,6 +55,7 @@ document.addEventListener('alpine:init', () => {
     /* ---------- beranda ---------- */
     async refresh(diam) {
       if (!UG.store.token) return;
+      if (UG.antre.jumlah()) await UG.antre.kirim(); // FR-49: kirim dulu isian yang tertunda agar beranda sesuai
       try {
         const b = await UG.api('GET', 'satpam/beranda');
         this.online = true; this._gagal = 0;
@@ -126,7 +129,26 @@ document.addEventListener('alpine:init', () => {
     },
 
     /* ---------- patroli terpandu ---------- */
-    bukaPatroli(p) { this.p = p; this.pf = { kondisi: p.kondisi || 'AMAN', narasi: '', paket: 0 }; this.view = 'patroli'; this.gulirChip(); },
+    bukaPatroli(p) { this.p = this.gabungAntre(p); this.pf = { kondisi: p.kondisi || 'AMAN', narasi: '', paket: 0 }; this.view = 'patroli'; this.gulirChip(); },
+
+    /* ---------- FR-49 mode sinyal lemah ---------- */
+    /** Tampilkan foto patroli yang masih di antrean HP sebagai sudah diambil (ditandai "tertunda"). */
+    gabungAntre(p) {
+      if (!p) return p;
+      const q = UG.antre.milikSaya().filter((x) => x.kunci === 'patroli:' + p.id);
+      if (!q.length) return p;
+      const titik = p.titik.map((t) => ({ ...t })); const temuan = [...p.foto_temuan];
+      q.forEach((x) => { if (x.meta.titik_id) { const t = titik.find((y) => y.id === x.meta.titik_id); if (t) { t.terfoto = true; t.tertunda = true; } } else if (x.meta.jenis === 'TEMUAN') temuan.push({ id: 'q' + x.id, jenis: 'TEMUAN', tertunda: true }); });
+      const terisi = titik.filter((t) => t.terfoto).length;
+      return { ...p, titik, foto_temuan: temuan, terisi, siap_selesai: terisi === titik.length && titik.length > 0, tertunda: q.length };
+    },
+    diAntre(d) {
+      this.antre = UG.antre.jumlah(); this.antreGagal = UG.antre.gagal.filter((x) => x.uid === UG.store.user?.id);
+      if (d.gagal) this.bad('Data tertunda ditolak server: ' + d.gagal.label + ' — ' + (d.pesan || '') );
+      if (d.terkirim && !this.antre) this.ok('Semua data tertunda sudah terkirim.');
+      if (d.terkirim && this.view === 'patroli' && this.p && d.terkirim.kunci === 'patroli:' + this.p.id && d.hasil?.titik) this.p = this.gabungAntre(d.hasil);
+    },
+    kirimAntre() { return UG.antre.kirim().then((n) => { this.refresh(true); if (!n && this.antre) this.bad('Belum ada sinyal. Data tetap aman di HP dan akan dikirim otomatis.'); }); },
     get idxNext() { return this.p ? this.p.titik.findIndex((t) => !t.terfoto) : -1; },
     get cur() { return this.p ? (this.p.titik[this.idxNext] || null) : null; },
     get butuhPaket() { return this.b?.jadwal?.pos?.kode === 'POS1'; },
@@ -149,7 +171,8 @@ document.addEventListener('alpine:init', () => {
         const swa = /^Swafoto/i.test(t.nama_titik);
         const h = await UG.ambilFoto({ judul: (i + 1) + ' dari ' + this.p.total + ' · ' + t.nama_titik, petunjuk: t.unit_kode ? 'Foto tampak depan unit ' + t.unit_kode : (swa ? 'Swafoto berseragam' : 'Foto area'), depan: swa, baris: [UG.store.user?.nama + ' · ' + (this.b?.jadwal?.pos?.kode || ''), t.nama_titik + (t.unit_kode ? ' (' + t.unit_kode + ')' : '')] });
         if (!h) return false;
-        this.p = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { titik_id: t.id, klien_uuid: UG.uuid() }) });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { titik_id: t.id, klien_uuid: UG.uuid() }), batasMs: 25000, antre: { label: 'Foto ' + t.nama_titik, kunci: 'patroli:' + this.p.id, meta: { titik_id: t.id } } });
+        if (r.tertunda) { this.p = this.gabungAntre(this.p); UG.toast('Tanpa sinyal: foto disimpan di HP, dikirim otomatis nanti.', 'warn', 3500); } else this.p = this.gabungAntre(r);
         return true;
       });
       this.gulirChip();
@@ -159,15 +182,17 @@ document.addEventListener('alpine:init', () => {
       return this.jalan(async () => {
         const h = await UG.ambilFoto({ judul: 'Foto temuan', petunjuk: 'Foto yang menunjukkan temuan', baris: [UG.store.user?.nama + ' · TEMUAN'] });
         if (!h) return;
-        this.p = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { jenis: 'TEMUAN', klien_uuid: UG.uuid() }) });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { jenis: 'TEMUAN', klien_uuid: UG.uuid() }), batasMs: 25000, antre: { label: 'Foto temuan', kunci: 'patroli:' + this.p.id, meta: { jenis: 'TEMUAN' } } });
+        this.p = this.gabungAntre(r.tertunda ? this.p : r); if (r.tertunda) UG.toast('Tanpa sinyal: foto temuan disimpan di HP.', 'warn', 3500);
         this.pf.kondisi = 'ADA_TEMUAN';
       });
     },
     selesaiPatroli() {
       return this.jalan(async () => {
         const k = 'sel' + this.p.id;
-        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/selesai', { json: { kondisi: this.pf.kondisi, narasi: this.pf.narasi, paket_belum_diambil: this.butuhPaket ? this.pf.paket : undefined, klien_uuid: this.uuidUntuk(k) } });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/selesai', { json: { kondisi: this.pf.kondisi, narasi: this.pf.narasi, paket_belum_diambil: this.butuhPaket ? this.pf.paket : undefined, klien_uuid: this.uuidUntuk(k) }, batasMs: 25000, antre: { label: 'Laporan patroli', kunci: 'patroli:' + this.p.id, meta: { selesai: true } } });
         this.selesaiUuid(k); this.p = null; this.view = 'beranda';
+        if (r.tertunda) { UG.toast('Tanpa sinyal: laporan patroli disimpan di HP dan terkirim otomatis saat ada sinyal (dengan jam saat ini).', 'warn', 7000); return; }
         this.ok('Patroli selesai, laporan terkirim' + (r.status_waktu === 'TERLAMBAT' ? ' (terlambat ' + r.menit_terlambat + ' mnt).' : '. Terima kasih!'));
       });
     },
@@ -214,7 +239,7 @@ document.addEventListener('alpine:init', () => {
 
     /* ---------- kendala, jadwal, notifikasi ---------- */
     bukaKendala() { this.kd = { jenis: 'HP_MATI', narasi: '' }; this.view = 'kendala'; },
-    kirimKendala() { return this.jalan(async () => { await UG.api('POST', 'satpam/kendala', { json: { ...this.kd, klien_uuid: this.uuidUntuk('kendala') } }); this.selesaiUuid('kendala'); this.view = 'beranda'; this.ok('Kendala terkirim ke Superadmin.'); }); },
+    kirimKendala() { return this.jalan(async () => { const r = await UG.api('POST', 'satpam/kendala', { json: { ...this.kd, klien_uuid: this.uuidUntuk('kendala') }, batasMs: 20000, antre: { label: 'Kendala', kunci: 'kendala' } }); this.selesaiUuid('kendala'); this.view = 'beranda'; if (r.tertunda) UG.toast('Tanpa sinyal: kendala disimpan di HP dan terkirim otomatis.', 'warn', 5000); else this.ok('Kendala terkirim ke Superadmin.'); }); },
     async bukaJadwal() { this.jadwal = await UG.api('GET', 'satpam/jadwal').catch(() => []); this.view = 'jadwal'; },
     async bukaNotif() { const n = await UG.api('GET', 'satpam/notifikasi').catch(() => null); this.notif = n?.daftar || []; this.view = 'notif'; UG.api('POST', 'satpam/notifikasi/baca').then(() => (this.notifBaru = 0)).catch(() => {}); },
 

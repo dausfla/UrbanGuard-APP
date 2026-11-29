@@ -98,9 +98,11 @@ class PatroliService
             }
         }
         $now = ClockService::fmt();
+        $slot = $db->table('slot_laporan')->select('jam_lapor')->where('id', $p['slot_laporan_id'])->get()->getRowArray();
 
         return [
             'id' => (int) $p['id'], 'status' => $p['status'], 'pos_id' => (int) $p['pos_id'], 'slot_laporan_id' => (int) $p['slot_laporan_id'],
+            'jam_lapor' => $slot['jam_lapor'] ?? null, 'pengingat' => self::pengingat($p, $slot['jam_lapor'] ?? null),
             'mulai_at' => $p['mulai_at'], 'batas_selesai_at' => $p['batas_selesai_at'], 'selesai_at' => $p['selesai_at'],
             'sisa_detik' => $p['status'] === 'BERJALAN' ? ClockService::diffSeconds($p['batas_selesai_at'], $now) : null,
             'kondisi' => $p['kondisi'], 'narasi' => $p['narasi'], 'durasi_detik' => $p['durasi_detik'] !== null ? (int) $p['durasi_detik'] : null,
@@ -108,6 +110,29 @@ class PatroliService
             'siap_selesai' => $terisi === count($titik) && count($titik) > 0,
             'melebihi_batas' => (bool) $p['melebihi_batas'], 'terlalu_singkat' => (bool) $p['terlalu_singkat'],
         ];
+    }
+
+    /**
+     * FR-20: pengingat yang tampil di layar patroli. Tutup gerbang: patroli Pos 1 (urutan_patroli = 1)
+     * pada jam lapor yang ada di pengaturan `patroli.pengingat_tutup_gerbang` (bawaan 14:00 & 02:00).
+     */
+    public static function pengingat(array $p, ?string $jamLapor): array
+    {
+        if (! $jamLapor) {
+            return [];
+        }
+        $pos = db_connect()->table('pos')->select('urutan_patroli')->where('id', $p['pos_id'])->get()->getRowArray();
+        if ((int) ($pos['urutan_patroli'] ?? 0) !== 1) {
+            return [];
+        }
+        $jam = SettingService::get('patroli.pengingat_tutup_gerbang', ['14:00', '02:00'], (int) $p['proyek_id']);
+        $jam = is_array($jam) ? $jam : preg_split('/[\s,;]+/', (string) $jam);
+        $jam = array_map(static fn ($j) => substr(str_replace('.', ':', trim((string) $j)), 0, 5), $jam);
+        $hm = substr($jamLapor, 11, 5);
+
+        return in_array($hm, $jam, true)
+            ? [['kode' => 'TUTUP_GERBANG', 'judul' => 'Tutup gerbang', 'isi' => 'Patroli pukul ' . str_replace(':', '.', $hm) . ': pastikan gerbang utama ditutup sebelum berkeliling. Buka hanya untuk penghuni/tamu yang sudah dicek.']]
+            : [];
     }
 
     /** $rowId = foto_patroli.id (checklist) atau null + $temuan=true utk foto tambahan. */
@@ -129,9 +154,12 @@ class PatroliService
             }
         }
         $meta['unit'] = $row && $row['unit_id'];
+        $now = TertundaService::waktu($meta, $p['mulai_at'])['waktu']; // FR-49: foto dari antrean HP memakai waktu diambil
         $berkasId = FotoService::simpan($file, $temuan ? 'PATROLI_TEMUAN' : 'PATROLI', $meta);
-        $now = ClockService::fmt();
         if ($temuan) {
+            if ($db->table('foto_patroli')->where(['patroli_id' => $patroliId, 'berkas_id' => $berkasId])->countAllResults()) {
+                return self::detail($patroliId); // kiriman ulang (antrean HP / jaringan putus setelah server menerima)
+            }
             $db->table('foto_patroli')->insert([
                 'proyek_id' => $p['proyek_id'], 'patroli_id' => $patroliId, 'jenis' => 'TEMUAN', 'nama_titik' => 'Foto temuan',
                 'berkas_id' => $berkasId, 'diambil_at' => $now, 'percobaan' => 1,
@@ -185,11 +213,17 @@ class PatroliService
                 throw new BusinessException('PAKET_WAJIB', 'Isi jumlah paket yang belum diambil (angka).', 422);
             }
             $slot = $db->query('SELECT * FROM slot_laporan WHERE id=? FOR UPDATE', [$p['slot_laporan_id']])->getRowArray();
-            $now  = ClockService::fmt();
+            // FR-49: dikirim dari antrean HP -> waktu kejadian = waktu di HP (tidak sebelum foto terakhir)
+            $fotoAkhir = $db->query('SELECT MAX(diambil_at) w FROM foto_patroli WHERE patroli_id=?', [$patroliId])->getRow()->w;
+            $tt   = TertundaService::waktu($in, max($p['mulai_at'], (string) $fotoAkhir));
+            $now  = $tt['waktu'];
             $dur  = ClockService::diffSeconds($now, $p['mulai_at']);
             $maks = SettingService::int('patroli.maks_menit', 30) * 60;
             $min  = SettingService::int('patroli.min_menit_tinjau', 10) * 60;
             $telat = ClockService::diffSeconds($now, $slot['batas_kirim_at']);
+            // Celah FR-49: jam HP bisa dimundurkan. Bila menurut jam server terlambat tetapi menurut jam HP tepat waktu,
+            // laporan tetap dicatat tepat waktu namun patrolinya masuk antrean tinjauan Superadmin.
+            $tinjauTunda = $tt['tertunda'] && $telat <= 0 && ClockService::diffSeconds($tt['diterima'], $slot['batas_kirim_at']) > 0;
             $isi = ['perlengkapan' => is_array($in['perlengkapan'] ?? null) ? $in['perlengkapan'] : null];
 
             $db->table('laporan')->insert([
@@ -198,14 +232,18 @@ class PatroliService
                 'lampu_mati_jumlah' => isset($in['lampu_mati_jumlah']) && $in['lampu_mati_jumlah'] !== '' ? (int) $in['lampu_mati_jumlah'] : null,
                 'paket_belum_diambil' => $paket, 'isi_json' => json_encode($isi),
                 'status_waktu' => $telat > 0 ? 'TERLAMBAT' : 'TEPAT_WAKTU', 'menit_terlambat' => max(0, (int) floor($telat / 60)),
-                'dikirim_at' => $now, 'klien_uuid' => $in['klien_uuid'] ?? null,
+                'dikirim_at' => $now, 'tertunda' => $tt['tertunda'] ? 1 : 0, 'diterima_server_at' => $tt['tertunda'] ? $tt['diterima'] : null,
+                'klien_uuid' => $in['klien_uuid'] ?? null,
             ]);
             $lid = (int) $db->insertID();
+            if ($tt['tertunda']) { // tick sempat mencatat T-06 "tidak dikirim" padahal laporan dibuat tepat waktu di HP
+                self::batalkanT06Tertunda($db, $pid, (int) $slot['id'], $now, $tt['selisih_detik']);
+            }
             $db->table('slot_laporan')->where('id', $slot['id'])->update(['status' => $telat > 0 ? 'TERLAMBAT' : 'TEPAT_WAKTU', 'dikirim_at' => $now]);
             $db->table('patroli')->where('id', $patroliId)->update([
                 'status' => 'SELESAI', 'selesai_at' => $now, 'durasi_detik' => $dur, 'kondisi' => $kondisi,
                 'narasi' => $kondisi === 'ADA_TEMUAN' ? $narasi : null, 'melebihi_batas' => $dur > $maks ? 1 : 0,
-                'terlalu_singkat' => $dur < $min ? 1 : 0, 'tinjauan_status' => $dur < $min ? 'MENUNGGU' : 'TIDAK_PERLU',
+                'terlalu_singkat' => $dur < $min ? 1 : 0, 'tinjauan_status' => $dur < $min || $tinjauTunda ? 'MENUNGGU' : 'TIDAK_PERLU',
             ]);
             $db->query("UPDATE status_petugas SET status='STANDBY', versi=versi+1 WHERE jadwal_id=? AND status='PATROLI'", [$p['jadwal_id']]);
             $izin = $p['izin_keluar_id'] ? $db->table('izin_keluar_pos')->where('id', $p['izin_keluar_id'])->get()->getRowArray() : null;
@@ -222,10 +260,13 @@ class PatroliService
             if ($kondisi === 'ADA_TEMUAN') {
                 NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_ADA_TEMUAN', "Patroli {$pos['kode']}: ADA TEMUAN", "$nama: " . mb_substr($narasi, 0, 140), ['url' => '/admin#riwayat', 'patroli_id' => $patroliId], 'TINGGI');
             }
+            if ($tinjauTunda) {
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'LAPORAN_TERTUNDA', 'Laporan tertunda perlu ditinjau', "$nama: laporan {$pos['kode']} " . substr($slot['jam_lapor'], 11, 5) . ' dibuat ' . substr($now, 11, 5) . ' di HP tetapi baru diterima ' . substr($tt['diterima'], 11, 5) . ' (lewat batas kirim).', ['url' => '/admin#tinjauan']);
+            }
             if ($dur < $min) {
                 NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_SINGKAT', 'Patroli sangat singkat', "$nama menyelesaikan patroli {$pos['kode']} dalam " . round($dur / 60, 1) . ' menit.', ['url' => '/admin#tinjauan']);
             }
-            AuditService::log('LAPORAN_TERKIRIM', 'laporan', $lid, null, ['jenis' => $slot['jenis'], 'kondisi' => $kondisi], null, $pid);
+            AuditService::log('LAPORAN_TERKIRIM', 'laporan', $lid, null, ['jenis' => $slot['jenis'], 'kondisi' => $kondisi] + ($tt['tertunda'] ? ['tertunda_detik' => $tt['selisih_detik']] : []), null, $pid);
 
             return self::hasil($db->table('laporan')->where('id', $lid)->get()->getRowArray());
         });
@@ -233,6 +274,23 @@ class PatroliService
 
     private static function hasil(array $l): array
     {
-        return ['laporan_id' => (int) $l['id'], 'jenis' => $l['jenis'], 'status_waktu' => $l['status_waktu'], 'menit_terlambat' => (int) $l['menit_terlambat'], 'dikirim_at' => $l['dikirim_at']];
+        return ['laporan_id' => (int) $l['id'], 'jenis' => $l['jenis'], 'status_waktu' => $l['status_waktu'], 'menit_terlambat' => (int) $l['menit_terlambat'], 'dikirim_at' => $l['dikirim_at'],
+            'tertunda' => (bool) ($l['tertunda'] ?? 0), 'diterima_server_at' => $l['diterima_server_at'] ?? null];
+    }
+
+    /** T-06 dari tick dibatalkan bila laporan tertunda ternyata dibuat sebelum batas akhir (periode tertutup tidak diubah). */
+    private static function batalkanT06Tertunda($db, int $pid, int $slotId, string $dibuat, int $selisih): void
+    {
+        foreach ($db->query("SELECT * FROM temuan WHERE proyek_id=? AND kode='T-06' AND rujukan_tipe='slot_laporan' AND rujukan_id=? AND status IN ('AKTIF','DIKURANGI')", [$pid, $slotId])->getResultArray() as $t) {
+            if ($dibuat > $t['tanggal_kejadian']) {
+                continue; // memang lewat batas akhir
+            }
+            if ($db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'pengguna_id' => $t['pengguna_id'], 'periode' => $t['periode'], 'status' => 'DITUTUP'])->countAllResults()) {
+                continue; // periode sudah ditutup: tidak diubah
+            }
+            $db->table('temuan')->where('id', $t['id'])->update(['status' => 'DIBATALKAN', 'poin_efektif' => 0]);
+            $db->table('keputusan_temuan')->insert(['proyek_id' => $pid, 'temuan_id' => $t['id'], 'tipe' => 'KEPUTUSAN', 'aksi' => 'BATALKAN', 'poin_sebelum' => $t['poin_efektif'], 'poin_sesudah' => 0,
+                'alasan' => 'Otomatis: laporan dibuat di HP pukul ' . substr($dibuat, 11, 5) . ' tanpa sinyal dan baru terkirim ' . TertundaService::teksSelisih($selisih) . ' kemudian (mode sinyal lemah).', 'oleh' => Ctx::uid(), 'dibuat_at' => ClockService::fmt()]);
+        }
     }
 }

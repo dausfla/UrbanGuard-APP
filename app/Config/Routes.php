@@ -66,6 +66,12 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('penilaian/tutup', 'PenilaianController::tutup');
         $routes->post('temuan', 'PenilaianController::catat');
         $routes->post('temuan/(:num)/keputusan', 'PenilaianController::putuskan/$1');
+        // Sanksi & SP (FR-42), rekap Excel penilaian (FR-46)
+        $routes->get('sanksi', 'SanksiController::ringkasan');
+        $routes->post('sanksi', 'SanksiController::catat');
+        $routes->post('sanksi/(:num)/surat', 'SanksiController::surat/$1');
+        $routes->post('sanksi/(:num)/batal', 'SanksiController::batal/$1');
+        $routes->get('ekspor/penilaian', 'AdminController::eksporPenilaian');
         $routes->get('dashboard', 'AdminController::dashboard');
         $routes->get('jadwal', 'AdminController::jadwal');
         $routes->put('jadwal', 'AdminController::jadwalSet');
@@ -73,6 +79,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('jadwal/template', 'AdminController::jadwalTemplate');
         $routes->post('cek-kehadiran', 'AdminController::cekManual');
         $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
+        $routes->get('cek-kehadiran/statistik', 'AdminController::cekStatistik');
         $routes->get('foto-unit', 'AdminController::fotoUnit');
         $routes->get('unit', 'AdminController::unitDaftar');
         $routes->get('ekspor/absensi', 'AdminController::eksporAbsensi');

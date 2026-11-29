@@ -2,17 +2,17 @@
 document.addEventListener('alpine:init', () => {
   const SEMUA = [
     { k: 'dashboard', t: 'Dashboard', s: 'Beranda', i: 'grid' }, { k: 'jadwal', t: 'Jadwal', s: 'Jadwal', i: 'calendar' },
-    { k: 'penilaian', t: 'Penilaian Kinerja', s: 'Nilai', i: 'award' }, { k: 'tinjauan', t: 'Antrean Tinjauan', s: 'Tinjauan', i: 'shield' }, { k: 'foto', t: 'Foto per Unit', s: 'Foto', i: 'image' },
+    { k: 'penilaian', t: 'Penilaian Kinerja', s: 'Nilai', i: 'award' }, { k: 'sanksi', t: 'Sanksi & SP', s: 'SP', i: 'alert', su: true }, { k: 'tinjauan', t: 'Antrean Tinjauan', s: 'Tinjauan', i: 'shield' }, { k: 'foto', t: 'Foto per Unit', s: 'Foto', i: 'image' },
     { k: 'riwayat', t: 'Riwayat', s: 'Riwayat', i: 'file' }, { k: 'cek', t: 'Cek Kehadiran', s: 'Cek', i: 'pin' },
     { k: 'pengguna', t: 'Pengguna', s: 'Pengguna', i: 'users', su: true }, { k: 'rute', t: 'Rute & Unit', s: 'Rute', i: 'pin', su: true },
     { k: 'katalog', t: 'Katalog Temuan', s: 'Poin', i: 'file', su: true }, { k: 'pengaturan', t: 'Pengaturan', s: 'Atur', i: 'sliders', su: true },
   ];
-  const GRUP = { absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian' };
+  const GRUP = { absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
 
   Alpine.data('admin', () => ({
     UG, view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
-    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
+    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get tabsNav() { return ['dashboard', 'penilaian', 'jadwal', 'tinjauan'].map((k) => SEMUA.find((t) => t.k === k)); },
@@ -53,7 +53,7 @@ document.addEventListener('alpine:init', () => {
     keluar() { UG.api('POST', 'auth/logout').catch(() => {}).finally(() => { UG.store.token = null; UG.store.user = null; location.replace('/'); }); },
 
     buka(t) { this.tab = t; this.msg.err = ''; this.menu = false; this.muatTab(); window.scrollTo({ top: 0 }); },
-    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
+    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
 
     /* dashboard */
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); }); },
@@ -92,24 +92,31 @@ document.addEventListener('alpine:init', () => {
       this.ek = { ...this.ek, buka: true, preset: 'periode', pengguna_id: '', err: '' }; this.setPresetEkspor();
       if (!this.ek.satpam.length) { try { this.ek.satpam = (await UG.api('GET', 'admin/riwayat-opsi')).satpam; } catch { /* daftar satpam opsional */ } }
     },
-    setPresetEkspor() {
+    /** Rentang tanggal dari preset: periode / periode_lalu (26–25), bulan / bulan_lalu, atau N hari terakhir. */
+    rentangPreset(p) {
       const h = UG.clock.fmt().substring(0, 10); const [y, m, d] = h.split('-').map(Number);
       const tgl = (yy, mm, dd) => { const t = new Date(Date.UTC(yy, mm - 1, dd)); return t.toISOString().substring(0, 10); };
       const akhirBln = (yy, mm) => new Date(Date.UTC(yy, mm, 0)).getUTCDate();
-      const p = this.ek.preset; let dari, sampai;
-      if (p === 'periode' || p === 'periode_lalu') { const geser = (d >= 26 ? 1 : 0) - (p === 'periode_lalu' ? 1 : 0); dari = tgl(y, m - 1 + geser, 26); sampai = tgl(y, m + geser, 25); }
-      else if (p === 'bulan' || p === 'bulan_lalu') { const mm = m - (p === 'bulan_lalu' ? 1 : 0); dari = tgl(y, mm, 1); sampai = tgl(y, mm, akhirBln(y, mm)); }
-      else return;
-      this.ek.dari = dari; this.ek.sampai = sampai;
+      if (p === 'periode' || p === 'periode_lalu') { const geser = (d >= 26 ? 1 : 0) - (p === 'periode_lalu' ? 1 : 0); return [tgl(y, m - 1 + geser, 26), tgl(y, m + geser, 25)]; }
+      if (p === 'bulan' || p === 'bulan_lalu') { const mm = m - (p === 'bulan_lalu' ? 1 : 0); return [tgl(y, mm, 1), tgl(y, mm, akhirBln(y, mm))]; }
+      if (/^\d+$/.test(p)) return [tgl(y, m, d - (+p - 1)), h];
+      return null;
     },
+    setPresetEkspor() { const r = this.rentangPreset(this.ek.preset); if (r) [this.ek.dari, this.ek.sampai] = r; },
+    /** Unduh berkas dari API (Excel). */
+    async unduh(path, cadangan) {
+      const r = await fetch(UG.BASE + '/api/v1/' + path, { headers: { Authorization: 'Bearer ' + UG.store.token, Accept: 'application/json' } });
+      if (!r.ok || !(r.headers.get('Content-Type') || '').includes('spreadsheet')) { const j = await r.json().catch(() => null); throw { pesan: j?.pesan || 'Gagal membuat Excel.' }; }
+      const nama = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || cadangan;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nama; document.body.appendChild(a); a.click(); a.remove();
+      return nama;
+    },
+    unduhPenilaian() { return this.c(async () => { const n = await this.unduh('admin/ekspor/penilaian?periode=' + (this.nl.periode || ''), 'rekap-kinerja.xlsx'); this.ok('Excel diunduh: ' + n); }); },
     unduhEkspor() {
       const e = this.ek; e.err = '';
       const q = new URLSearchParams({ dari: e.dari, sampai: e.sampai }); if (e.pengguna_id) q.set('pengguna_id', e.pengguna_id);
       return this.c(async () => {
-        const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/absensi?' + q.toString(), { headers: { Authorization: 'Bearer ' + UG.store.token, Accept: 'application/json' } });
-        if (!r.ok || !(r.headers.get('Content-Type') || '').includes('spreadsheet')) { const j = await r.json().catch(() => null); e.err = j?.pesan || 'Gagal membuat Excel.'; return; }
-        const nama = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'absensi.xlsx';
-        const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = nama; document.body.appendChild(a); a.click(); a.remove();
+        let nama; try { nama = await this.unduh('admin/ekspor/absensi?' + q.toString(), 'absensi.xlsx'); } catch (x) { e.err = x.pesan; return; }
         e.buka = false; this.ok('Excel diunduh: ' + nama);
       });
     },
@@ -199,15 +206,55 @@ document.addEventListener('alpine:init', () => {
 
     /* tinjauan */
     muatTinjauan() { return this.c(async () => { this.tj = await UG.api('GET', 'admin/tinjauan'); }); },
-    async putus(tipe, id, k) {
-      const jenis = { absensi: 'T-09 · Absen di luar area tidak dapat diterima (−5)', cek: 'T-09 · Di luar area, tidak dapat diterima (−5)', patroli: 'T-06 · Patroli tidak dilakukan semestinya (−5)' }[tipe];
+    async putus(tipe, id, k, kode) {
+      const jenis = kode === 'T-05' ? 'T-05 · Laporan terlambat (−2)' : { absensi: 'T-09 · Absen di luar area tidak dapat diterima (−5)', cek: 'T-09 · Di luar area, tidak dapat diterima (−5)', patroli: 'T-06 · Patroli tidak dilakukan semestinya (−5)' }[tipe];
       const c = await UG.isian({ judul: k === 'TEMUAN' ? 'Jadikan temuan: ' + jenis : 'Terima tinjauan', label: k === 'TEMUAN' ? 'Catatan temuan (wajib)' : 'Catatan (opsional)', min: k === 'TEMUAN' ? 5 : 0, ya: 'Simpan', multiline: true, bahaya: k === 'TEMUAN' });
       if (c === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/tinjauan/' + tipe + '/' + id, { json: { keputusan: k, catatan: c } }); this.ok(k === 'TEMUAN' ? 'Temuan tercatat; satpam diberi tahu.' : 'Keputusan tersimpan.'); this.muatTinjauan(); });
+      return this.c(async () => { await UG.api('POST', 'admin/tinjauan/' + tipe + '/' + id, { json: { keputusan: k, catatan: c, ...(kode ? { kode } : {}) } }); this.ok(k === 'TEMUAN' ? 'Temuan tercatat; satpam diberi tahu.' : 'Keputusan tersimpan.'); this.muatTinjauan(); });
     },
 
-    /* cek kehadiran */
-    muatCek() { return this.c(async () => { this.cekRiwayat = await UG.api('GET', 'admin/cek-kehadiran'); }); },
+    /* cek kehadiran + statistik (FR-55) */
+    setPresetCek() { const r = this.rentangPreset(this.ck.preset); if (r) { [this.ck.dari, this.ck.sampai] = r; this.muatCek(); } },
+    muatCek() {
+      if (!this.ck.dari) { [this.ck.dari, this.ck.sampai] = this.rentangPreset('periode'); }
+      const q = new URLSearchParams({ dari: this.ck.dari, sampai: this.ck.sampai });
+      const q2 = new URLSearchParams(q); if (this.ck.pengguna_id) q2.set('pengguna_id', this.ck.pengguna_id);
+      return this.c(async () => { [this.ck.stat, this.cekRiwayat] = await Promise.all([UG.api('GET', 'admin/cek-kehadiran/statistik?' + q), UG.api('GET', 'admin/cek-kehadiran?' + q2)]); });
+    },
+    durasi: (d) => (d == null ? '—' : d < 60 ? d + ' dtk' : Math.floor(d / 60) + ' mnt ' + String(d % 60).padStart(2, '0') + ' dtk'),
+
+    /* sanksi & SP (FR-42) */
+    tglPendek: (t) => { const d = t ? new Date(t + 'T00:00:00+07:00') : null; return d && !isNaN(d) ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; },
+    berlakuSp(t) { if (!/^\d{4}-\d{2}-\d{2}$/.test(t || '')) return ''; const d = new Date(t + 'T00:00:00Z'); if (isNaN(d)) return ''; d.setUTCMonth(d.getUTCMonth() + 6); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().substring(0, 10); }, // sama dengan server (+6 bulan − 1 hari)
+    muatSanksi() {
+      const q = new URLSearchParams(); if (this.skf.pengguna_id) q.set('pengguna_id', this.skf.pengguna_id); if (this.skf.batal) q.set('batal', '1');
+      return this.c(async () => { this.sk = await UG.api('GET', 'admin/sanksi' + (q.toString() ? '?' + q : '')); });
+    },
+    async bukaSp(r) {
+      if (!this.sk) await this.muatSanksi();
+      this.spf = { buka: true, pengguna_id: r ? String(r.pengguna_id) : '', tingkat: r?.tingkat || 'TEGURAN_LISAN', tanggal: this.sk?.hari_ini || UG.clock.fmt().substring(0, 10), nomor: '', potongan_gaji_persen: r?.potongan_gaji_persen ?? '', potongManual: false,
+        alasan: r ? r.alasan.join('; ') : '', temuan_id: r?.temuan_id || null, periode_penilaian: r?.periode_penilaian || null, alasanRek: r?.alasan || [], surat: null, err: '' };
+    },
+    simpanSp() {
+      const f = this.spf; f.err = '';
+      const fd = new FormData(); for (const k of ['pengguna_id', 'tingkat', 'tanggal', 'nomor', 'potongan_gaji_persen', 'alasan', 'temuan_id', 'periode_penilaian']) if (f[k] != null) fd.append(k, f[k]);
+      if (f.surat) fd.append('surat', f.surat);
+      return this.c(async () => {
+        try { await UG.api('POST', 'admin/sanksi', { form: fd }); } catch (e) { f.err = e.pesan || 'Gagal menyimpan.'; return; }
+        f.buka = false; this.ok('Tercatat. Satpam diberi tahu lewat notifikasi.'); await this.muatSanksi();
+      });
+    },
+    unggahSurat(r, ev) {
+      const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+      const fd = new FormData(); fd.append('surat', file);
+      return this.c(async () => { await UG.api('POST', 'admin/sanksi/' + r.id + '/surat', { form: fd }); this.ok('Surat tersimpan.'); await this.muatSanksi(); });
+    },
+    async lihatSurat(r) { const u = await UG.blobUrl(r.berkas_id); if (u) window.open(u, '_blank'); else this.bad({ pesan: 'Surat tidak dapat dibuka.' }); },
+    async batalSp(r) {
+      const a = await UG.isian({ judul: 'Batalkan ' + r.label + ' ' + r.nama + '?', label: 'Hanya untuk salah catat. Catatan tetap tersimpan sebagai jejak. Alasan (wajib):', min: 10, multiline: true, ya: 'Batalkan', bahaya: true });
+      if (a === null) return;
+      return this.c(async () => { await UG.api('POST', 'admin/sanksi/' + r.id + '/batal', { json: { alasan: a } }); this.ok('Catatan dibatalkan.'); await this.muatSanksi(); });
+    },
 
     /* superadmin */
     muatPengguna() { const q = new URLSearchParams(Object.entries(this.pf).filter(([, v]) => v)).toString(); return this.c(async () => { this.pengguna = await UG.api('GET', 'superadmin/pengguna' + (q ? '?' + q : '')); }); },
@@ -233,7 +280,7 @@ document.addEventListener('alpine:init', () => {
     async ubahPassword(u) { const p = await UG.isian({ judul: 'Ubah password ' + u.nama, label: 'Password baru (min. ' + (u.peran === 'SATPAM' ? 6 : 8) + ' karakter)', min: u.peran === 'SATPAM' ? 6 : 8, ya: 'Simpan' }); if (p === null) return; return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { password: p } }); this.ok('Password diubah; sesi aktif dicabut.'); this.segarkanPengguna(u.id); }); },
     bukaKunci(u) { return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { buka_kunci: true } }); this.ok('Kunci login dibuka.'); this.segarkanPengguna(u.id); }); },
     async toggleAktif(u) { if (u.aktif == 1 && !(await UG.konfirmasi({ judul: 'Nonaktifkan ' + u.nama + '?', pesan: 'Akun tidak bisa login dan sesi aktifnya dicabut.', ya: 'Nonaktifkan', bahaya: true }))) return; return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { aktif: u.aktif == 1 ? 0 : 1 } }); this.ok(u.aktif == 1 ? 'Akun dinonaktifkan.' : 'Akun diaktifkan kembali.'); this.segarkanPengguna(u.id); }); },
-    muatPengaturan() { return this.c(async () => { const r = await UG.api('GET', 'superadmin/pengaturan'); r.pengaturan = r.pengaturan.map((x) => { let v; try { v = JSON.parse(x.nilai); } catch { v = x.nilai; } return { ...x, nilai: v === null ? '' : String(v) }; }); this.ps = r; this.ca = await UG.api('GET', 'superadmin/cek-aturan'); }); },
+    muatPengaturan() { return this.c(async () => { const r = await UG.api('GET', 'superadmin/pengaturan'); r.pengaturan = r.pengaturan.map((x) => { let v; try { v = JSON.parse(x.nilai); } catch { v = x.nilai; } return { ...x, nilai: v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)) }; }); this.ps = r; this.ca = await UG.api('GET', 'superadmin/cek-aturan'); }); },
     lokasiSaya() { navigator.geolocation.getCurrentPosition((p) => { this.ps.proyek.pusat_lat = p.coords.latitude.toFixed(7); this.ps.proyek.pusat_lng = p.coords.longitude.toFixed(7); }, () => this.bad({ pesan: 'Lokasi tidak tersedia. Izinkan lokasi di browser.' }), { enableHighAccuracy: true }); },
     simpanProyek() { const p = this.ps.proyek; return this.c(async () => { await UG.api('PUT', 'superadmin/pengaturan', { json: { proyek: { pusat_lat: p.pusat_lat, pusat_lng: p.pusat_lng, radius_m: p.radius_m } } }); this.ok('Area absen disimpan.'); }); },
     simpanKunci(r) {

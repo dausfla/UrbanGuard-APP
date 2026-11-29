@@ -106,7 +106,10 @@
       </div>
 
       <div class="col-r">
-        <div class="banner bad o2" x-show="!online" role="alert"><svg class="i"><use href="#i-wifi-off"/></svg><div>Tidak ada sinyal. Data belum terkirim — periksa kuota/sinyal Anda.</div></div>
+        <div class="banner bad o2" x-show="!online" role="alert"><svg class="i"><use href="#i-wifi-off"/></svg><div>Tidak ada sinyal. Foto patroli, laporan patroli, dan kendala tetap bisa diisi — tersimpan di HP dan dikirim otomatis. Absen & cek kehadiran butuh sinyal.</div></div>
+        <!-- FR-49: isian yang menunggu sinyal -->
+        <div class="banner info o2" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal dan ditandai "tertunda" beserta selisih waktunya. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
+        <div class="banner bad o2" x-show="antreGagal.length" role="alert"><svg class="i"><use href="#i-alert"/></svg><div class="grow"><b>Data tertunda ditolak server</b><template x-for="g in antreGagal.slice(0,3)"><div class="xs" style="font-weight:500" x-text="g.label+' ('+g.dibuat.substring(11,16)+'): '+g.galat"></div></template><div class="xs" style="font-weight:500">Ulangi bila perlu, atau laporkan lewat Lapor Kendala.</div></div><button class="icon-btn plain" @click="UG.antre.gagal=[];antreGagal=[]" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
 
         <!-- tombol besar: apa yang harus dilakukan sekarang -->
         <section class="stack o3" aria-label="Yang perlu dilakukan sekarang">
@@ -163,6 +166,15 @@
           <template x-for="a in nl.nilai.aspek" :key="a.kode"><div class="aspek-baris">
             <div class="row between sm"><span><b x-text="a.kode"></b> · <span x-text="a.nama"></span></span><b class="mono" x-text="angka(a.skor)+' / '+angka(a.bobot)"></b></div>
             <div class="bar"><i :class="a.skor<a.bobot?'kurang':''" :style="'width:'+(a.bobot?100*a.skor/a.bobot:0)+'%'"></i></div></div></template>
+        </section>
+        <!-- FR-42: SP / teguran yang tercatat -->
+        <section class="card stack-s" x-show="nl.sp && nl.sp.length">
+          <div class="card-title"><svg class="i"><use href="#i-alert"/></svg>Surat peringatan &amp; teguran</div>
+          <template x-for="s in (nl.sp||[])" :key="s.id"><div class="kotak">
+            <div class="row between"><b x-text="s.label+(s.nomor?' · '+s.nomor:'')"></b><span class="pill" :class="s.status==='BERLAKU'?'bad':''" x-text="{BERLAKU:'Berlaku',BERAKHIR:'Berakhir',TERCATAT:'Tercatat'}[s.status]"></span></div>
+            <div class="xs muted" x-text="'Tanggal '+s.tanggal+(s.berlaku_sampai?' · berlaku sampai '+s.berlaku_sampai:'')+(s.potongan_gaji_persen?' · potong gaji '+s.potongan_gaji_persen+'%':'')"></div>
+            <div class="sm" x-text="s.alasan"></div>
+            <button class="btn btn-sm" style="align-self:flex-start" x-show="s.berkas_id" @click="UG.blobUrl(s.berkas_id).then(u=>u&&window.open(u,'_blank'))"><svg class="i"><use href="#i-eye"/></svg>Lihat surat</button></div></template>
         </section>
         <div class="card-title" style="margin:6px 2px 0"><svg class="i"><use href="#i-file"/></svg>Temuan saya <span class="pill" x-text="nl.temuan.length"></span></div>
         <div class="card center muted" x-show="!nl.temuan.length"><svg class="i" style="width:28px;height:28px;color:var(--ok)"><use href="#i-check"/></svg><div class="b" style="margin-top:6px">Belum ada temuan</div><div class="sm">Pertahankan! Nilai Anda masih penuh.</div></div>
@@ -228,9 +240,14 @@
       <section class="card stack-s">
         <div class="row between"><b x-text="p.terisi+' dari '+p.total+' titik'"></b><span class="sm muted" x-text="Math.round(p.total?100*p.terisi/p.total:0)+'%'"></span></div>
         <div class="bar"><i :style="'width:'+(p.total?100*p.terisi/p.total:0)+'%'"></i></div>
-        <div class="chips" x-ref="chips"><template x-for="(t,i) in p.titik" :key="t.id"><button class="chip" :class="[t.terfoto?'done':'', i===idxNext?'cur':'']" @click="titikKlik(t,i)" :aria-label="'Titik '+(i+1)+(t.terfoto?' selesai':'')"><span x-text="t.terfoto?'✓':(i+1)"></span></button></template></div>
+        <div class="chips" x-ref="chips"><template x-for="(t,i) in p.titik" :key="t.id"><button class="chip" :class="[t.terfoto?'done':'', t.tertunda?'tunda':'', i===idxNext?'cur':'']" @click="titikKlik(t,i)" :aria-label="'Titik '+(i+1)+(t.terfoto?' selesai':'')"><span x-text="t.terfoto?'✓':(i+1)"></span></button></template></div>
         <div class="banner" x-show="sisaPatroli<0"><svg class="i"><use href="#i-alert"/></svg><div>Waktu patroli 30 menit terlewati. Segera selesaikan.</div></div>
+        <div class="banner info" x-show="p.tertunda"><svg class="i"><use href="#i-wifi-off"/></svg><div x-text="p.tertunda+' foto/laporan tersimpan di HP (garis putus-putus) · dikirim otomatis saat ada sinyal'"></div></div>
       </section>
+      <!-- FR-20: pengingat tutup gerbang (patroli Pos 1 pukul 14.00 & 02.00) -->
+      <template x-for="g in (p.pengingat||[])" :key="g.kode"><section class="card stack-s pengingat" role="alert">
+        <div class="row"><span class="avatar" style="background:var(--warn-bg);color:var(--warn)"><svg class="i"><use href="#i-door"/></svg></span><div class="grow"><div class="b" style="font-size:1.1rem" x-text="g.judul"></div><div class="sm" x-text="g.isi"></div></div></div>
+      </section></template>
 
       <section class="card stack" x-show="!p.siap_selesai && cur">
         <div class="pt-big"><div class="pt-num" x-text="(idxNext>=0?idxNext:0)+1"></div>

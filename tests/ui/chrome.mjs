@@ -108,7 +108,7 @@ for (const nama of daftar) {
   LEBAR = VIEWPORTS[nama].width; resetDb(); const { sa, s3, id } = await siapkanData();
   const ctx = await browser.createBrowserContext(); await ctx.overridePermissions(BASE, ['geolocation', 'camera', 'notifications']);
   const page = await ctx.newPage(); await page.setViewport(VIEWPORTS[nama]); await page.setGeolocation({ latitude: -6.2005, longitude: 106.816666, accuracy: 10 });
-  const galat = []; page.on('pageerror', (e) => galat.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)/.test(m.text())) galat.push('console: ' + m.text().substring(0, 200)); });
+  const galat = []; page.on('pageerror', (e) => galat.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('console: ' + m.text().substring(0, 200)); });
   await page.setExtraHTTPHeaders({ 'X-UG-Now': at('07:40') });
   try {
     await page.goto(BASE + '/', { waitUntil: 'networkidle0' }); await sleep(400);
@@ -141,22 +141,37 @@ for (const nama of daftar) {
     await tap(page, 'Ambil foto'); let n = 0;
     for (; n < 14; n++) {
       if (!(await tunggu(page, () => { const c = document.querySelector('.cam'); return c && getComputedStyle(c).display !== 'none' && document.getElementById('ugVideo').videoWidth > 0; }, null, 6000))) break;
+      if (n === 10) await page.setOfflineMode(true); // FR-49: 3 titik terakhir tanpa sinyal
       if (n === 1) { await shot(page, `${nama}-08-kamera-patroli`); }
       await tapSel(page, '.shutter'); await tungguTeks(page, 'Pakai foto'); await tap(page, 'Pakai foto', { tunggu: 700 });
       await sleep(900);
     }
-    ok(n === 13, `kamera berantai otomatis memfoto 13 titik (${n})`);
-    ok(await tunggu(page, () => Alpine.$data(document.body).p?.siap_selesai === true), 'checklist 13/13 lengkap'); await sleep(500);
-    await shot(page, `${nama}-09-patroli-lengkap`); await audit(page, 'patroli lengkap');
+    ok(n === 13, `kamera berantai otomatis memfoto 13 titik, 3 di antaranya tanpa sinyal (${n})`);
+    ok(await tunggu(page, () => Alpine.$data(document.body).p?.siap_selesai === true), 'checklist 13/13 lengkap (termasuk foto yang menunggu sinyal)'); await sleep(500);
+    ok(await page.evaluate(() => document.querySelectorAll('.chip.tunda').length === 3 && Alpine.$data(document.body).p.tertunda === 3 && UG.antre.jumlah() === 3), 'FR-49: 3 foto tersimpan di HP, chip bergaris putus-putus');
+    await shot(page, `${nama}-09-patroli-lengkap`); await audit(page, 'patroli lengkap (tertunda)');
     await page.evaluate(() => { const d = Alpine.$data(document.body); d.pf.paket = 2; });
     await tap(page, 'Selesai & kirim laporan');
-    ok(await tungguTeks(page, 'Patroli selesai, laporan terkirim'), 'laporan patroli terkirim dari layar patroli');
+    ok(await tungguTeks(page, 'laporan patroli disimpan di HP'), 'FR-49: tanpa sinyal, laporan patroli disimpan di HP');
+    ok(await tungguTeks(page, '4 data tersimpan di HP') && await teksAda(page, 'Kirim sekarang'), 'beranda: banner "4 data tersimpan di HP" + tombol Kirim sekarang');
+    await sleep(500); await shot(page, `${nama}-09b-beranda-antrean`); await audit(page, 'beranda (antrean sinyal lemah)');
+    await page.setOfflineMode(false);
+    ok(await tunggu(page, () => UG.antre.jumlah() === 0, null, 25000), 'sinyal kembali → antrean terkirim otomatis');
+    const tunda = execSync(`${process.env.UG_MYSQLQ} "SELECT CONCAT((SELECT tertunda FROM laporan ORDER BY id DESC LIMIT 1),'/',(SELECT COUNT(*) FROM berkas WHERE tertunda=1))"`, { shell: '/bin/zsh' }).toString().trim();
+    ok(tunda === '1/3', 'server: laporan & 3 foto ditandai tertunda (' + tunda + ')');
+    ok(await tunggu(page, () => !document.body.innerText.includes('data tersimpan di HP')), 'banner antrean hilang setelah terkirim');
     await page.setExtraHTTPHeaders({ 'X-UG-Now': at('08:31') }); await page.evaluate(() => UG.clock.sync()); await sleep(1500); await shot(page, `${nama}-10-beranda-selesai`, true); await audit(page, 'beranda (selesai)');
     // --- cek kehadiran ---
     await api('POST', 'admin/cek-kehadiran', { token: sa.token, now: at('08:30'), json: {} });
     await page.evaluate(() => Alpine.$data(document.body).refresh()); ok(await tungguTeks(page, 'CEK KEHADIRAN'), 'overlay CEK KEHADIRAN tampil'); await shot(page, `${nama}-11-cek`); await audit(page, 'cek kehadiran');
     await tapSel(page, '.overlay-cek button'); await tunggu(page, () => document.getElementById('ugVideo')?.videoWidth > 0); await tapSel(page, '.shutter'); await tungguTeks(page, 'Pakai foto'); await tap(page, 'Pakai foto', { tunggu: 900 });
     ok(await tungguTeks(page, 'Kehadiran terverifikasi'), 'respons cek kehadiran terkirim');
+    // --- FR-20: patroli Pos 1 pukul 14.00 → pengingat tutup gerbang ---
+    await page.setExtraHTTPHeaders({ 'X-UG-Now': at('14:05') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
+    await tungguTeks(page, 'MULAI PATROLI'); await tap(page, 'MULAI PATROLI');
+    ok(await tungguTeks(page, 'Tutup gerbang') && await teksAda(page, 'Patroli pukul 14.00'), 'FR-20: layar patroli 14.00 menampilkan pengingat tutup gerbang');
+    await sleep(400); await shot(page, `${nama}-16-patroli-tutup-gerbang`); await audit(page, 'patroli (tutup gerbang)');
+    await page.evaluate(() => { const d = Alpine.$data(document.body); d.view = 'beranda'; d.p = null; }); await sleep(300);
     // --- layar lain ---
     ok(await page.evaluate(() => { const k = document.querySelector('.nilai-kartu'); return !!k && /100/.test(k.innerText) && /nilai saya/i.test(k.innerText); }), 'beranda: kartu "Nilai saya" (mulai 100)');
     await tap(page, 'Nilai saya', { opsi: { tunggu: 400 } }); ok(await tungguTeks(page, 'Nilai per aspek') && await teksAda(page, 'Temuan saya'), 'layar Nilai Saya: per aspek + daftar temuan');
@@ -192,7 +207,7 @@ for (const nama of daftar) {
     console.log('  — admin —');
     ctxA = await browser.createBrowserContext(); await ctxA.overridePermissions(BASE, ['geolocation', 'camera', 'notifications']);
     const A = await ctxA.newPage(); await A.setViewport(VIEWPORTS[nama]); await A.setExtraHTTPHeaders({ 'X-UG-Now': at('09:00') });
-    A.on('pageerror', (e) => galat.push('admin pageerror: ' + e.message)); A.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)/.test(m.text())) galat.push('admin console: ' + m.text().substring(0, 200)); });
+    A.on('pageerror', (e) => galat.push('admin pageerror: ' + e.message)); A.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('admin console: ' + m.text().substring(0, 200)); });
     await A.goto(BASE + '/admin', { waitUntil: 'networkidle0' }); await sleep(600);
     ok(new URL(A.url()).pathname === '/', '/admin tanpa login → dikembalikan ke pintu utama (/)');
     await shot(A, `${nama}-20-login-umum`); await audit(A, 'login umum');
@@ -211,6 +226,18 @@ for (const nama of daftar) {
     await A.evaluate(() => { Alpine.$data(document.body).nl.detail = null; Alpine.$data(document.body).bukaCatat(); }); await sleep(400);
     ok(await A.evaluate(() => document.querySelectorAll('#tf-k option').length >= 21 && document.querySelectorAll('#tf-b option').length === 8), 'form catat temuan: 20 jenis aktif + 7 sumber bukti');
     await shot(A, `${nama}-43-admin-catat-temuan`); await audit(A, 'form catat temuan'); await A.evaluate(() => { Alpine.$data(document.body).nl.form.buka = false; }); await sleep(200);
+    // FR-46 rekap Excel penilaian
+    ok(await teksAda(A, 'Ekspor Excel'), 'penilaian: tombol Ekspor Excel');
+    const xp = await A.evaluate(async () => { const d = Alpine.$data(document.body); const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/penilaian?periode=' + d.nl.periode, { headers: { Authorization: 'Bearer ' + UG.store.token } }); const b = await r.arrayBuffer(); return { ct: r.headers.get('Content-Type'), cd: r.headers.get('Content-Disposition'), pk: String.fromCharCode(...new Uint8Array(b.slice(0, 2))) }; });
+    ok(/spreadsheet/.test(xp.ct) && /rekap-kinerja-\d{4}-\d{2}\.xlsx/.test(xp.cd) && xp.pk === 'PK', 'penilaian: rekap kinerja .xlsx terunduh', JSON.stringify(xp));
+    // FR-42 sanksi & SP
+    await A.evaluate(() => Alpine.$data(document.body).buka('sanksi')); ok(await tunggu(A, () => Alpine.$data(document.body).sk?.satpam?.length >= 3) && await tungguTeks(A, 'Rekomendasi sanksi'), 'tab Sanksi & SP: rekomendasi + daftar');
+    await sleep(400); await shot(A, `${nama}-49-admin-sanksi`); await audit(A, 'admin sanksi');
+    await A.evaluate(() => Alpine.$data(document.body).bukaSp()); await sleep(400);
+    ok(await A.evaluate(() => document.querySelectorAll('#sp-t option').length === 5 && !!document.querySelector('#sp-f')), 'form SP: 5 tingkat + unggah surat');
+    await A.evaluate(() => { const f = Alpine.$data(document.body).spf; f.tingkat = 'SP1'; f.tanggal = '2026-12-01'; }); await sleep(200);
+    ok(await teksAda(A, 'Berlaku 6 bulan: sampai 31 Mei 2027'), 'form SP: masa berlaku 6 bulan dihitung otomatis');
+    await shot(A, `${nama}-50-admin-form-sp`); await audit(A, 'form SP'); await A.evaluate(() => { Alpine.$data(document.body).spf.buka = false; }); await sleep(200);
     const lebar = VIEWPORTS[nama].width;
     const buka = (k) => A.evaluate((k) => Alpine.$data(document.body).buka(k), k);
     await tap(A, 'Jadwal', { exact: false }); ok(await tunggu(A, () => Alpine.$data(document.body).tab === 'jadwal' && Alpine.$data(document.body).jd.g), 'navigasi nyata ke Jadwal (' + (lebar >= 1000 ? 'sidebar' : 'bottom nav') + ')');
@@ -251,7 +278,7 @@ for (const nama of daftar) {
     const ex = await A.evaluate(async () => { const e = Alpine.$data(document.body).ek; const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/absensi?dari=' + e.dari + '&sampai=' + e.sampai, { headers: { Authorization: 'Bearer ' + UG.store.token } }); const b = await r.arrayBuffer(); return { ct: r.headers.get('Content-Type'), cd: r.headers.get('Content-Disposition'), pk: String.fromCharCode(...new Uint8Array(b.slice(0, 2))) }; });
     ok(/spreadsheet/.test(ex.ct) && /absensi-satpam-.*\.xlsx/.test(ex.cd) && ex.pk === 'PK', 'ekspor: berkas .xlsx terunduh', JSON.stringify(ex));
     await A.evaluate(() => { Alpine.$data(document.body).ek.buka = false; }); await sleep(200);
-    await buka('cek'); await sleep(600); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek');
+    await buka('cek'); ok(await tunggu(A, () => Alpine.$data(document.body).ck.stat?.satpam?.some((r) => r.nama === 'Satpam Satu' && r.direspons === 1)), 'FR-55: statistik cek kehadiran per satpam'); await sleep(400); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek');
     if (lebar < 1000) { await tap(A, 'Menu', { exact: true }); await sleep(400); await shot(A, `${nama}-29-admin-menu`); await A.keyboard.press('Escape'); }
     // superadmin
     await A.evaluate(() => Alpine.$data(document.body).keluar()); ok(await tunggu(A, () => location.pathname === '/'), 'keluar → kembali ke pintu utama'); await sleep(500);

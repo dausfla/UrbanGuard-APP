@@ -168,6 +168,62 @@ class CekKehadiranService
             'lama_respons_detik' => isset($t['lama_respons_detik']) ? (int) $t['lama_respons_detik'] : null, 'di_luar_area' => (bool) ($t['di_luar_area'] ?? 0)];
     }
 
+    /**
+     * FR-55: statistik cek kehadiran per satpam pada rentang tanggal (tanggal kirim, WIB).
+     * Hanya target yang sudah selesai (DIRESPONS/TERLEWAT) yang dihitung ke persentase; MENUNGGU dihitung terpisah.
+     */
+    public static function statistik(int $pid, string $dari, string $sampai): array
+    {
+        foreach ([$dari, $sampai] as $t) {
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $t)) {
+                throw new BusinessException('TANGGAL', 'Format tanggal YYYY-MM-DD.', 422);
+            }
+        }
+        if ($dari > $sampai) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+        $rows = db_connect()->query(
+            "SELECT u.id AS pengguna_id, u.nama_lengkap AS nama,
+                    COUNT(*) AS jumlah,
+                    SUM(t.status='DIRESPONS') AS direspons,
+                    SUM(t.status='TERLEWAT') AS terlewat,
+                    SUM(t.status='MENUNGGU') AS menunggu,
+                    ROUND(AVG(CASE WHEN t.status='DIRESPONS' THEN t.lama_respons_detik END)) AS rata_detik,
+                    MIN(CASE WHEN t.status='DIRESPONS' THEN t.lama_respons_detik END) AS tercepat_detik,
+                    MAX(CASE WHEN t.status='DIRESPONS' THEN t.lama_respons_detik END) AS terlama_detik,
+                    SUM(t.status='DIRESPONS' AND t.di_luar_area=1) AS di_luar_area,
+                    SUM(t.status='DIRESPONS' AND t.status_petugas_saat_respons='PATROLI') AS saat_patroli,
+                    MAX(t.dikirim_at) AS terakhir_at
+             FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id
+             WHERE t.proyek_id=? AND t.dikirim_at >= ? AND t.dikirim_at < ? + INTERVAL 1 DAY
+             GROUP BY u.id, u.nama_lengkap ORDER BY u.nama_lengkap",
+            [$pid, $dari . ' 00:00:00', $sampai]
+        )->getResultArray();
+        $tot = ['jumlah' => 0, 'direspons' => 0, 'terlewat' => 0, 'menunggu' => 0, 'di_luar_area' => 0, 'detik' => 0];
+        foreach ($rows as &$r) {
+            foreach (['pengguna_id', 'jumlah', 'direspons', 'terlewat', 'menunggu', 'di_luar_area', 'saat_patroli'] as $k) {
+                $r[$k] = (int) $r[$k];
+            }
+            foreach (['rata_detik', 'tercepat_detik', 'terlama_detik'] as $k) {
+                $r[$k] = $r[$k] === null ? null : (int) $r[$k];
+            }
+            $selesai = $r['direspons'] + $r['terlewat'];
+            $r['persen_respons'] = $selesai ? round(100 * $r['direspons'] / $selesai, 1) : null;
+            foreach (['jumlah', 'direspons', 'terlewat', 'menunggu', 'di_luar_area'] as $k) {
+                $tot[$k] += $r[$k];
+            }
+            $tot['detik'] += ($r['rata_detik'] ?? 0) * $r['direspons'];
+        }
+        unset($r);
+        $selesai = $tot['direspons'] + $tot['terlewat'];
+
+        return ['dari' => $dari, 'sampai' => $sampai, 'satpam' => $rows, 'total' => [
+            'jumlah' => $tot['jumlah'], 'direspons' => $tot['direspons'], 'terlewat' => $tot['terlewat'], 'menunggu' => $tot['menunggu'], 'di_luar_area' => $tot['di_luar_area'],
+            'rata_detik' => $tot['direspons'] ? (int) round($tot['detik'] / $tot['direspons']) : null,
+            'persen_respons' => $selesai ? round(100 * $tot['direspons'] / $selesai, 1) : null,
+        ]];
+    }
+
     /** Tick: picu cek acak yang jatuh tempo, tandai TERLEWAT. */
     public static function tick(): array
     {

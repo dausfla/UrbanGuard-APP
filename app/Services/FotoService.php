@@ -27,7 +27,7 @@ class FotoService
         if (! $file || ! $file->isValid() || $file->hasMoved()) {
             throw new BusinessException('FOTO_WAJIB', 'Foto dari kamera wajib dilampirkan.', 422);
         }
-        $bukti = $kategori === 'BUKTI'; // bukti temuan dari Superadmin: boleh tangkapan layar (PNG/WebP), lebih besar
+        $bukti = in_array($kategori, ['BUKTI', 'SP'], true); // unggahan Superadmin (bukti temuan / scan surat): boleh PNG/WebP, lebih besar
         if ($file->getSize() > ($bukti ? 6_000_000 : self::MAKS_BYTE_UPLOAD)) {
             throw new BusinessException('FOTO_TERLALU_BESAR', 'Ukuran foto terlalu besar.', 413);
         }
@@ -62,6 +62,9 @@ class FotoService
 
         // Stempel server (di-render server, tak bisa dipalsukan klien)
         $stempel = 'UG ' . $now . ' WIB #' . Ctx::uid();
+        if (! empty($meta['tertunda']) && ! empty($meta['klien_diambil_at']) && strtotime($meta['klien_diambil_at'])) {
+            $stempel .= ' | diambil ' . date('H:i', strtotime($meta['klien_diambil_at'])) . ' (tertunda)'; // FR-49
+        }
         $band    = imagecolorallocatealpha($img, 0, 0, 0, 40);
         imagefilledrectangle($img, 0, $h - 22, $w, $h, $band);
         imagestring($img, 4, 6, $h - 19, $stempel, imagecolorallocate($img, 255, 255, 255));
@@ -110,6 +113,46 @@ class FotoService
             'tertunda'         => ! empty($meta['tertunda']) ? 1 : 0,
             'retensi_sampai'   => ClockService::now()->modify("+{$retensi} days")->format('Y-m-d'),
             'klien_uuid'       => $meta['klien_uuid'] ?? null,
+        ]);
+
+        return (int) $db->insertID();
+    }
+
+    /**
+     * Dokumen unggahan Superadmin (mis. scan surat SP bertanda tangan, FR-42): PDF disimpan apa adanya,
+     * gambar (JPEG/PNG/WebP) lewat jalur foto biasa (di-encode ulang + stempel server).
+     */
+    public static function simpanDokumen(?UploadedFile $file, string $kategori): int
+    {
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            throw new BusinessException('BERKAS_WAJIB', 'Pilih berkas surat (PDF atau foto).', 422);
+        }
+        if ($file->getSize() > 8_000_000) {
+            throw new BusinessException('BERKAS_TERLALU_BESAR', 'Ukuran berkas maksimal 8 MB.', 413);
+        }
+        $raw  = file_get_contents($file->getTempName());
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+        if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            $id = self::simpan($file, $kategori, ['watermark' => 'DOKUMEN ' . $kategori]);
+            db_connect()->table('berkas')->where('id', $id)->update(['jenis' => 'DOKUMEN', 'retensi_sampai' => null]);
+
+            return $id;
+        }
+        if ($mime !== 'application/pdf' || ! str_starts_with($raw, '%PDF')) {
+            throw new BusinessException('BERKAS_FORMAT', 'Format berkas harus PDF, JPEG, atau PNG.', 422);
+        }
+        $dir = WRITEPATH . 'uploads/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan berkas.', 500);
+        }
+        $nama = bin2hex(random_bytes(12)) . '.pdf';
+        file_put_contents($dir . '/' . $nama, $raw);
+        $db = db_connect();
+        $db->table('berkas')->insert([
+            'proyek_id' => Ctx::$proyekId, 'pemilik_id' => Ctx::uid(), 'jenis' => 'DOKUMEN', 'kategori' => $kategori,
+            'path_relatif' => substr($dir . '/' . $nama, strlen(WRITEPATH)), 'mime' => 'application/pdf', 'ukuran_byte' => strlen($raw),
+            'sha256' => hash('sha256', $raw), 'diterima_at' => ClockService::fmt(),
+            'retensi_sampai' => null, // dokumen kepegawaian: tidak dihapus otomatis
         ]);
 
         return (int) $db->insertID();

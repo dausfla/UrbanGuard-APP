@@ -17,8 +17,8 @@ $TMP  = $ROOT . '/writable/tmp-dummy';
 $db = new mysqli('127.0.0.1', 'root', '', 'urbanguard', 3306);
 $db->query("SET time_zone='+07:00'");
 
-const PUSAT_LAT = -6.5944000;   // koordinat FIKTIF Pos 1 (ganti lewat Admin → Pengaturan → "Pakai lokasi saya")
-const PUSAT_LNG = 106.7892000;
+const PUSAT_LAT = -6.5674757;   // Pos 1 Casa Nawasena (pin Google Maps); ubah lewat Superadmin → Pengaturan → Area absen
+const PUSAT_LNG = 106.7299187;
 $JUMLAH_HARI = 14;
 
 /* ---------------- alat dasar ---------------- */

@@ -120,7 +120,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <section id="satpam">
 <h2>3. Panduan Satpam</h2>
-<p class="lead">Di Beranda ada dua hal saja: <b>tombol besar "Lakukan sekarang"</b> dan daftar <b>"Tugas shift ini"</b> berisi langkah-langkah shift Anda (yang sudah selesai dicoret, yang sedang berjalan ditandai <b>Sekarang</b>). Bila tidak ada tombol, tulisannya <b>Jaga pos</b> beserta hitung mundur ke tugas berikutnya.</p>
+<p class="lead">Di Beranda ada kartu <b>"Tugas shift ini"</b> berisi <b>semua tombol</b> shift Anda sesuai urutan: Absen masuk → Patroli → Laporan akhir → Absen pulang. Tombol yang <b>sudah waktunya</b> tampil besar berwarna dan bisa ditekan. Tombol yang <b>belum waktunya</b> tetap terlihat tetapi <b>abu-abu bergembok</b> (tidak bisa ditekan) dengan jam bukanya. Yang sudah selesai dicentang, yang terlewat ditandai merah.</p>
 
 <h3 id="s-siap">3.1 Persiapan HP (sekali saja)</h3>
 <div class="step with-fig"><div>
@@ -134,16 +134,16 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <h3 id="s-alur">3.2 Alur 5 langkah — kapan tombolnya muncul</h3>
 <div class="tw"><table class="gl">
-<tr><th>Langkah</th><th>Tombol di Beranda</th><th>Kapan muncul</th></tr>
+<tr><th>Langkah</th><th>Tombol di Beranda</th><th>Kapan bisa ditekan (sebelumnya tampil terkunci)</th></tr>
 <tr><td>1. Absen masuk</td><td><b>ABSEN MASUK</b></td><td>60 menit sebelum shift. Wajib datang 10 menit sebelum jam shift.</td></tr>
 <tr><td>2. Patroli</td><td><b>MULAI PATROLI</b></td><td>Tepat di jam patroli: jam mulai shift (08.00/20.00), 14.00, dan 02.00 (shift Long juga 20.00).</td></tr>
-<tr><td>3. Jaga pos</td><td><i>(tidak ada tombol)</i></td><td>Di antara jam patroli. Layar menunjukkan hitung mundur ke tugas berikutnya.</td></tr>
+<tr><td>3. Jaga pos</td><td><i>(tidak ada tombol aktif)</i></td><td>Di antara jam patroli. Kartu tugas menampilkan <b>Jaga pos</b> dan hitung mundur ke tugas berikutnya.</td></tr>
 <tr><td>4. Laporan akhir</td><td><b>KIRIM LAPORAN AKHIR</b></td><td>60 menit sebelum shift selesai, atau lebih awal bila pengganti sudah absen masuk.</td></tr>
 <tr><td>5. Absen pulang</td><td><b>ABSEN PULANG</b></td><td>Terbuka <b>otomatis sesuai jadwal</b> saat jam shift selesai (lebih awal bila Laporan Akhir terkirim dan pengganti sudah datang). Tidak perlu dibuka Superadmin.</td></tr>
 </table></div>
 <div class="step with-fig"><div>
-<h3><span class="no">3</span>Saat tidak ada tombol: jaga pos</h3>
-<p>Di antara jam patroli, Beranda menampilkan <b>Jaga pos</b> dan hitung mundur ke tugas berikutnya. Tidak ada yang perlu ditekan; tombol berikutnya muncul sendiri pada waktunya.</p></div>
+<h3><span class="no">3</span>Saat belum ada tombol aktif: jaga pos</h3>
+<p>Di antara jam patroli, kartu tugas menampilkan <b>Jaga pos</b> dan hitung mundur ke tugas berikutnya. Semua tombol tetap terlihat tetapi terkunci; tombol berikutnya <b>aktif sendiri</b> pada waktunya.</p></div>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-jaga.jpg" alt="Beranda jaga pos"><figcaption>Jaga pos + tugas shift ini</figcaption></figure></div>
 <div class="callout info"><b class="k">Sewaktu-waktu</b><span>Ada dua hal yang bisa muncul di tengah shift: <b>CEK KEHADIRAN</b> (layar merah, swafoto dalam 10 menit) dan <b>CEK &amp; TERIMA SERAH TERIMA</b> (catatan dari petugas sebelumnya). Keduanya dijelaskan di bawah.</span></div>
 

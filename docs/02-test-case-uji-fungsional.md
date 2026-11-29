@@ -61,11 +61,11 @@ Dokumen ini untuk menguji alur aplikasi langsung dengan jam sungguhan, sekaligus
 
 | ID | Waktu | Langkah | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
-| C-01 | sebelum 19.00 | Login `robby` di HP. | Tidak ada tombol; info "Shift berikutnya M mulai 20:00 … Absen Masuk muncul 60 menit sebelumnya". | |
+| C-01 | sebelum 19.00 | Login `robby` di HP. | Semua tombol shift M tampil tetapi terkunci (Absen masuk pukul 19:00, Patroli 20:00 & 02:00, Laporan akhir 07:00, Absen pulang 08:00) + hitung mundur. | |
 | C-02 | ≥ 19.00 | Kartu **Siapkan HP Anda** → Izinkan Kamera, Lokasi, Notifikasi. | Tiga titik berubah hijau. | |
 | C-03 | ≥ 19.00 | Tekan **ABSEN MASUK** → swafoto → **Pakai foto**. | "Absen masuk tercatat". Status **JAGA POS**. Muncul daftar **Tugas shift ini** (Absen masuk ✓, Patroli 20:00, Patroli 02:00, Laporan akhir, Absen pulang). | |
 | C-04 | ≥ 19.00 | Laptop Superadmin → **Dashboard**. | Kartu Pos 1 berisi **Pak Robby**, jam masuk. Pos 2 **KOSONG** (memang tak ada shift L hari ini). | |
-| C-05 | 19.00–19.59 | Lihat Beranda Robby. | Tulisan **Jaga pos** + hitung mundur ke 20:00. Tidak ada tombol patroli. | |
+| C-05 | 19.00–19.59 | Lihat Beranda Robby. | Kartu **Tugas shift ini**: Absen masuk ✓; **MULAI PATROLI**, **KIRIM LAPORAN AKHIR**, **ABSEN PULANG** tampil abu-abu bergembok (tidak bisa ditekan) dengan jam bukanya; **Jaga pos** + hitung mundur ke 20:00. | |
 | C-06 | ≥ 20.00 | Tekan **MULAI PATROLI** (langsung, **tanpa izin rekan**). | Layar patroli: "0 dari 13 titik", timer 30 menit. Dashboard: status **PATROLI**. | |
 | C-07 | patroli | Ambil 2–3 foto, lalu lihat tombol **Selesai & kirim laporan**. | Tombol terkunci + tulisan "Masih ada X titik…". | |
 | C-08 | patroli | Ambil semua 13 foto (Lanjut otomatis menyala → kamera terbuka lagi sendiri). Ketuk nomor titik yang sudah ✓. | Bisa mengulang foto titik itu. | |

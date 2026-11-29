@@ -228,3 +228,6 @@ html[data-theme=dark] .a2-seg button.on{background:var(--line-2)}
 }
 .a2-tbl .nowrap,.a2-tbl td.nowrap{white-space:nowrap}
 .a2-score+.kat{margin-left:4px;width:26px;height:26px;min-width:0;font-size:.74rem}
+/* elemen yang difokus/digulir tidak bersembunyi di bawah topbar + sub-menu yang menempel */
+.adm2 .content :is(input,select,textarea,button,a,[tabindex]){scroll-margin-top:136px;scroll-margin-bottom:96px}
+@media (min-width:1000px){.adm2 .content :is(input,select,textarea,button,a,[tabindex]){scroll-margin-top:150px;scroll-margin-bottom:24px}}

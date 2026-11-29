@@ -232,11 +232,14 @@ ok($tp['s'] === 200 && str_starts_with($tp['raw'], 'PK'), 'Template Excel dapat 
 section('ABSENSI MASUK (FR-08..11, BR-02/03/05)');
 lg('satpam1', t($D0, '06:55')); lg('satpam3', t($D0, '06:55')); lg('satpam2', t($D0, '06:55'));
 $b = beranda('satpam1', t($D0, '06:59'));
-ok(aksi($b, 'ABSEN_MASUK') === null && !empty($b['info'] ?? $b['jadwal']), 'H-61 menit: tombol Absen Masuk belum muncul');
+ok(aksi($b, 'ABSEN_MASUK') === null && !empty($b['info'] ?? $b['jadwal']), 'H-61 menit: tombol Absen Masuk belum bisa ditekan');
+$tg = array_column($b['tugas'] ?? [], 'status', 'label');
+ok(count($b['tugas'] ?? []) === 5 && $tg === ['Absen masuk' => 'NANTI', 'Patroli 08:00' => 'NANTI', 'Patroli 14:00' => 'NANTI', 'Laporan akhir' => 'NANTI', 'Absen pulang' => 'NANTI'] && $b['tugas'][0]['jam'] === '07:00' && !$b['tugas'][0]['aktif'], 'Sebelum shift: SEMUA tugas tampil (5) tetapi terkunci, dengan jam buka (Absen masuk 07:00)', $b['tugas'] ?? null);
 $r = absenMasuk('satpam1', t($D0, '06:59'));
 ok($r['s'] === 409 && $r['kode'] === 'BELUM_DIBUKA', 'Absen sebelum H-60 ditolak');
 $b = beranda('satpam1', t($D0, '07:00'));
 ok(($b['aksi_utama'][0]['kode'] ?? '') === 'ABSEN_MASUK', 'H-60: tombol raksasa ABSEN MASUK');
+ok($b['tugas'][0]['status'] === 'AKTIF' && $b['tugas'][1]['status'] === 'NANTI' && $b['tugas'][1]['alasan'] === 'Terbuka pukul 08:00 (setelah absen masuk)', 'Daftar tugas: Absen masuk aktif, patroli 08:00 terkunci sampai jamnya');
 $r = absenMasuk('satpam3', t($D0, '07:45'));
 ok($r['s'] === 200 && $r['d']['status_waktu'] === 'TEPAT_WAKTU' && $r['d']['di_luar_area'] === false, 'Satpam3 (L) 07:45 tepat waktu');
 $u1 = uuid();
@@ -262,6 +265,8 @@ section('PATROLI AWAL 08.00 — langsung tanpa izin rekan (FR-17/18, TC-04/06)')
 $b = beranda('satpam1', t($D0, '08:05'));
 ok(($b['aksi_utama'][0]['kode'] ?? '') === 'MULAI_PATROLI' && $b['aksi_utama'][0]['aktif'], 'Beranda 08.05: tombol MULAI PATROLI langsung aktif');
 ok($b['status_diri'] === 'STANDBY' && count($b['rekan']) === 1 && $b['rekan'][0]['pos'] === 'POS2', 'Status diri Jaga pos + status rekan Pos 2 tampil');
+$tg = array_column($b['tugas'], 'status', 'label');
+ok($tg === ['Absen masuk' => 'SELESAI', 'Patroli 08:00' => 'AKTIF', 'Patroli 14:00' => 'NANTI', 'Laporan akhir' => 'NANTI', 'Absen pulang' => 'NANTI'] && $b['tugas'][1]['kode'] === 'MULAI_PATROLI' && $b['tugas'][4]['alasan'] !== null, '08.05: patroli 08:00 aktif; patroli 14:00, laporan akhir, absen pulang tetap tampil terkunci + alasan', $b['tugas']);
 ok(($b['langkah'][0]['status'] ?? '') === 'SELESAI' && ($b['langkah'][1]['label'] ?? '') === 'Patroli 08:00' && $b['langkah'][1]['status'] === 'SEKARANG' && end($b['langkah'])['label'] === 'Absen pulang', 'Checklist tugas shift: Absen masuk ✓, Patroli 08:00 = Sekarang, … Absen pulang', $b['langkah'] ?? null);
 ok(!array_key_exists('izin_saya', $b) && aksi($b, 'MINTA_IZIN_PATROLI') === null && aksi($b, 'SETUJUI_STANDBY') === null, 'Tidak ada lagi tombol izin/persetujuan rekan');
 $slotAwal1 = $b['aksi_utama'][0]['data']['slot_id'];
@@ -279,6 +284,7 @@ ok($m['d']['pengingat'] === [], 'FR-20: patroli Pos 1 pukul 08.00 tanpa penginga
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='REKAN_PATROLI' AND pengguna_id={$IDS['satpam3']}")['c'] === 1, 'Rekan hanya diberi tahu "rekan sedang patroli" (tanpa perlu menyetujui)');
 $b1 = beranda('satpam1', t($D0, '08:08'));
 ok(($b1['aksi_utama'][0]['kode'] ?? '') === 'LANJUT_PATROLI' && $b1['status_diri'] === 'PATROLI', 'Beranda selama patroli: LANJUTKAN PATROLI');
+ok($b1['tugas'][1]['kode'] === 'LANJUT_PATROLI' && $b1['tugas'][1]['status'] === 'AKTIF' && $b1['tugas'][4]['status'] === 'TERKUNCI' && $b1['tugas'][4]['alasan'] === 'Selesaikan patroli dulu.', 'Selama patroli: LANJUTKAN aktif, absen pulang terkunci dengan alasan');
 $dash = api('superadmin', 'GET', 'admin/dashboard', [], t($D0, '08:08'))['d'];
 ok(($dash['pos'][0]['petugas'][0]['status'] ?? '') === 'PATROLI' && ($dash['pos'][1]['petugas'][0]['status'] ?? '') === 'STANDBY', 'Dashboard live: Pos 1 PATROLI, Pos 2 jaga pos (FR-43)');
 // foto non-JPEG

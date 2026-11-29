@@ -72,18 +72,6 @@
           </template>
         </section>
 
-        <!-- langkah shift ini (checklist sederhana) -->
-        <template x-if="b && b.langkah && b.langkah.length"><section class="card o5" aria-label="Langkah shift ini">
-          <div class="card-title"><svg class="i"><use href="#i-check"/></svg>Tugas shift ini</div>
-          <ol class="langkah">
-            <template x-for="(l,i) in b.langkah" :key="i"><li :class="l.status.toLowerCase()">
-              <span class="no"><svg class="i" x-show="l.status==='SELESAI'"><use href="#i-check"/></svg><span x-show="l.status!=='SELESAI'" x-text="i+1"></span></span>
-              <span class="grow b" x-text="l.label"></span>
-              <span class="xs" x-text="{SELESAI:'Selesai',SEKARANG:'Sekarang',NANTI:(l.jam?'Pukul '+l.jam:'Nanti'),TERLEWAT:'Terlewat'}[l.status]"></span>
-            </li></template>
-          </ol>
-        </section></template>
-
         <!-- nilai periode ini (PRD §13) -->
         <template x-if="b && b.nilai"><button class="card nilai-kartu o5" @click="bukaNilai()" aria-label="Lihat nilai saya">
           <div class="row between top"><div class="grow" style="text-align:left"><div class="xs muted b" style="text-transform:uppercase;letter-spacing:.4px">Nilai saya</div><div class="xs muted" x-text="'Periode '+b.nilai.label"></div></div>
@@ -111,33 +99,42 @@
         <div class="banner info o2" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal dan ditandai "tertunda" beserta selisih waktunya. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
         <div class="banner bad o2" x-show="antreGagal.length" role="alert"><svg class="i"><use href="#i-alert"/></svg><div class="grow"><b>Data tertunda ditolak server</b><template x-for="g in antreGagal.slice(0,3)"><div class="xs" style="font-weight:500" x-text="g.label+' ('+g.dibuat.substring(11,16)+'): '+g.galat"></div></template><div class="xs" style="font-weight:500">Ulangi bila perlu, atau laporkan lewat Lapor Kendala.</div></div><button class="icon-btn plain" @click="UG.antre.gagal=[];antreGagal=[]" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
 
-        <!-- tombol besar: apa yang harus dilakukan sekarang -->
-        <section class="stack o3" aria-label="Yang perlu dilakukan sekarang">
-          <template x-if="!b"><div class="stack"><div class="skel" style="height:84px;border-radius:20px"></div></div></template>
-          <div class="xs muted b" style="text-transform:uppercase;letter-spacing:.5px" x-show="b && b.aksi_utama.length">Lakukan sekarang</div>
-          <template x-for="a in (b?.aksi_utama||[])" :key="a.kode">
-            <div class="stack-s">
-              <button class="btn-giant" :class="[warna(a.kode), a.aktif?'':'off']" :disabled="busy || !a.aktif" @click="aksi(a)">
-                <span class="row"><svg class="i" style="width:28px;height:28px"><use :href="ikon(a.kode)"/></svg><span x-text="a.label"></span></span>
-                <span class="sub" x-text="subAksi(a)"></span>
-              </button>
-              <div class="center sm t-bad b" x-show="!a.aktif && a.alasan" x-text="a.alasan"></div>
-            </div>
-          </template>
-          <!-- tidak ada tugas: jaga pos -->
-          <div class="card center stack-s tunggu" x-show="b && !b.aksi_utama.length && b.status_diri">
-            <svg class="i" style="width:34px;height:34px;color:var(--ok);margin:0 auto"><use href="#i-shield"/></svg>
-            <div class="b" style="font-size:1.15rem">Jaga pos</div>
-            <div class="sm muted" x-text="b?.info || 'Tidak ada yang perlu dilakukan sekarang.'"></div>
-            <div class="count" x-show="b?.slot_berikutnya && sisaSlot>0" x-text="UG.hms(sisaSlot)"></div>
-            <div class="xs muted" x-show="b?.slot_berikutnya && sisaSlot>0">lagi sampai tugas berikutnya</div>
+        <!-- cek kehadiran (menimpa semua) -->
+        <template x-if="b && b.cek_kehadiran"><section class="o3"><button class="btn-giant gb-bad" :disabled="busy" @click="cekRespons()"><span class="row"><svg class="i" style="width:28px;height:28px"><use href="#i-pin"/></svg><span>CEK KEHADIRAN – AMBIL SWAFOTO</span></span><span class="sub">Swafoto sekarang, sebelum waktu habis</span></button></section></template>
+        <template x-if="!b"><section class="o3"><div class="skel" style="height:320px;border-radius:20px"></div></section></template>
+
+        <!-- TUGAS SHIFT: semua tombol selalu tampil; yang belum waktunya terkunci (tidak bisa ditekan) -->
+        <section class="card tugas o3" x-show="b && b.tugas && b.tugas.length" aria-label="Tugas shift ini">
+          <div class="tugas-h">
+            <div class="grow"><div class="xs muted b up">Tugas shift ini</div><div class="b" x-text="b?.jadwal ? 'Shift '+namaShift(b.jadwal.kode)+' · '+UG.clock.jam(b.jadwal.mulai_at)+'–'+UG.clock.jam(b.jadwal.selesai_at) : ''"></div></div>
+            <span class="pill" :class="tugasSelesai===(b?.tugas||[]).length?'ok':''" x-text="tugasSelesai+'/'+(b?.tugas||[]).length+' selesai'"></span>
           </div>
-          <div class="card center stack-s" x-show="b && !b.aksi_utama.length && !b.status_diri">
-            <svg class="i" style="width:30px;height:30px;color:var(--info);margin:0 auto"><use href="#i-calendar"/></svg>
-            <div class="b">Belum waktunya bertugas</div>
-            <div class="sm muted" x-text="b?.info || 'Tidak ada jadwal saat ini.'"></div>
+          <div class="tugas-progres" aria-hidden="true"><i :style="'width:'+((b?.tugas||[]).length ? 100*tugasSelesai/b.tugas.length : 0)+'%'"></i></div>
+          <div class="tugas-jaga" x-show="b && !tugasAktif && tugasBerikut">
+            <span class="ikon"><svg class="i"><use :href="b?.status_diri ? '#i-shield' : '#i-clock'"/></svg></span>
+            <div class="grow"><div class="b" x-text="b?.status_diri ? 'Jaga pos' : 'Belum waktunya'"></div><div class="xs muted" x-text="tugasBerikut ? 'Berikutnya: '+tugasBerikut.label+' pukul '+tugasBerikut.jam : ''"></div></div>
+            <span class="count mono" x-text="tugasBerikut ? UG.hms(sisaTugas(tugasBerikut)) : ''"></span>
           </div>
+          <ol class="tugas-list">
+            <template x-for="(t,i) in (b?.tugas||[])" :key="t.kode+(t.data?.slot_id||'')+i"><li :class="t.status.toLowerCase()">
+              <span class="no"><svg class="i" x-show="t.status==='SELESAI'"><use href="#i-check"/></svg><svg class="i" x-show="t.status==='NANTI'||t.status==='TERKUNCI'"><use href="#i-lock"/></svg><span x-show="t.status==='AKTIF'||t.status==='TERLEWAT'" x-text="i+1"></span></span>
+              <div class="isi">
+                <div class="judul"><b x-text="t.label"></b><span class="jam" x-text="ketKanan(t)"></span></div>
+                <template x-if="t.status==='AKTIF'"><button class="btn-giant" :class="warna(t.kode)" :disabled="busy" @click="aksi(t)">
+                  <span class="row"><svg class="i" style="width:26px;height:26px"><use :href="ikon(t.kode)"/></svg><span x-text="labelTombol(t)"></span></span>
+                  <span class="sub" x-text="subAksi(t)"></span></button></template>
+                <template x-if="t.status==='NANTI'||t.status==='TERKUNCI'"><button type="button" class="tugas-kunci" disabled aria-disabled="true" :title="t.alasan">
+                  <svg class="i"><use href="#i-lock"/></svg><span x-text="labelTombol(t)"></span></button></template>
+                <div class="ket" x-show="ketTugas(t)" x-text="ketTugas(t)"></div>
+              </div>
+            </li></template>
+          </ol>
         </section>
+        <div class="card center stack-s o3" x-show="b && !(b.tugas||[]).length && !b.cek_kehadiran">
+          <svg class="i" style="width:30px;height:30px;color:var(--info);margin:0 auto"><use href="#i-calendar"/></svg>
+          <div class="b">Belum ada jadwal</div>
+          <div class="sm muted" x-text="b?.info || 'Tidak ada jadwal saat ini. Hubungi Superadmin.'"></div>
+        </div>
 
         <!-- panduan awal -->
         <section class="card o4" x-show="!onbSelesai">

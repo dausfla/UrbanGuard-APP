@@ -17,6 +17,96 @@ class BerandaResolver
         return ['kode' => $kode, 'label' => $label, 'aktif' => $aktif, 'alasan' => $alasan, 'data' => $data];
     }
 
+    /**
+     * Semua tugas shift (urut waktu) beserta tombolnya — SELALU tampil:
+     * AKTIF (bisa ditekan), NANTI/TERKUNCI (tampil tapi tidak bisa ditekan + alasan/jam buka), SELESAI, TERLEWAT.
+     */
+    private static function tugas(int $pid, ?array $jd, ?array $j, bool $terbuka, ?array $patroli, array $st, ?array $slots, array $sudahPatroli, string $now, int $buka): array
+    {
+        if (! $jd || $jd['kode_shift'] === 'OFF') {
+            return [];
+        }
+        $db = db_connect();
+        $hm = static fn (?string $dt) => $dt ? substr($dt, 11, 5) : null;
+        $slots ??= $db->query('SELECT id,proyek_id,jenis,patroli,jam_lapor,batas_kirim_at,status,dikirim_at FROM slot_laporan WHERE jadwal_id=? ORDER BY jam_lapor', [$jd['id']])->getResultArray();
+        $t = [];
+        $item = static fn (string $kode, string $label, string $status, ?string $bukaAt, array $data = [], ?string $alasan = null, ?string $selesai = null) => [
+            'kode' => $kode, 'label' => $label, 'status' => $status, 'buka_at' => $bukaAt, 'jam' => $bukaAt ? substr($bukaAt, 11, 5) : null,
+            'data' => $data, 'alasan' => $alasan, 'selesai_at' => $selesai, 'aktif' => $status === 'AKTIF',
+        ];
+
+        // 1. Absen masuk
+        $bukaMasuk = ClockService::plus($jd['mulai_at'], "-{$buka} minutes");
+        $masuk = $j ? $db->query("SELECT waktu_server FROM absensi WHERE jadwal_id=? AND jenis='MASUK' AND dibatalkan_at IS NULL", [$j['id']])->getRow()->waktu_server ?? null : null;
+        $t[] = $item('ABSEN_MASUK', 'Absen masuk', $j ? 'SELESAI' : ($terbuka ? 'AKTIF' : 'NANTI'), $bukaMasuk, ['jadwal_id' => (int) $jd['id']], $j || $terbuka ? null : 'Terbuka pukul ' . $hm($bukaMasuk), $masuk);
+
+        // 2. Terima serah terima (hanya bila ada dari petugas sebelumnya)
+        if ($j) {
+            if ($st['sebagai_baru']) {
+                $t[] = $item('TERIMA_SERAH_TERIMA', 'Terima serah terima', 'AKTIF', null, ['serah_terima_id' => $st['sebagai_baru']['id']]);
+            } elseif ($ok = $db->query("SELECT dikonfirmasi_at FROM serah_terima WHERE jadwal_baru_id=? AND status IN ('DITERIMA','DITERIMA_DENGAN_CATATAN') AND dibatalkan_at IS NULL LIMIT 1", [$j['id']])->getRowArray()) {
+                $t[] = $item('TERIMA_SERAH_TERIMA', 'Terima serah terima', 'SELESAI', null, [], null, $ok['dikonfirmasi_at']);
+            }
+        }
+
+        // 3. Patroli per jam lapor
+        $akhir = null;
+        foreach ($slots as $s) {
+            if ($s['jenis'] === 'AKHIR') {
+                $akhir = $s;
+                continue;
+            }
+            if (! (int) $s['patroli']) {
+                continue;
+            }
+            $label = 'Patroli ' . $hm($s['jam_lapor']);
+            $data = ['slot_id' => (int) $s['id'], 'jenis_slot' => $s['jenis'], 'jam' => $hm($s['jam_lapor'])];
+            if (in_array($s['status'], ['TEPAT_WAKTU', 'TERLAMBAT'], true)) {
+                $t[] = $item('MULAI_PATROLI', $label, 'SELESAI', $s['jam_lapor'], $data, $s['status'] === 'TERLAMBAT' ? 'Terkirim terlambat' : null, $s['dikirim_at']);
+            } elseif ($patroli && (int) $patroli['slot_laporan_id'] === (int) $s['id']) {
+                $t[] = $item('LANJUT_PATROLI', $label, 'AKTIF', $s['jam_lapor'], ['patroli_id' => (int) $patroli['id'], 'batas_selesai_at' => $patroli['batas_selesai_at']]);
+            } elseif (! $j) {
+                $t[] = $item('MULAI_PATROLI', $label, 'NANTI', $s['jam_lapor'], $data, 'Terbuka pukul ' . $hm($s['jam_lapor']) . ' (setelah absen masuk)');
+            } elseif ($s['jam_lapor'] > $now) {
+                $t[] = $item('MULAI_PATROLI', $label, 'NANTI', $s['jam_lapor'], $data, 'Terbuka pukul ' . $hm($s['jam_lapor']));
+            } elseif (! isset($sudahPatroli[(int) $s['id']]) && SlotGenerator::bisaDikerjakan($s, $now)) {
+                $t[] = $patroli ? $item('MULAI_PATROLI', $label, 'TERKUNCI', $s['jam_lapor'], $data, 'Selesaikan patroli yang sedang berjalan dulu.')
+                    : $item('MULAI_PATROLI', $label, 'AKTIF', $s['jam_lapor'], $data);
+            } else {
+                $t[] = $item('MULAI_PATROLI', $label, 'TERLEWAT', $s['jam_lapor'], $data, 'Tidak dikerjakan');
+            }
+        }
+
+        // 4. Laporan akhir
+        if ($akhir) {
+            $bukaAkhir = ClockService::plus($jd['selesai_at'], '-' . SettingService::int('laporan.akhir_buka_menit_sebelum', 60, $pid) . ' minutes');
+            $data = ['pos1' => (int) ($db->table('pos')->select('urutan_patroli')->where('id', $jd['pos_id'])->get()->getRow()->urutan_patroli ?? 0) === 1];
+            if ($st['sebagai_lama']) {
+                $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'SELESAI', $bukaAkhir, $data, null, $st['sebagai_lama']['dikirim_at'] ?? null);
+            } elseif (! $j) {
+                $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'NANTI', $bukaAkhir, $data, 'Terbuka pukul ' . $hm($bukaAkhir));
+            } elseif (SerahTerimaService::akhirTerbuka($j + ['proyek_id' => $pid], $akhir, $now)) {
+                $t[] = $patroli ? $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'TERKUNCI', $bukaAkhir, $data, 'Selesaikan patroli dulu.') : $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'AKTIF', $bukaAkhir, $data);
+            } elseif ($now > $bukaAkhir && ! SlotGenerator::bisaDikerjakan($akhir, $now)) {
+                $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'TERLEWAT', $bukaAkhir, $data, 'Tidak dikirim');
+            } else {
+                $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'NANTI', $bukaAkhir, $data, 'Terbuka pukul ' . $hm($bukaAkhir) . ' (atau saat pengganti datang)');
+            }
+        }
+
+        // 5. Absen pulang
+        if (! $j) {
+            $t[] = $item('ABSEN_PULANG', 'Absen pulang', 'NANTI', $jd['selesai_at'], ['jadwal_id' => (int) $jd['id']], 'Terbuka pukul ' . $hm($jd['selesai_at']));
+        } else {
+            [$boleh, $alasan] = SerahTerimaService::bolehPulang($j);
+            $data = ['jadwal_id' => (int) $j['id'], 'tanpa_laporan_akhir' => ! $st['sebagai_lama'] && $akhir !== null];
+            $t[] = $patroli ? $item('ABSEN_PULANG', 'Absen pulang', 'TERKUNCI', $j['selesai_at'], $data, 'Selesaikan patroli dulu.')
+                : $item('ABSEN_PULANG', 'Absen pulang', $boleh ? 'AKTIF' : 'NANTI', $j['selesai_at'], $data, $boleh ? null : $alasan);
+        }
+
+        return $t;
+    }
+
     public static function resolve(array $user, int $pid): array
     {
         $db  = db_connect();
@@ -155,6 +245,7 @@ class BerandaResolver
             'slot_berikutnya' => $slotBerikut,
             'slot_hari_ini' => $slotsSaya,
             'langkah'      => $langkah,
+            'tugas'        => self::tugas($pid, $jd, $j, (bool) $terbuka, $patroli, $st, $j ? $slotsSaya : null, $sudahPatroli ?? [], $now, $buka),
             'aksi_utama'   => array_slice($aksi, 0, 2),
             'semua_aksi'   => $aksi,
             'cek_kehadiran' => $cek ? ['target_id' => (int) $cek['id'], 'batas_at' => $cek['batas_at'], 'sisa_detik' => ClockService::diffSeconds($cek['batas_at'], $now)] : null,

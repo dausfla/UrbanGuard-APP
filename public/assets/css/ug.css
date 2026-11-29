@@ -307,3 +307,36 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .chip-catatan.on{background:var(--text);color:var(--bg);border-color:var(--text)}
 .toast.beraksi{pointer-events:auto}
 .toast-aksi{margin-left:6px;min-height:36px;padding:0 14px;border-radius:99px;border:0;background:rgba(255,255,255,.22);color:#fff;font-weight:800}
+/* ===== Tugas shift (beranda satpam): semua tombol tampil, yang belum waktunya terkunci ===== */
+.tugas{display:flex;flex-direction:column;gap:12px}
+.tugas-h{display:flex;align-items:center;gap:10px}
+.tugas-h .up{text-transform:uppercase;letter-spacing:.5px}
+.tugas-progres{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.tugas-progres i{display:block;height:100%;border-radius:99px;background:var(--ok);transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.tugas-jaga{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line)}
+.tugas-jaga .ikon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);flex:0 0 auto}
+.tugas-jaga .count{font-size:1.15rem}
+.tugas-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.tugas-list li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line);animation:ug-tugas .35s ease-out both}
+.tugas-list li:first-child{border-top:0;padding-top:4px}
+.tugas-list li:nth-child(2){animation-delay:.04s}.tugas-list li:nth-child(3){animation-delay:.08s}.tugas-list li:nth-child(4){animation-delay:.12s}.tugas-list li:nth-child(n+5){animation-delay:.16s}
+.tugas-list .no{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto;font-weight:700;font-size:.85rem;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);margin-top:1px}
+.tugas-list .no .i{width:15px;height:15px}
+.tugas-list .isi{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.tugas-list .judul{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:32px;align-items:center}
+.tugas-list .judul b{font-size:1rem}
+.tugas-list .jam{font-size:.8rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tugas-list .ket{font-size:.8rem;color:var(--muted);margin-top:-2px}
+.tugas-list li.selesai .no{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.tugas-list li.selesai .judul b{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
+.tugas-list li.aktif .no{background:var(--primary);color:#fff;border-color:transparent;animation:ug-denyut-cincin 1.8s ease-out infinite}
+.tugas-list li.aktif .jam{color:var(--primary);font-weight:700}
+.tugas-list li.aktif .btn-giant{min-height:76px}
+.tugas-list li.terlewat .no{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.tugas-list li.terlewat .jam,.tugas-list li.terlewat .ket{color:var(--bad);font-weight:600}
+.tugas-list li.terkunci .ket{color:var(--warn);font-weight:600}
+.tugas-kunci{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;padding:10px 14px;border-radius:14px;border:1.5px dashed var(--line);background:var(--surface-2);color:var(--faint);font:inherit;font-weight:800;font-size:.95rem;letter-spacing:.2px;cursor:not-allowed}
+.tugas-kunci .i{width:18px;height:18px}
+@keyframes ug-tugas{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes ug-denyut-cincin{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primary) 45%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.tugas-list li,.tugas-list li.aktif .no{animation:none}.tugas-progres i{transition:none}}

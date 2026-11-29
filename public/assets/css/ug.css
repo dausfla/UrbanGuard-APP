@@ -301,3 +301,9 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .tbl tr.on td{background:var(--info-bg)}
 .chip.done.tunda{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);border-style:dashed}
 .pengingat{border:2px solid var(--warn);background:var(--warn-bg)}
+/* catatan sekali ketuk (dialog) & tombol aksi di toast */
+.chips-catatan{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.chip-catatan{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font-weight:600;font-size:.86rem}
+.chip-catatan.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.toast.beraksi{pointer-events:auto}
+.toast-aksi{margin-left:6px;min-height:36px;padding:0 14px;border-radius:99px;border:0;background:rgba(255,255,255,.22);color:#fff;font-weight:800}

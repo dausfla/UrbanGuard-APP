@@ -194,6 +194,18 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | T-08 | Setelah tutup buku: satpam kategori **C** / **D**. | Rekomendasi: C → teguran tertulis; D (atau C dua periode) → SP naik satu tingkat. | |
 | T-09 | Penilaian Kinerja → pilih periode → **Ekspor Excel**. | `rekap-kinerja-YYYY-MM.xlsx`: **Rekap Kinerja** (nilai & peringkat = tutup buku, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut), **Temuan**, **SP & Teguran**. | |
 
+## S. Penyederhanaan Superadmin (29 Nov 2026)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| S-01 | Catat temuan tanpa sumber bukti & uraian; Putuskan temuan tanpa catatan; Jadikan temuan dari tinjauan tanpa catatan; ubah/hapus Riwayat tanpa catatan. | Semua tersimpan. Jejak/keputusan tertulis "Tanpa catatan". Pilihan catatan sekali ketuk bisa dipakai. | |
+| S-02 | Penilaian → rincian satpam yang nilainya < 100 → **Kembalikan ke 100**. | Nilai jadi 100; temuan tetap tampil berstatus Dibatalkan; satpam dapat notifikasi. Toast punya tombol **Urungkan**. | |
+| S-03 | Tekan **Urungkan** (di toast atau di rincian). | Semua temuan berlaku lagi dengan poin persis seperti sebelumnya. Urungkan kedua kali ditolak. | |
+| S-04 | Panel admin: sidebar & menu HP. | Tidak ada lagi item "Tampilan"; ganti tema lewat ikon matahari/bulan di navbar atas (semua ukuran layar). | |
+| S-06 | Panel admin baru: menu **Beranda · Kinerja · Bukti · Tim · Atur**, sub-menu di atas konten. Coba di HP & laptop, terang & gelap. | Tidak ada elemen bertumpuk; navigasi bawah tidak menutupi konten paling bawah; kartu muncul dengan animasi halus. | |
+| S-07 | Beranda → **Perlu tindakan**: Terima / Jadikan temuan / Batalkan poin / Tetap / Catat SP / Tandai dibaca. | Item hilang dengan animasi dan data diperbarui; "Terima yang wajar" menerima semua absen/cek di luar area ≤ 300 m sekaligus. | |
+| S-05 | Buka `/mockup/admin` (terang & gelap). | Mockup tampilan baru: Perlu tindakan, Bertugas sekarang, Kehadiran 7 hari, Hari ini, Terbaik, Nilai satpam. | |
+
 ## N. Navigasi bawah
 
 | ID | Langkah | Hasil yang diharapkan | Hasil |

@@ -264,10 +264,7 @@ class SuperadminController extends ApiController
     public function perangkatReset(int $penggunaId)
     {
         return $this->run(function () use ($penggunaId) {
-            $alasan = trim((string) ($this->in()['alasan'] ?? ''));
-            if (mb_strlen($alasan) < 5) {
-                throw new BusinessException('ALASAN_WAJIB', 'Alasan reset perangkat wajib diisi.', 422);
-            }
+            $alasan = \App\Support\Catatan::atau($this->in()['alasan'] ?? ''); // opsional
             $db = db_connect();
             $p  = $db->query("SELECT p.id FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.id=? AND p.peran='SATPAM'", [$this->proyek(), $penggunaId])->getRowArray();
             if (! $p) {

@@ -189,10 +189,7 @@ class SerahTerimaService
 
     public static function override(int $jadwalId, string $alasan): array
     {
-        $alasan = trim($alasan);
-        if (mb_strlen($alasan) < 10) {
-            throw new BusinessException('ALASAN_WAJIB', 'Alasan override minimal 10 karakter.', 422);
-        }
+        $alasan = \App\Support\Catatan::atau($alasan); // opsional
         $db = db_connect();
         $j  = $db->table('jadwal')->where(['id' => $jadwalId, 'proyek_id' => Ctx::$proyekId])->get()->getRowArray();
         if (! $j || $j['status'] !== 'BERTUGAS') {
@@ -200,7 +197,7 @@ class SerahTerimaService
         }
         $db->table('jadwal')->where('id', $jadwalId)->update(['pulang_override_oleh' => Ctx::uid(), 'pulang_override_alasan' => mb_substr($alasan, 0, 255), 'pulang_override_at' => ClockService::fmt()]);
         AuditService::log('PULANG_OVERRIDE', 'jadwal', $jadwalId, null, ['oleh' => Ctx::uid()], $alasan);
-        NotifikasiService::kirim((int) Ctx::$proyekId, (int) $j['pengguna_id'], 'PULANG_DIBUKA', 'Absen Pulang dibuka Superadmin', $alasan, ['url' => '/'], 'TINGGI');
+        NotifikasiService::kirim((int) Ctx::$proyekId, (int) $j['pengguna_id'], 'PULANG_DIBUKA', 'Absen Pulang dibuka Superadmin', $alasan === \App\Support\Catatan::KOSONG ? 'Anda dapat Absen Pulang sekarang.' : $alasan, ['url' => '/'], 'TINGGI');
 
         return ['jadwal_id' => $jadwalId, 'override' => true];
     }

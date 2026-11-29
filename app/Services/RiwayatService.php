@@ -8,7 +8,7 @@ use App\Support\Tx;
 
 /**
  * Modul Riwayat (Superadmin): baca + CRUD DENGAN JEJAK.
- * - Tambah  : absen manual, laporan manual (slot terlewat), kendala — wajib alasan.
+ * - Tambah  : absen manual, laporan manual (slot terlewat), kendala — alasan opsional (kosong = "Tanpa catatan").
  * - Ubah    : koreksi kolom tertentu; nilai lama & baru disimpan di koreksi_riwayat (permanen).
  * - Hapus   : "dibatalkan" (dibatalkan_at) — hilang dari riwayat & temuan berpoin terkait dibatalkan; bisa dipulihkan.
  * Data bukti tetap dikunci trigger DB; UPDATE hanya lewat jalur ini (variabel sesi @ug_koreksi setelah jejak ditulis).
@@ -115,12 +115,7 @@ class RiwayatService
 
     private static function alasan(array $in): string
     {
-        $a = trim((string) ($in['alasan'] ?? ''));
-        if (mb_strlen($a) < 10) {
-            throw new BusinessException('ALASAN', 'Alasan wajib diisi (minimal 10 karakter).', 422);
-        }
-
-        return $a;
+        return \App\Support\Catatan::atau($in['alasan'] ?? ''); // opsional
     }
 
     private static function waktu(?string $v, string $label = 'Waktu'): string

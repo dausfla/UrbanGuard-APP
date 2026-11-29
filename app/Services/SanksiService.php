@@ -191,10 +191,7 @@ class SanksiService
         if ($sp && mb_strlen($nomor) < 3) {
             throw new BusinessException('NOMOR', 'Nomor surat SP wajib diisi.', 422);
         }
-        $alasan = trim((string) ($in['alasan'] ?? ''));
-        if (mb_strlen($alasan) < 10) {
-            throw new BusinessException('ALASAN', 'Tulis alasan/pelanggaran minimal 10 karakter.', 422);
-        }
+        $alasan = \App\Support\Catatan::atau($in['alasan'] ?? ''); // opsional
         $potong = isset($in['potongan_gaji_persen']) && $in['potongan_gaji_persen'] !== '' ? (int) $in['potongan_gaji_persen'] : null;
         if ($potong !== null && ($potong < 0 || $potong > 50)) {
             throw new BusinessException('POTONGAN', 'Potongan gaji 0–50%.', 422);
@@ -247,10 +244,7 @@ class SanksiService
     /** Salah catat: dibatalkan dengan alasan; baris & surat tetap tersimpan. */
     public static function batal(int $pid, int $id, string $alasan): array
     {
-        $alasan = trim($alasan);
-        if (mb_strlen($alasan) < 10) {
-            throw new BusinessException('ALASAN', 'Alasan pembatalan minimal 10 karakter.', 422);
-        }
+        $alasan = \App\Support\Catatan::atau($alasan); // opsional
         $db = db_connect();
         $r = $db->table('sp')->where(['id' => $id, 'proyek_id' => $pid])->get()->getRowArray() ?? throw new BusinessException('TIDAK_ADA', 'Catatan SP tidak ditemukan.', 404);
         if ($r['dibatalkan_at']) {

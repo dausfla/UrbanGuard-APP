@@ -1,6 +1,6 @@
 /* Urban Guard — Service Worker: cache aset statis + Web Push. API TIDAK pernah di-cache. */
-const V = 'ug-v7';
-const ASET = ['/assets/vendor/alpine.min.js', '/assets/css/ug.css', '/assets/js/core.js', '/assets/js/ui.js', '/assets/js/device.js', '/assets/js/satpam.js', '/assets/js/admin.js', '/icons/ug-192-any.png', '/manifest.webmanifest'];
+const V = 'ug-v9';
+const ASET = ['/assets/vendor/alpine.min.js', '/assets/css/ug.css', '/assets/css/admin.css', '/assets/js/core.js', '/assets/js/ui.js', '/assets/js/device.js', '/assets/js/satpam.js', '/assets/js/admin.js', '/icons/ug-192-any.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(ASET).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

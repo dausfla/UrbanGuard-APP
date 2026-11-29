@@ -8,6 +8,7 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Web\Shell::satpam');
 $routes->get('admin', 'Web\Shell::admin');
 $routes->get('panduan', 'Web\Shell::panduan');
+$routes->get('mockup/admin', 'Web\Shell::mockupAdmin');
 $routes->get('offline', 'Web\Shell::offline');
 
 // ---- API v1 ----
@@ -64,6 +65,8 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('penilaian', 'PenilaianController::rekap');
         $routes->get('penilaian/(:num)', 'PenilaianController::detail/$1');
         $routes->post('penilaian/tutup', 'PenilaianController::tutup');
+        $routes->post('penilaian/(:num)/kembalikan', 'PenilaianController::kembalikan/$1');
+        $routes->post('penilaian/kembalikan/(:num)/urungkan', 'PenilaianController::urungkan/$1');
         $routes->post('temuan', 'PenilaianController::catat');
         $routes->post('temuan/(:num)/keputusan', 'PenilaianController::putuskan/$1');
         // Sanksi & SP (FR-42), rekap Excel penilaian (FR-46)

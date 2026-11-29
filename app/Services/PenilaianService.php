@@ -137,14 +137,14 @@ class PenilaianService
         return $id;
     }
 
-    /** Temuan manual oleh Superadmin (wajib sumber bukti + uraian; lampiran foto opsional). */
+    /** Temuan manual oleh Superadmin. Sumber bukti, uraian, dan lampiran OPSIONAL (keputusan PO 29 Nov 2026). */
     public static function catatManual(int $pid, array $in, array $files): array
     {
         $uid = (int) ($in['pengguna_id'] ?? 0);
         $kode = (string) ($in['kode'] ?? '');
         $waktu = trim((string) ($in['waktu'] ?? ''));
         $sumber = (string) ($in['sumber_bukti'] ?? '');
-        $narasi = trim((string) ($in['narasi'] ?? ''));
+        $narasi = \App\Support\Catatan::atauNull($in['narasi'] ?? '', 5000);
         $db = db_connect();
         $u = $db->query("SELECT p.id, p.nama_lengkap FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.id=? AND p.peran='SATPAM' AND p.deleted_at IS NULL", [$pid, $uid])->getRowArray();
         if (! $u) {
@@ -160,12 +160,10 @@ class PenilaianService
         if ($waktu < self::periodePertama($pid)) {
             throw new BusinessException('WAKTU', 'Waktu kejadian sebelum periode penilaian pertama.', 422);
         }
-        if (! isset(self::SUMBER_BUKTI[$sumber])) {
-            throw new BusinessException('SUMBER_BUKTI', 'Pilih sumber bukti.', 422);
+        if ($sumber !== '' && ! isset(self::SUMBER_BUKTI[$sumber])) {
+            throw new BusinessException('SUMBER_BUKTI', 'Sumber bukti tidak dikenal.', 422);
         }
-        if (mb_strlen($narasi) < 10) {
-            throw new BusinessException('NARASI', 'Uraian kejadian minimal 10 karakter (apa, di mana, siapa saksi/pengadu).', 422);
-        }
+        $sumber = $sumber !== '' ? $sumber : null;
         $files = array_values(array_filter($files, fn ($f) => $f instanceof UploadedFile && $f->isValid()));
         $berkas = [];
         foreach (array_slice($files, 0, 5) as $f) {
@@ -215,16 +213,13 @@ class PenilaianService
         return self::ringkas($db->table('temuan')->where('id', $temuanId)->get()->getRowArray());
     }
 
-    /** Keputusan GM/Superadmin: TETAP / KURANGI (poin baru) / BATALKAN. Alasan tertulis wajib. */
+    /** Keputusan GM/Superadmin: TETAP / KURANGI (poin baru) / BATALKAN. Alasan opsional (kosong = "Tanpa catatan"). */
     public static function putuskan(int $temuanId, string $aksi, ?float $poinBaru, string $alasan): array
     {
         $pid = (int) Ctx::$proyekId;
-        $alasan = trim($alasan);
+        $alasan = \App\Support\Catatan::atau($alasan);
         if (! in_array($aksi, ['TETAP', 'KURANGI', 'BATALKAN'], true)) {
             throw new BusinessException('AKSI', 'Pilih: tetap, kurangi, atau batalkan.', 422);
-        }
-        if (mb_strlen($alasan) < 10) {
-            throw new BusinessException('ALASAN', 'Alasan tertulis minimal 10 karakter.', 422);
         }
 
         return Tx::run(function ($db) use ($temuanId, $aksi, $poinBaru, $alasan, $pid) {
@@ -257,6 +252,114 @@ class PenilaianService
 
             return self::ringkas($db->table('temuan')->where('id', $temuanId)->get()->getRowArray());
         });
+    }
+
+    /* ===================== kembalikan ke 100 (per satpam) ===================== */
+
+    /**
+     * Batalkan sekaligus semua temuan berpoin milik satu satpam pada satu periode terbuka → nilai kembali 100.
+     * Tiap temuan tetap ada (status Dibatalkan + keputusan_temuan), plus satu audit NILAI_DIKEMBALIKAN
+     * yang menyimpan keadaan sebelumnya sehingga bisa diurungkan.
+     */
+    public static function kembalikan100(int $pid, int $uid, string $periode, mixed $alasan = ''): array
+    {
+        if (! preg_match('/^\d{4}-\d{2}$/', $periode)) {
+            throw new BusinessException('PERIODE', 'Periode tidak valid.', 422);
+        }
+        $alasan = \App\Support\Catatan::atau($alasan);
+        $db = db_connect();
+        $u = $db->query("SELECT p.id, p.nama_lengkap FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.id=? AND p.peran='SATPAM'", [$pid, $uid])->getRowArray()
+            ?? throw new BusinessException('SATPAM', 'Satpam tidak ditemukan.', 404);
+        if ($db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'pengguna_id' => $uid, 'periode' => $periode, 'status' => 'DITUTUP'])->countAllResults()) {
+            throw new BusinessException('PERIODE_DITUTUP', 'Periode ini sudah tutup buku, nilainya tidak bisa diubah.', 409);
+        }
+        $sebelum = self::nilai($pid, $uid, $periode)['total'];
+
+        return Tx::run(function ($db) use ($pid, $uid, $periode, $alasan, $u, $sebelum) {
+            $rows = $db->query("SELECT id, status, poin_efektif FROM temuan WHERE proyek_id=? AND pengguna_id=? AND periode=? AND status IN ('AKTIF','DIKURANGI') AND poin_efektif > 0 FOR UPDATE", [$pid, $uid, $periode])->getResultArray();
+            if (! $rows) {
+                throw new BusinessException('SUDAH_100', $u['nama_lengkap'] . ' tidak punya temuan berpoin pada periode ini.', 409);
+            }
+            $now = ClockService::fmt();
+            $ids = array_map(fn ($r) => (int) $r['id'], $rows);
+            $klar = array_map('intval', array_column($db->table('klarifikasi')->select('id')->whereIn('temuan_id', $ids)->where('status', 'MENUNGGU')->get()->getResultArray(), 'id'));
+            foreach ($rows as $r) {
+                $db->table('temuan')->where('id', $r['id'])->update(['status' => 'DIBATALKAN', 'poin_efektif' => 0]);
+                $db->table('keputusan_temuan')->insert(['proyek_id' => $pid, 'temuan_id' => $r['id'], 'tipe' => 'KEPUTUSAN', 'aksi' => 'BATALKAN', 'poin_sebelum' => $r['poin_efektif'], 'poin_sesudah' => 0,
+                    'alasan' => 'Kembalikan ke 100: ' . $alasan, 'oleh' => Ctx::uid(), 'dibuat_at' => $now]);
+            }
+            if ($klar) {
+                $db->table('klarifikasi')->whereIn('id', $klar)->update(['status' => 'DIPUTUSKAN', 'catatan_admin' => 'Nilai dikembalikan ke 100', 'catatan_admin_oleh' => Ctx::uid()]);
+            }
+            $db->table('audit_log')->insert([
+                'proyek_id' => $pid, 'aktor_id' => Ctx::$user['id'] ?? null, 'aktor_peran' => Ctx::$user['peran'] ?? null, 'aksi' => 'NILAI_DIKEMBALIKAN',
+                'entitas_tipe' => 'pengguna', 'entitas_id' => $uid, 'sebelum_json' => json_encode(['periode' => $periode, 'total' => $sebelum, 'temuan' => $rows, 'klarifikasi' => $klar]),
+                'sesudah_json' => json_encode(['total' => 100, 'jumlah_temuan' => count($rows)]), 'alasan' => mb_substr($alasan, 0, 500),
+                'ip' => Ctx::$ip, 'user_agent' => substr((string) service('request')->getUserAgent(), 0, 255), 'dibuat_at' => $now,
+            ]);
+            $aid = (int) $db->insertID();
+            NotifikasiService::kirim($pid, $uid, 'NILAI_DIKEMBALIKAN', 'Nilai Anda kembali 100', 'Superadmin membatalkan ' . count($rows) . ' temuan pada periode ' . self::label($periode) . '.', ['url' => '/#nilai']);
+
+            return ['pemulihan_id' => $aid, 'jumlah_temuan' => count($rows), 'nilai_sebelum' => $sebelum, 'nilai' => 100.0];
+        });
+    }
+
+    /** Urungkan "kembalikan ke 100": temuan yang dibatalkan oleh pemulihan itu kembali seperti semula. */
+    public static function urungkan100(int $pid, int $auditId): array
+    {
+        $db = db_connect();
+        $a = $db->table('audit_log')->where(['id' => $auditId, 'proyek_id' => $pid, 'aksi' => 'NILAI_DIKEMBALIKAN'])->get()->getRowArray()
+            ?? throw new BusinessException('TIDAK_ADA', 'Data pengembalian nilai tidak ditemukan.', 404);
+        if ($db->table('audit_log')->where(['aksi' => 'NILAI_DIURUNGKAN', 'entitas_tipe' => 'audit_log', 'entitas_id' => $auditId])->countAllResults()) {
+            throw new BusinessException('SUDAH_DIURUNGKAN', 'Pengembalian ini sudah diurungkan.', 409);
+        }
+        $x = json_decode($a['sebelum_json'], true);
+        $uid = (int) $a['entitas_id'];
+        if ($db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'pengguna_id' => $uid, 'periode' => $x['periode'], 'status' => 'DITUTUP'])->countAllResults()) {
+            throw new BusinessException('PERIODE_DITUTUP', 'Periode ini sudah tutup buku.', 409);
+        }
+
+        return Tx::run(function ($db) use ($pid, $a, $x, $uid, $auditId) {
+            $now = ClockService::fmt();
+            $n = 0;
+            foreach ($x['temuan'] as $t) {
+                $cur = $db->query('SELECT status FROM temuan WHERE id=? FOR UPDATE', [$t['id']])->getRowArray();
+                if (($cur['status'] ?? '') !== 'DIBATALKAN') {
+                    continue; // sudah diubah lagi sesudahnya: biarkan
+                }
+                $db->table('temuan')->where('id', $t['id'])->update(['status' => $t['status'], 'poin_efektif' => $t['poin_efektif']]);
+                $db->table('keputusan_temuan')->insert(['proyek_id' => $pid, 'temuan_id' => $t['id'], 'tipe' => 'KEPUTUSAN', 'aksi' => 'TETAP', 'poin_sebelum' => 0, 'poin_sesudah' => $t['poin_efektif'],
+                    'alasan' => 'Urungkan "Kembalikan ke 100"', 'oleh' => Ctx::uid(), 'dibuat_at' => $now]);
+                $n++;
+            }
+            if (! empty($x['klarifikasi'])) {
+                $db->table('klarifikasi')->whereIn('id', $x['klarifikasi'])->update(['status' => 'MENUNGGU', 'catatan_admin' => null, 'catatan_admin_oleh' => null]);
+            }
+            AuditService::log('NILAI_DIURUNGKAN', 'audit_log', $auditId, null, ['pengguna_id' => $uid, 'temuan_dipulihkan' => $n], null, $pid);
+            NotifikasiService::kirim($pid, $uid, 'NILAI_DIURUNGKAN', 'Pengembalian nilai diurungkan', 'Temuan periode ' . self::label($x['periode']) . ' berlaku kembali.', ['url' => '/#nilai']);
+
+            return ['pengguna_id' => $uid, 'temuan_dipulihkan' => $n, 'nilai' => self::nilai($pid, $uid, $x['periode'])['total']];
+        });
+    }
+
+    /** Pengembalian ke 100 terakhir yang masih bisa diurungkan (untuk tombol di rincian nilai). */
+    public static function pengembalianTerakhir(int $pid, int $uid, string $periode): ?array
+    {
+        $db = db_connect();
+        foreach ($db->query("SELECT a.id, a.dibuat_at, a.sebelum_json, u.nama_lengkap AS oleh FROM audit_log a LEFT JOIN pengguna u ON u.id=a.aktor_id
+                             WHERE a.proyek_id=? AND a.aksi='NILAI_DIKEMBALIKAN' AND a.entitas_tipe='pengguna' AND a.entitas_id=? ORDER BY a.id DESC LIMIT 5", [$pid, $uid])->getResultArray() as $r) {
+            $x = json_decode($r['sebelum_json'], true);
+            if (($x['periode'] ?? '') !== $periode) {
+                continue;
+            }
+            if ($db->table('audit_log')->where(['aksi' => 'NILAI_DIURUNGKAN', 'entitas_tipe' => 'audit_log', 'entitas_id' => $r['id']])->countAllResults()) {
+                return null;
+            }
+
+            return ['id' => (int) $r['id'], 'waktu' => $r['dibuat_at'], 'oleh' => $r['oleh'], 'nilai_sebelum' => $x['total'], 'jumlah_temuan' => count($x['temuan'])];
+        }
+
+        return null;
     }
 
     /* ===================== nilai & rekap ===================== */

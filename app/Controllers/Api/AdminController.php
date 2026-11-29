@@ -13,6 +13,7 @@ use App\Services\PatroliService;
 use App\Services\PenilaianService;
 use App\Services\PresenceService;
 use App\Services\RiwayatService;
+use App\Services\SanksiService;
 use App\Services\SerahTerimaService;
 use App\Support\Ctx;
 use App\Support\Tx;
@@ -51,10 +52,113 @@ class AdminController extends ApiController
             ];
 
             $per = PenilaianService::periodeDari($now);
-            $nilai = array_map(fn ($r) => ['pengguna_id' => $r['pengguna_id'], 'nama' => $r['nama'], 'total' => $r['total'], 'kategori' => $r['kategori'], 'jumlah_temuan' => $r['jumlah_temuan'], 'klarifikasi_menunggu' => $r['klarifikasi_menunggu']], PenilaianService::rekap($pid, $per));
+            [$pAwal, $pAkhir] = PenilaianService::rentang($per);
+            $lap = [];
+            foreach ($db->query("SELECT s.pengguna_id, COUNT(*) n, SUM(s.status='TEPAT_WAKTU') tepat FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id AND j.status NOT IN ('DIBATALKAN')
+                                 WHERE s.proyek_id=? AND s.jam_lapor BETWEEN ? AND ? AND s.batas_kirim_at <= ? GROUP BY s.pengguna_id", [$pid, $pAwal, $pAkhir, $now])->getResultArray() as $r) {
+                $lap[(int) $r['pengguna_id']] = $r;
+            }
+            $nilai = array_map(fn ($r) => ['pengguna_id' => $r['pengguna_id'], 'nama' => $r['nama'], 'total' => $r['total'], 'kategori' => $r['kategori'], 'jumlah_temuan' => $r['jumlah_temuan'], 'klarifikasi_menunggu' => $r['klarifikasi_menunggu'],
+                'aspek' => array_map(fn ($a) => ['kode' => $a['kode'], 'skor' => $a['skor'], 'bobot' => $a['bobot']], $r['aspek']),
+                'laporan_total' => (int) ($lap[$r['pengguna_id']]['n'] ?? 0), 'laporan_tepat' => (int) ($lap[$r['pengguna_id']]['tepat'] ?? 0)], PenilaianService::rekap($pid, $per));
+            $perLalu = ClockService::parse($per . '-01 00:00:00')->modify('-1 month')->format('Y-m');
+            $lalu = $perLalu >= PenilaianService::periodeDari(PenilaianService::periodePertama($pid))
+                && ! $db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'periode' => $perLalu, 'status' => 'DITUTUP'])->countAllResults()
+                ? ['periode' => $perLalu, 'label' => PenilaianService::label($perLalu)] : null;
 
-            return $this->ok(['waktu_server' => $now, 'nilai' => ['label' => PenilaianService::label($per), 'satpam' => $nilai], 'pos' => array_values($pos), 'slot' => $slot, 'cek_berjalan' => $cek, 'antrean' => $antrean]);
+            return $this->ok(['waktu_server' => $now, 'nilai' => ['periode' => $per, 'label' => PenilaianService::label($per), 'berakhir' => substr($pAkhir, 0, 10), 'periode_lalu_terbuka' => $lalu, 'satpam' => $nilai],
+                'pos' => array_values($pos), 'slot' => $slot, 'cek_berjalan' => $cek, 'antrean' => $antrean,
+                'inbox' => $this->inbox($pid, $now), 'minggu' => $this->kehadiranMinggu($pid, $now), 'hari_ini' => $this->hariIni($pid, $now)]);
         });
+    }
+
+    /** Kotak masuk "Perlu tindakan" untuk Beranda: tinjauan, klarifikasi, rekomendasi SP, kendala 48 jam, shift selesai belum pulang. */
+    private function inbox(int $pid, string $now): array
+    {
+        $db = db_connect();
+        $out = [];
+        foreach ($db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray() as $r) {
+            $out[] = ['kunci' => 'absensi:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'absensi', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'judul' => 'absen ' . strtolower($r['jenis']) . ' di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
+                'detail' => ($r['jarak_m'] === null ? 'GPS tidak tersedia · ' : '') . substr($r['waktu_server'], 11, 5), 'waktu' => $r['waktu_server'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
+        }
+        foreach ($db->query("SELECT t.id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray() as $r) {
+            $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
+                'detail' => 'Respons ' . substr((string) $r['respons_at'], 11, 5), 'waktu' => $r['respons_at'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
+        }
+        foreach ($db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,l.tertunda,l.dikirim_at,l.diterima_server_at FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
+                             LEFT JOIN laporan l ON l.patroli_id=pa.id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray() as $r) {
+            $singkat = (bool) $r['terlalu_singkat'];
+            $out[] = ['kunci' => 'patroli:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'patroli', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'mulai_at' => $r['mulai_at'],
+                'judul' => $singkat ? 'patroli ' . round($r['durasi_detik'] / 60) . ' menit' : 'laporan tanpa sinyal, lewat batas',
+                'detail' => str_replace('POS', 'Pos ', $r['pos']) . ', ' . substr($r['mulai_at'], 11, 5) . ($singkat ? '' : ' · dibuat ' . substr((string) $r['dikirim_at'], 11, 5) . ', diterima ' . substr((string) $r['diterima_server_at'], 11, 5)),
+                'kode' => $singkat ? 'T-06' : 'T-05', 'waktu' => $r['mulai_at']];
+        }
+        foreach (PenilaianService::antreanKlarifikasi($pid) as $k) {
+            $out[] = ['kunci' => 'klar:' . $k['id'], 'tipe' => 'klar', 'id' => (int) $k['temuan_id'], 'nama' => $k['satpam'], 'judul' => $k['kode'] . ' · ' . $k['nama'], 'detail' => '“' . mb_substr($k['narasi'], 0, 140) . '”',
+                'poin' => (float) $k['poin_efektif'], 'kode' => $k['kode'], 'waktu' => $k['diajukan_at']];
+        }
+        foreach (SanksiService::ringkasan($pid)['rekomendasi'] as $r) {
+            $out[] = ['kunci' => 'sp:' . $r['pengguna_id'] . ':' . $r['tingkat'] . ':' . implode('-', $r['temuan_ids']) . ':' . ($r['periode_penilaian'] ?? ''), 'tipe' => 'sp', 'id' => $r['pengguna_id'], 'nama' => $r['nama'],
+                'judul' => $r['label'] . ($r['potongan_gaji_persen'] ? ' + potong gaji ' . $r['potongan_gaji_persen'] . '%' : ''), 'detail' => implode(' · ', $r['alasan']), 'rek' => $r, 'waktu' => $now];
+        }
+        foreach ($db->query("SELECT k.id,k.jenis,k.narasi,k.dibuat_at,k.tertunda,u.nama_lengkap AS nama FROM kendala k JOIN pengguna u ON u.id=k.pengguna_id WHERE k.proyek_id=? AND k.dibatalkan_at IS NULL AND k.manual=0 AND k.dibuat_at >= ? ORDER BY k.id DESC LIMIT 20",
+            [$pid, ClockService::plus($now, '-48 hours')])->getResultArray() as $k) {
+            $out[] = ['kunci' => 'kendala:' . $k['id'], 'tipe' => 'kendala', 'id' => (int) $k['id'], 'nama' => $k['nama'], 'judul' => mb_substr($k['narasi'], 0, 80),
+                'detail' => ['HP_MATI' => 'HP mati', 'SINYAL' => 'Sinyal', 'MENANGANI_KEJADIAN' => 'Menangani kejadian', 'SAKIT' => 'Sakit', 'LAINNYA' => 'Lainnya'][$k['jenis']] . ' · ' . substr($k['dibuat_at'], 5, 11) . ($k['tertunda'] ? ' · tertunda' : ''), 'waktu' => $k['dibuat_at']];
+        }
+        foreach (PresenceService::bertugas($pid) as $b) {
+            if ($b['selesai_at'] < $now) {
+                $out[] = ['kunci' => 'pulang:' . $b['jadwal_id'], 'tipe' => 'hadir', 'id' => (int) $b['jadwal_id'], 'nama' => $b['nama'], 'judul' => 'shift selesai, belum absen pulang',
+                    'detail' => 'Shift ' . $b['kode_shift'] . ' selesai ' . substr($b['selesai_at'], 11, 5), 'jadwal_id' => (int) $b['jadwal_id'], 'waktu' => $b['selesai_at']];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Kehadiran 7 hari terakhir (tanggal mulai shift): tepat waktu, terlambat, mangkir + perbandingan 7 hari sebelumnya. */
+    private function kehadiranMinggu(int $pid, string $now): array
+    {
+        $hari = ClockService::parse(substr($now, 0, 10) . ' 12:00:00');
+        $hit = function (string $a, string $b) use ($pid, $now) {
+            return db_connect()->query(
+                "SELECT j.tanggal, SUM(am.status_waktu='TEPAT_WAKTU') tepat, SUM(am.status_waktu IN ('TERLAMBAT','TERLAMBAT_RINGAN')) telat, SUM(j.status='MANGKIR') mangkir
+                 FROM jadwal j LEFT JOIN absensi am ON am.jadwal_id=j.id AND am.jenis='MASUK' AND am.dibatalkan_at IS NULL
+                 WHERE j.proyek_id=? AND j.kode_shift<>'OFF' AND j.status<>'DIBATALKAN' AND j.tanggal BETWEEN ? AND ? AND j.mulai_at <= ? GROUP BY j.tanggal",
+                [$pid, $a, $b, $now]
+            )->getResultArray();
+        };
+        $dari = $hari->modify('-6 days')->format('Y-m-d');
+        $per = array_column($hit($dari, $hari->format('Y-m-d')), null, 'tanggal');
+        $nama = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+        $hasil = [];
+        $tot = ['tepat' => 0, 'n' => 0];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = $hari->modify("-{$i} days");
+            $r = $per[$d->format('Y-m-d')] ?? [];
+            $x = ['tanggal' => $d->format('Y-m-d'), 'hari' => $nama[(int) $d->format('w')], 'tepat' => (int) ($r['tepat'] ?? 0), 'telat' => (int) ($r['telat'] ?? 0), 'mangkir' => (int) ($r['mangkir'] ?? 0)];
+            $hasil[] = $x;
+            $tot['tepat'] += $x['tepat'];
+            $tot['n'] += $x['tepat'] + $x['telat'] + $x['mangkir'];
+        }
+        $lalu = $hit($hari->modify('-13 days')->format('Y-m-d'), $hari->modify('-7 days')->format('Y-m-d'));
+        $lt = array_sum(array_column($lalu, 'tepat'));
+        $ln = $lt + array_sum(array_column($lalu, 'telat')) + array_sum(array_column($lalu, 'mangkir'));
+        $persen = $tot['n'] ? round(100 * $tot['tepat'] / $tot['n']) : null;
+
+        return ['hari' => $hasil, 'persen' => $persen, 'delta' => $persen !== null && $ln ? $persen - (int) round(100 * $lt / $ln) : null];
+    }
+
+    /** Ringkasan hari ini (tanggal WIB): laporan masuk, cek kehadiran direspons, data tertunda. */
+    private function hariIni(int $pid, string $now): array
+    {
+        $db = db_connect();
+        $tgl = substr($now, 0, 10);
+        $s = $db->query("SELECT SUM(status IN ('TEPAT_WAKTU','TERLAMBAT')) masuk, SUM(status<>'MENUNGGU' OR batas_kirim_at <= ?) jatuh_tempo FROM slot_laporan WHERE proyek_id=? AND DATE(jam_lapor)=?", [$now, $pid, $tgl])->getRowArray();
+        $c = $db->query("SELECT SUM(status='DIRESPONS') ok, SUM(status IN ('DIRESPONS','TERLEWAT')) n FROM cek_kehadiran_target WHERE proyek_id=? AND DATE(dikirim_at)=?", [$pid, $tgl])->getRowArray();
+        $t = (int) $db->query('SELECT (SELECT COUNT(*) FROM laporan WHERE proyek_id=? AND tertunda=1 AND DATE(diterima_server_at)=?) + (SELECT COUNT(*) FROM kendala WHERE proyek_id=? AND tertunda=1 AND DATE(diterima_server_at)=?) n', [$pid, $tgl, $pid, $tgl])->getRow()->n;
+
+        return ['laporan_masuk' => (int) ($s['masuk'] ?? 0), 'laporan_jatuh_tempo' => (int) ($s['jatuh_tempo'] ?? 0), 'cek_ok' => (int) ($c['ok'] ?? 0), 'cek_n' => (int) ($c['n'] ?? 0), 'tertunda' => $t];
     }
 
     // ---- Jadwal
@@ -280,10 +384,7 @@ class AdminController extends ApiController
             if (! $r) {
                 throw new BusinessException('TIDAK_ADA', 'Item tinjauan tidak ditemukan / sudah diputuskan.', 404);
             }
-            $catatan = trim((string) ($in['catatan'] ?? ''));
-            if ($k === 'TEMUAN' && mb_strlen($catatan) < 5) {
-                throw new BusinessException('CATATAN_WAJIB', 'Tulis alasan menjadikan temuan (minimal 5 karakter).', 422);
-            }
+            $catatan = trim((string) ($in['catatan'] ?? '')); // opsional
             $upd = ['tinjauan_status' => $k === 'TERIMA' ? 'DITERIMA' : 'DIJADIKAN_TEMUAN'];
             if ($tabel === 'absensi') {
                 $upd += ['ditinjau_oleh' => Ctx::uid(), 'ditinjau_at' => ClockService::fmt(), 'catatan_tinjauan' => mb_substr($catatan, 0, 255)];
@@ -297,7 +398,7 @@ class AdminController extends ApiController
                     $waktu = $r['waktu_server'] ?? $r['mulai_at'] ?? $r['respons_at'] ?? $r['dikirim_at'] ?? ClockService::fmt();
                     $temuanId = PenilaianService::catat($this->proyek(), (int) $r['pengguna_id'], $kode, $waktu, [
                         'rujukan_tipe' => $tabel, 'rujukan_id' => $id, 'jadwal_id' => isset($r['jadwal_id']) ? (int) $r['jadwal_id'] : null,
-                        'narasi' => $catatan, 'oleh' => Ctx::uid(), 'sumber_bukti' => 'DATA_APLIKASI', 'dedupe' => 'tinjau:' . $tabel . ':' . $id,
+                        'narasi' => $catatan ?: null, 'oleh' => Ctx::uid(), 'sumber_bukti' => 'DATA_APLIKASI', 'dedupe' => 'tinjau:' . $tabel . ':' . $id,
                     ]);
                 }
                 AuditService::log('TINJAUAN_' . $k, $tabel, $id, ['tinjauan_status' => 'MENUNGGU'], $upd + ['temuan_id' => $temuanId], $catatan ?: null);

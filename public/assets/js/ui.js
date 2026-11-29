@@ -33,18 +33,22 @@
   /* ---------- dialog & toast (pengganti confirm/prompt/alert) ---------- */
   document.addEventListener('alpine:init', () => {
     Alpine.store('dlg', {
-      buka: false, tipe: 'confirm', judul: '', pesan: '', nilai: '', label: '', ya: 'Ya', tidak: 'Batal', bahaya: false, min: 0, multiline: false, _res: null,
-      _mulai(o) { Object.assign(this, { judul: '', pesan: '', nilai: '', label: '', ya: 'Ya', tidak: 'Batal', bahaya: false, min: 0, multiline: false }, o); this.buka = true; return new Promise((r) => (this._res = r)); },
+      buka: false, tipe: 'confirm', judul: '', pesan: '', nilai: '', label: '', ya: 'Ya', tidak: 'Batal', bahaya: false, min: 0, multiline: false, pilihan: [], _res: null,
+      _mulai(o) { Object.assign(this, { judul: '', pesan: '', nilai: '', label: '', ya: 'Ya', tidak: 'Batal', bahaya: false, min: 0, multiline: false, pilihan: [] }, o); this.buka = true; return new Promise((r) => (this._res = r)); },
+      /** Catatan sekali ketuk: ketuk lagi untuk menghapus. */
+      pilih(p) { this.nilai = this.nilai.trim() === p ? '' : p; },
       konfirmasi(o) { return this._mulai({ ...o, tipe: 'confirm' }); },
       isian(o) { return this._mulai({ ...o, tipe: 'prompt' }); },
       selesai(v) { this.buka = false; const r = this._res; this._res = null; r && r(v); },
       get valid() { return this.tipe === 'confirm' || this.nilai.trim().length >= this.min; },
     });
     Alpine.store('toast', {
-      pesan: '', tipe: 'ok', _t: null,
-      tampil(m, t = 'ok', ms = 4500) { this.pesan = m; this.tipe = t; clearTimeout(this._t); this._t = setTimeout(() => (this.pesan = ''), ms); },
+      pesan: '', tipe: 'ok', aksi: null, _t: null,
+      /** aksi = { label, fn } → tombol di dalam toast (mis. "Urungkan"). */
+      tampil(m, t = 'ok', ms = 4500, aksi = null) { this.pesan = m; this.tipe = t; this.aksi = aksi; clearTimeout(this._t); this._t = setTimeout(() => { this.pesan = ''; this.aksi = null; }, ms); },
+      jalankan() { const a = this.aksi; this.pesan = ''; this.aksi = null; clearTimeout(this._t); a && a.fn(); },
     });
-    UG.toast = (m, t, ms) => Alpine.store('toast').tampil(m, t, ms);
+    UG.toast = (m, t, ms, aksi) => Alpine.store('toast').tampil(m, t, ms, aksi);
     UG.konfirmasi = (o) => Alpine.store('dlg').konfirmasi(o);
     UG.isian = (o) => Alpine.store('dlg').isian(o);
   });

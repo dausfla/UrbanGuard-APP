@@ -242,7 +242,14 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <section id="admin">
 <h2>4. Panduan Superadmin — memantau</h2>
-<p class="lead">Hanya ada dua peran: <b>Satpam</b> dan <b>Superadmin</b>. Superadmin membuka alamat aplikasi, login, dan otomatis masuk panel. Di laptop menu ada di kiri; di HP ada di bawah (tombol <b>Menu</b> untuk yang lain).</p>
+<p class="lead">Hanya ada dua peran: <b>Satpam</b> dan <b>Superadmin</b>. Superadmin membuka alamat aplikasi, login, dan otomatis masuk panel. Di laptop menu ada di kiri; di HP ada di bawah. Ganti tampilan terang/gelap lewat ikon di navbar atas.</p>
+<div class="tw"><table class="gl"><tr><th>Menu</th><th>Isi (sub-menu di atas konten)</th></tr>
+<tr><td><b>Beranda</b></td><td><b>Perlu tindakan</b> (tinjauan, klarifikasi, rekomendasi SP, kendala, shift selesai belum pulang — langsung Terima / Jadikan temuan / Putuskan dari sini, plus <b>Terima yang wajar</b> untuk di luar area ≤ 300 m), Bertugas sekarang, Kehadiran 7 hari, Hari ini, Terbaik periode, Nilai satpam, Jadwal laporan.</td></tr>
+<tr><td><b>Kinerja</b></td><td>Penilaian · Sanksi &amp; SP · Tinjauan</td></tr>
+<tr><td><b>Bukti</b></td><td>Riwayat · Foto per Unit · Cek Kehadiran</td></tr>
+<tr><td><b>Tim</b></td><td>Jadwal · Pengguna</td></tr>
+<tr><td><b>Atur</b></td><td>Rute &amp; Unit · Katalog Temuan · Pengaturan</td></tr></table></div>
+<p class="sm">Kolom <b>Cari satpam atau menu</b> di navbar (laptop) langsung membuka menu atau rincian nilai satpam. Tangkapan layar di panduan ini masih tampilan lama; letak tombol di tiap menu tetap sama.</p>
 
 <h3>4.1 Dashboard — memantau secara langsung</h3>
 <div class="step"><div>
@@ -290,6 +297,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <li><b>Catat temuan</b> (manual): pilih satpam, jenis temuan (katalog §13.3), waktu kejadian, <b>sumber bukti</b> (data aplikasi, aduan penghuni, kesaksian manajemen, CCTV, WhatsApp, buku paket/tamu, saksi lain), uraian, dan lampiran foto/tangkapan layar bila ada.</li>
 <li><b>Klarifikasi menunggu keputusan</b> tampil di atas rekap. Tekan <b>Putuskan</b>: <b>Tetap</b>, <b>Kurangi</b> (isi poin baru), atau <b>Batalkan</b> — wajib alasan tertulis, tercatat permanen.</li>
 <li>Klik baris satpam untuk <b>rincian</b>: semua temuan, klarifikasi, keputusan, dan bukti.</li>
+<li><b>Kembalikan ke 100</b> (di rincian satpam): semua temuan berpoin satpam itu pada periode terbuka dibatalkan sekaligus. Temuannya tetap tercatat (status Dibatalkan) dan bisa <b>diurungkan</b> lewat tombol di notifikasi atau di rincian.</li>
+<li><b>Catatan/alasan Superadmin opsional</b> di semua tempat (temuan, keputusan, tinjauan, riwayat, SP, jadwal, reset HP, buka absen pulang). Ada pilihan catatan sekali ketuk. Bila dikosongkan, jejak tetap tercatat dengan teks "Tanpa catatan".</li>
 <li><b>Tutup buku</b> (setelah tanggal 25 lewat dan semua klarifikasi diputuskan): nilai akhir, kategori, dan peringkat disimpan; temuan periode itu terkunci.</li>
 <li><b>Ekspor Excel</b>: rekap kinerja periode yang dipilih (3 sheet: <b>Rekap Kinerja</b> per satpam: nilai, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut; <b>Temuan</b>; <b>SP &amp; Teguran</b>).</li></ul>
 <div class="callout info"><b class="k">Masa adaptasi</b><span>Bila <b>Pengaturan → penilaian.masa_adaptasi_sampai</b> diisi, temuan sampai tanggal itu tetap tercatat tetapi <b>0 poin</b>.</span></div></div></div>

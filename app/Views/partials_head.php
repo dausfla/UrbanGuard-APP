@@ -12,6 +12,6 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/ug-192-any.png">
 <link rel="apple-touch-icon" href="/icons/ug-192-any.png">
-<link rel="stylesheet" href="/assets/css/ug.css">
+<link rel="stylesheet" href="<?= aset('/assets/css/ug.css') ?>">
 <script>/* tema sebelum render pertama (cegah kilat putih saat malam) */
 (function(){try{var m=localStorage.getItem('ug_tema')||'auto',j=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Jakarta'})).getHours(),d=m==='dark'||(m==='auto'&&(j>=18||j<6||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)));document.documentElement.dataset.theme=d?'dark':'light'}catch(e){}})();</script>

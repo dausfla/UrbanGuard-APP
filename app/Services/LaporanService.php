@@ -50,8 +50,8 @@ class LaporanService
         $db->table('kendala')->insert(['proyek_id' => Ctx::$proyekId, 'pengguna_id' => Ctx::uid(), 'jadwal_id' => $j['id'] ?? null, 'slot_laporan_id' => $slotId, 'jenis' => $jenis, 'narasi' => $narasi, 'dibuat_at' => $now,
             'tertunda' => $tt['tertunda'] ? 1 : 0, 'diterima_server_at' => $tt['tertunda'] ? $tt['diterima'] : null, 'klien_uuid' => $uuid]);
         $id = (int) $db->insertID();
-        $tunda = $tt['tertunda'] ? ' [dibuat ' . substr($now, 11, 5) . ', tertunda ' . TertundaService::teksSelisih($tt['selisih_detik']) . ']' : '';
-        NotifikasiService::kirim((int) Ctx::$proyekId, NotifikasiService::adminIds((int) Ctx::$proyekId), 'KENDALA', 'Kendala dilaporkan', Ctx::$user['nama_lengkap'] . " ($jenis): " . mb_substr($narasi, 0, 140) . $tunda, ['url' => '/admin#riwayat']);
+        $tunda = $tt['tertunda'] ? ' (ditulis ' . NotifikasiService::jam($now) . ' tanpa sinyal, tertunda ' . TertundaService::teksSelisih($tt['selisih_detik']) . ')' : '';
+        NotifikasiService::kirim((int) Ctx::$proyekId, NotifikasiService::adminIds((int) Ctx::$proyekId), 'KENDALA', 'Kendala dari ' . Ctx::$user['nama_lengkap'], ['HP_MATI' => 'HP mati', 'SINYAL' => 'Sinyal', 'MENANGANI_KEJADIAN' => 'Menangani kejadian', 'SAKIT' => 'Sakit', 'LAINNYA' => 'Lainnya'][$jenis] . ': ' . mb_substr($narasi, 0, 140) . $tunda, ['url' => '/admin#riwayat']);
 
         return ['id' => $id, 'dibuat_at' => $now];
     }

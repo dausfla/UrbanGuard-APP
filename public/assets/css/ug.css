@@ -233,7 +233,7 @@ button,.btn,.btn-giant,.chip,.nav-b,.list-row,.set-row,.topbar,.adm-top,.pill,.s
 button,a,label,[role=switch],.chip,.c{touch-action:manipulation}
 img{-webkit-touch-callout:none}
 html{overscroll-behavior-y:none}
-.nav-b{background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px)}
+.nav-b{background:var(--surface);background:color-mix(in srgb,var(--surface) 86%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px)}
 /* tombol navigasi bawah TIDAK boleh bergerak/berubah ukuran saat ditekan: umpan balik hanya warna */
 .nav-b button,.nav-b button svg{transform:none!important;transition:color .15s ease,opacity .15s ease}
 .nav-b button:active{opacity:.65}
@@ -340,3 +340,4 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 @keyframes ug-tugas{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes ug-denyut-cincin{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primary) 45%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.tugas-list li,.tugas-list li.aktif .no{animation:none}.tugas-progres i{transition:none}}
+.notif-item{display:flex;flex-direction:column;gap:4px}.notif-item.penting{box-shadow:inset 3px 0 0 var(--bad)}

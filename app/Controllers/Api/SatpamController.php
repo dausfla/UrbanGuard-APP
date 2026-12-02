@@ -152,10 +152,17 @@ class SatpamController extends ApiController
     {
         return $this->run(function () {
             $db = db_connect();
-            $rows = $db->query('SELECT id,tipe,judul,isi,data_json,prioritas,dibuat_at,dibaca_at FROM notifikasi WHERE pengguna_id=? ORDER BY id DESC LIMIT 40', [Ctx::uid()])->getResultArray();
+            \App\Services\NotifikasiService::bersihkanLama($this->proyek(), Ctx::uid()); // tidak menumpuk: > 14 hari dihapus
+            $rows = $db->query('SELECT id,tipe,judul,isi,data_json,prioritas,dibuat_at,dibaca_at FROM notifikasi WHERE pengguna_id=? ORDER BY id DESC LIMIT 30', [Ctx::uid()])->getResultArray();
 
             return $this->ok(['belum_dibaca' => $db->table('notifikasi')->where(['pengguna_id' => Ctx::uid(), 'dibaca_at' => null])->countAllResults(), 'daftar' => $rows]);
         });
+    }
+
+    /** "Bersihkan notifikasi": satpam menghapus semua notifikasinya sendiri. */
+    public function notifikasiBersihkan()
+    {
+        return $this->run(fn () => $this->ok(['dihapus' => \App\Services\NotifikasiService::bersihkan($this->proyek(), Ctx::uid())]));
     }
 
     public function notifikasiBaca()

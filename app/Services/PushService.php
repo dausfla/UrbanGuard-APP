@@ -25,6 +25,8 @@ class PushService
             return 0;
         }
         $db   = db_connect();
+        // Push yang tertahan lebih dari 30 menit tidak dikirim belakangan (mis. cek kehadiran yang sudah lewat).
+        $db->query("UPDATE notifikasi SET push_status='KEDALUWARSA' WHERE push_status='ANTRE' AND dibuat_at < ?", [ClockService::plus(ClockService::fmt(), '-30 minutes')]);
         $rows = $db->table('notifikasi')->where('push_status', 'ANTRE')->orderBy('id')->get($batas)->getResultArray();
         if (! $rows) {
             return 0;
@@ -39,7 +41,7 @@ class PushService
 
             return 0;
         }
-        $peta = []; // endpoint => [notif_id, sub_id]
+        $peta = []; // endpoint => antrean [notif_id, sub_id] (satu endpoint bisa menerima beberapa notifikasi)
         foreach ($rows as $n) {
             $subs = $db->table('push_subscription')->where(['pengguna_id' => $n['pengguna_id'], 'aktif' => 1])->get()->getResultArray();
             if (! $subs) {
@@ -50,17 +52,19 @@ class PushService
             $payload = json_encode(['title' => $n['judul'], 'body' => $n['isi'], 'tag' => $n['kunci_ganti'] ?: 'n' . $n['id'],
                 'tipe' => $n['tipe'], 'prioritas' => $n['prioritas'], 'data' => $n['data_json'] ? json_decode($n['data_json'], true) : null]);
             foreach ($subs as $s) {
-                $peta[$s['endpoint']] = [$n['id'], $s['id']];
+                $peta[$s['endpoint']][] = [$n['id'], $s['id']];
                 $wp->queueNotification(Subscription::create(['endpoint' => $s['endpoint'], 'publicKey' => $s['p256dh'], 'authToken' => $s['auth']]), $payload);
             }
         }
         $terkirim = 0;
         $status   = []; // notif_id => TERKIRIM|GAGAL
-        foreach ($peta as [$nid]) {
-            $status[$nid] ??= 'TERKIRIM';
+        foreach ($peta as $antre) {
+            foreach ($antre as [$nid]) {
+                $status[$nid] ??= 'TERKIRIM';
+            }
         }
         foreach ($wp->flush() as $rep) {
-            [$nid, $sid] = $peta[$rep->getEndpoint()] ?? [null, null];
+            [$nid, $sid] = isset($peta[$rep->getEndpoint()]) ? (array_shift($peta[$rep->getEndpoint()]) ?? [null, null]) : [null, null];
             if ($nid === null) {
                 continue;
             }

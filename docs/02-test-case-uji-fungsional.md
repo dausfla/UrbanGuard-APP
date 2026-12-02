@@ -204,6 +204,10 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | S-04 | Panel admin: sidebar & menu HP. | Tidak ada lagi item "Tampilan"; ganti tema lewat ikon matahari/bulan di navbar atas (semua ukuran layar). | |
 | S-06 | Panel admin baru: menu **Beranda · Kinerja · Bukti · Tim · Atur**, sub-menu di atas konten. Coba di HP & laptop, terang & gelap. | Tidak ada elemen bertumpuk; navigasi bawah tidak menutupi konten paling bawah; kartu muncul dengan animasi halus. | |
 | S-07 | Beranda → **Perlu tindakan**: Terima / Jadikan temuan / Batalkan poin / Tetap / Catat SP / Tandai dibaca. | Item hilang dengan animasi dan data diperbarui; "Terima yang wajar" menerima semua absen/cek di luar area ≤ 300 m sekaligus. | |
+| S-08 | Satpam absen dari luar pos (mis. 400 m). | Absen tercatat biasa, **tanpa** pesan "di luar area" di HP, tidak masuk Antrean Tinjauan. Superadmin → Riwayat → Absensi → **Detail**: foto masuk/pulang, jarak dari Pos 1, tombol Google Maps. | |
+| S-09 | Satpam → Notifikasi → **Bersihkan**. Superadmin → Tim → Pengguna → **Bersihkan notifikasi satpam** / detail satpam → Bersihkan. | Daftar kosong; jumlah notifikasi di detail satpam jadi 0. Teks notifikasi pendek & jelas (tanpa "â‰¤" / kode T-xx di depan). | |
+| S-10 | Tinjauan → **Jadikan temuan** → tekan **Urungkan** di toast. Ulangi untuk Picu cek kehadiran, Batalkan SP, Nonaktifkan akun. | Aksi langsung jalan tanpa dialog; Urungkan mengembalikan keadaan (temuan batal, notifikasi satpam ditarik). | |
+| S-11 | HP Android (Chrome) → Pengaturan → **Aktifkan notifikasi**, lalu picu cek kehadiran dari panel. | Notifikasi push muncul walau aplikasi tertutup. iPhone: hanya lewat Safari → Tambahkan ke Layar Utama. | |
 | S-05 | Buka `/mockup/admin` (terang & gelap). | Mockup tampilan baru: Perlu tindakan, Bertugas sekarang, Kehadiran 7 hari, Hari ini, Terbaik, Nilai satpam. | |
 
 ## N. Navigasi bawah

@@ -130,9 +130,14 @@
   UG.push = {
     didukung: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
     status: () => (UG.push.didukung() ? Notification.permission : 'unsupported'),
+    iphone: () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
+    /** Saran bila push tidak didukung (iPhone: hanya lewat Safari + Tambahkan ke Layar Utama, iOS 16.4+). */
+    saran: () => (UG.push.iphone()
+      ? 'Di iPhone: buka alamat ini di Safari → tombol Bagikan → Tambahkan ke Layar Utama, lalu buka aplikasi dari ikon itu.'
+      : 'Gunakan Google Chrome versi terbaru di Android.'),
     async aktifkan(vapid, subscribeUrl) {
-      if (!UG.push.didukung()) throw { pesan: 'Peramban ini tidak mendukung notifikasi push.' };
-      if (!vapid) throw { pesan: 'Notifikasi push belum dikonfigurasi di server.' };
+      if (!UG.push.didukung()) throw { pesan: 'Notifikasi belum bisa di peramban ini. ' + UG.push.saran() };
+      if (!vapid) throw { pesan: 'Notifikasi push sedang tidak tersedia. Hubungi Superadmin.' };
       const izin = await Notification.requestPermission();
       if (izin !== 'granted') throw { pesan: 'Izin notifikasi ditolak. Aktifkan lewat pengaturan Chrome.' };
       const reg = await navigator.serviceWorker.ready;

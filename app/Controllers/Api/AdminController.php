@@ -155,6 +155,35 @@ class AdminController extends ApiController
         return ['laporan_masuk' => (int) ($s['masuk'] ?? 0), 'laporan_jatuh_tempo' => (int) ($s['jatuh_tempo'] ?? 0), 'cek_ok' => (int) ($c['ok'] ?? 0), 'cek_n' => (int) ($c['n'] ?? 0), 'tertunda' => $t];
     }
 
+    /** Detail absensi satu shift: foto absen masuk & pulang, jam, status, lokasi (jarak dari Pos 1, Google Maps), cek kehadiran. */
+    public function absensiDetail(int $jadwalId)
+    {
+        return $this->run(function () use ($jadwalId) {
+            $db = db_connect();
+            $pid = $this->proyek();
+            $j = $db->query("SELECT j.id, j.tanggal, j.kode_shift, j.status, j.mulai_at, j.selesai_at, u.id AS pengguna_id, u.nama_lengkap AS nama, p.kode AS pos_kode, p.nama AS pos_nama
+                             FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id LEFT JOIN pos p ON p.id=j.pos_id WHERE j.id=? AND j.proyek_id=?", [$jadwalId, $pid])->getRowArray()
+                ?? throw new BusinessException('TIDAK_ADA', 'Jadwal tidak ditemukan.', 404);
+            $pr = $db->table('proyek')->select('pusat_lat,pusat_lng,radius_m')->where('id', $pid)->get()->getRowArray();
+            $absen = [];
+            foreach ($db->query("SELECT a.id, a.jenis, a.waktu_server, a.status_waktu, a.menit_terlambat, a.berkas_id, a.lat, a.lng, a.akurasi_m, a.jarak_m, a.manual, a.dikoreksi_at,
+                                        b.klien_diambil_at, b.tertunda, b.dihapus_at AS berkas_dihapus
+                                 FROM absensi a LEFT JOIN berkas b ON b.id=a.berkas_id WHERE a.jadwal_id=? AND a.dibatalkan_at IS NULL ORDER BY a.waktu_server", [$jadwalId])->getResultArray() as $a) {
+                $absen[strtolower($a['jenis'])] = [
+                    'id' => (int) $a['id'], 'waktu' => $a['waktu_server'], 'status_waktu' => $a['status_waktu'], 'menit_terlambat' => (int) $a['menit_terlambat'],
+                    'berkas_id' => $a['berkas_id'] && ! $a['berkas_dihapus'] ? (int) $a['berkas_id'] : null, 'manual' => (bool) $a['manual'], 'dikoreksi_at' => $a['dikoreksi_at'],
+                    'lat' => $a['lat'] !== null ? (float) $a['lat'] : null, 'lng' => $a['lng'] !== null ? (float) $a['lng'] : null,
+                    'akurasi_m' => $a['akurasi_m'] !== null ? (int) round((float) $a['akurasi_m']) : null, 'jarak_m' => $a['jarak_m'] !== null ? (int) $a['jarak_m'] : null,
+                ];
+            }
+            $cek = $db->query("SELECT t.id, c.pemicu, t.status, t.dikirim_at, t.respons_at, t.lama_respons_detik, t.berkas_id, t.lat, t.lng, t.akurasi_m, t.jarak_m
+                               FROM cek_kehadiran_target t JOIN cek_kehadiran c ON c.id=t.cek_id WHERE t.jadwal_id=? ORDER BY t.dikirim_at", [$jadwalId])->getResultArray();
+
+            return $this->ok(['jadwal' => $j, 'masuk' => $absen['masuk'] ?? null, 'pulang' => $absen['pulang'] ?? null, 'cek' => $cek,
+                'pos1' => $pr && $pr['pusat_lat'] !== null ? ['lat' => (float) $pr['pusat_lat'], 'lng' => (float) $pr['pusat_lng'], 'radius_m' => (int) $pr['radius_m']] : null]);
+        });
+    }
+
     // ---- Jadwal
     public function jadwal()
     {
@@ -400,6 +429,46 @@ class AdminController extends ApiController
                 return ['id' => $id, 'tinjauan_status' => $upd['tinjauan_status'], 'temuan_id' => $temuanId];
             }));
         });
+    }
+
+    /** Urungkan keputusan tinjauan (Terima / Jadikan temuan): kembali ke antrean; temuan yang terbentuk dibatalkan & notifikasinya ditarik. */
+    public function tinjauanUrungkan(string $tipe, int $id)
+    {
+        return $this->run(function () use ($tipe, $id) {
+            $tabel = ['absensi' => 'absensi', 'patroli' => 'patroli', 'cek' => 'cek_kehadiran_target'][$tipe] ?? throw new BusinessException('TIPE', 'Tipe tidak dikenal.', 404);
+            $pid = $this->proyek();
+            $r = db_connect()->table($tabel)->where(['id' => $id, 'proyek_id' => $pid])->whereIn('tinjauan_status', ['DITERIMA', 'DIJADIKAN_TEMUAN'])->get()->getRowArray()
+                ?? throw new BusinessException('TIDAK_ADA', 'Keputusan tinjauan tidak ditemukan.', 404);
+
+            return $this->ok(Tx::run(function ($db) use ($tabel, $id, $r, $pid) {
+                if ($r['tinjauan_status'] === 'DIJADIKAN_TEMUAN') {
+                    $t = $db->table('temuan')->where(['dedupe_key' => 'tinjau:' . $tabel . ':' . $id])->where('status !=', 'DIBATALKAN')->get()->getRowArray();
+                    if ($t) {
+                        if ($db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'pengguna_id' => $t['pengguna_id'], 'periode' => $t['periode'], 'status' => 'DITUTUP'])->countAllResults()) {
+                            throw new BusinessException('PERIODE_DITUTUP', 'Periode penilaian sudah ditutup; temuan tidak bisa diurungkan.', 409);
+                        }
+                        // dedupe dilepas agar "Jadikan temuan" berikutnya membuat temuan baru
+                        $db->table('temuan')->where('id', $t['id'])->update(['status' => 'DIBATALKAN', 'poin_efektif' => 0, 'dedupe_key' => mb_substr($t['dedupe_key'] . ':urung:' . $t['id'], 0, 120)]);
+                        $db->table('keputusan_temuan')->insert(['proyek_id' => $pid, 'temuan_id' => $t['id'], 'tipe' => 'KEPUTUSAN', 'aksi' => 'BATALKAN', 'poin_sebelum' => $t['poin_efektif'], 'poin_sesudah' => 0,
+                            'alasan' => 'Diurungkan Superadmin', 'oleh' => Ctx::uid(), 'dibuat_at' => ClockService::fmt()]);
+                        $db->query("DELETE FROM notifikasi WHERE pengguna_id=? AND tipe='TEMUAN_BARU' AND JSON_EXTRACT(data_json,'$.temuan_id')=?", [(int) $t['pengguna_id'], (int) $t['id']]);
+                    }
+                }
+                $upd = ['tinjauan_status' => 'MENUNGGU'];
+                if ($tabel === 'absensi') {
+                    $upd += ['ditinjau_oleh' => null, 'ditinjau_at' => null, 'catatan_tinjauan' => null];
+                }
+                $db->table($tabel)->where('id', $id)->update($upd);
+                AuditService::log('TINJAUAN_DIURUNGKAN', $tabel, $id, ['tinjauan_status' => $r['tinjauan_status']], $upd, null, $pid);
+
+                return ['id' => $id, 'tinjauan_status' => 'MENUNGGU'];
+            }));
+        });
+    }
+
+    public function cekBatal(int $cekId)
+    {
+        return $this->run(fn () => $this->ok(CekKehadiranService::batalManual($cekId)));
     }
 
     public function pulangOverride(int $jadwalId)

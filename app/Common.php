@@ -13,3 +13,16 @@
  *
  * @see: https://codeigniter.com/user_guide/extending/common.html
  */
+
+if (! function_exists('aset')) {
+    /**
+     * URL aset statis + penanda versi (waktu ubah berkas). Mencegah HP memakai CSS/JS lama dari cache
+     * (service worker / browser) bersama HTML baru — tiap berkas berubah, URL-nya ikut berubah.
+     */
+    function aset(string $path): string
+    {
+        $f = FCPATH . ltrim($path, '/');
+
+        return $path . (is_file($f) ? '?v=' . filemtime($f) : '');
+    }
+}

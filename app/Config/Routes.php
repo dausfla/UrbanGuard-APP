@@ -36,6 +36,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('notifikasi', 'SatpamController::notifikasi');
         $routes->get('nilai', 'SatpamController::nilai');
         $routes->post('notifikasi/baca', 'SatpamController::notifikasiBaca');
+        $routes->post('notifikasi/bersihkan', 'SatpamController::notifikasiBersihkan');
         $routes->post('push/subscribe', 'SatpamController::pushSubscribe');
     });
 
@@ -74,6 +75,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('sanksi', 'SanksiController::catat');
         $routes->post('sanksi/(:num)/surat', 'SanksiController::surat/$1');
         $routes->post('sanksi/(:num)/batal', 'SanksiController::batal/$1');
+        $routes->post('sanksi/(:num)/pulih', 'SanksiController::pulih/$1');
         $routes->get('ekspor/penilaian', 'AdminController::eksporPenilaian');
         $routes->get('dashboard', 'AdminController::dashboard');
         $routes->get('jadwal', 'AdminController::jadwal');
@@ -81,11 +83,13 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('jadwal/impor', 'AdminController::jadwalImpor');
         $routes->get('jadwal/template', 'AdminController::jadwalTemplate');
         $routes->post('cek-kehadiran', 'AdminController::cekManual');
+        $routes->post('cek-kehadiran/(:num)/batal', 'AdminController::cekBatal/$1');
         $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
         $routes->get('cek-kehadiran/statistik', 'AdminController::cekStatistik');
         $routes->get('foto-unit', 'AdminController::fotoUnit');
         $routes->get('unit', 'AdminController::unitDaftar');
         $routes->get('ekspor/absensi', 'AdminController::eksporAbsensi');
+        $routes->get('absensi/jadwal/(:num)', 'AdminController::absensiDetail/$1');
         $routes->get('riwayat-opsi', 'AdminController::riwayatOpsi');
         $routes->get('riwayat/(:segment)', 'AdminController::riwayat/$1');
         $routes->post('riwayat/(:segment)', 'AdminController::riwayatTambah/$1');
@@ -96,6 +100,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->get('patroli/(:num)', 'AdminController::patroliDetail/$1');
         $routes->get('tinjauan', 'AdminController::tinjauan');
         $routes->post('tinjauan/(:segment)/(:num)', 'AdminController::tinjauanPutus/$1/$2');
+        $routes->post('tinjauan/(:segment)/(:num)/urungkan', 'AdminController::tinjauanUrungkan/$1/$2');
         $routes->post('jadwal/(:num)/pulang-override', 'AdminController::pulangOverride/$1');
     });
 
@@ -107,6 +112,8 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->delete('pengguna/(:num)', 'SuperadminController::penggunaHapus/$1');
         $routes->put('pengguna/(:num)', 'SuperadminController::penggunaUbah/$1');
         $routes->post('pengguna/(:num)/reset-perangkat', 'SuperadminController::perangkatReset/$1');
+        $routes->post('pengguna/(:num)/notifikasi/bersihkan', 'SuperadminController::notifikasiBersihkan/$1');
+        $routes->post('notifikasi/bersihkan', 'SuperadminController::notifikasiBersihkan');
         $routes->get('pengaturan', 'SuperadminController::pengaturan');
         $routes->put('pengaturan', 'SuperadminController::pengaturanSet');
 

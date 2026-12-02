@@ -1,4 +1,5 @@
 -- Migrasi 26 Nov 2026: penilaian kinerja (PRD §13). Aman dijalankan ulang.
+SET NAMES utf8mb4;
 SET @p := (SELECT id FROM proyek WHERE kode='CASA');
 SET @ada := (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='temuan' AND column_name='sumber_bukti');
 SET @q := IF(@ada=0, 'ALTER TABLE temuan ADD COLUMN sumber_bukti VARCHAR(30) NULL AFTER sumber', 'SELECT 1');

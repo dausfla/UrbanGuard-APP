@@ -97,6 +97,28 @@ class CekKehadiranService
         });
     }
 
+    /** Urungkan cek kehadiran MANUAL: target yang belum dijawab dihapus beserta notifikasinya (yang sudah dijawab tetap tercatat). */
+    public static function batalManual(int $cekId): array
+    {
+        $pid = (int) Ctx::$proyekId;
+
+        return Tx::run(function ($db) use ($cekId, $pid) {
+            $c = $db->query('SELECT * FROM cek_kehadiran WHERE id=? AND proyek_id=? FOR UPDATE', [$cekId, $pid])->getRowArray()
+                ?? throw new BusinessException('TIDAK_ADA', 'Cek kehadiran tidak ditemukan.', 404);
+            if ($c['pemicu'] !== 'MANUAL') {
+                throw new BusinessException('BUKAN_MANUAL', 'Hanya cek kehadiran manual yang bisa diurungkan.', 409);
+            }
+            $db->table('cek_kehadiran_target')->where(['cek_id' => $cekId, 'status' => 'MENUNGGU'])->delete();
+            $n = $db->affectedRows();
+            $sisa = $db->table('cek_kehadiran_target')->where('cek_id', $cekId)->countAllResults();
+            $db->table('cek_kehadiran')->where('id', $cekId)->update(['status' => $sisa ? 'SELESAI' : 'DIBATALKAN']);
+            $db->table('notifikasi')->where('kunci_ganti', 'cek:' . $cekId)->delete();
+            AuditService::log('CEK_KEHADIRAN_DIURUNGKAN', 'cek_kehadiran', $cekId, null, ['target_dibatalkan' => $n], null, $pid);
+
+            return ['id' => $cekId, 'dibatalkan' => $n];
+        });
+    }
+
     private static function buatTarget(int $cekId, int $pid, array $o, string $now, int $mnt): void
     {
         $db = db_connect();
@@ -108,7 +130,7 @@ class CekKehadiranService
             'proyek_id' => $pid, 'cek_id' => $cekId, 'pengguna_id' => $o['pengguna_id'], 'jadwal_id' => $o['jadwal_id'], 'pos_id' => $o['pos_id'],
             'status' => 'MENUNGGU', 'dikirim_at' => $now, 'batas_at' => ClockService::plus($now, "+{$mnt} minutes"),
         ]);
-        NotifikasiService::kirim($pid, (int) $o['pengguna_id'], 'CEK_KEHADIRAN', 'CEK KEHADIRAN', "Ambil swafoto sekarang. Batas $mnt menit.", ['url' => '/'], 'TINGGI', 'cek:' . $cekId);
+        NotifikasiService::kirim($pid, (int) $o['pengguna_id'], 'CEK_KEHADIRAN', 'Cek kehadiran', 'Ambil swafoto di aplikasi sebelum ' . NotifikasiService::jam(ClockService::plus($now, "+{$mnt} minutes")) . '.', ['url' => '/'], 'TINGGI', 'cek:' . $cekId);
     }
 
     public static function respons(int $targetId, ?UploadedFile $foto, array $meta): array
@@ -147,7 +169,7 @@ class CekKehadiranService
             ]);
             self::tutupBilaSelesai((int) $t['cek_id']);
             if ($geo['di_luar']) {
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'CEK_DI_LUAR_AREA', 'Cek kehadiran di luar area', Ctx::$user['nama_lengkap'] . ' merespons di luar radius.', ['url' => '/admin#tinjauan']);
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'CEK_DI_LUAR_AREA', 'Cek kehadiran di luar area: ' . Ctx::$user['nama_lengkap'], $geo['jarak'] !== null ? 'Swafoto diambil ' . $geo['jarak'] . ' m dari pos.' : 'Swafoto tanpa lokasi GPS.', ['url' => '/admin#tinjauan']);
             }
 
             return self::ringkas($db->table('cek_kehadiran_target')->where('id', $targetId)->get()->getRowArray());
@@ -255,7 +277,7 @@ class CekKehadiranService
             PenilaianService::catat((int) $t['proyek_id'], (int) $t['pengguna_id'], 'T-20', $t['batas_at'], ['rujukan_tipe' => 'cek_kehadiran_target', 'rujukan_id' => (int) $t['id'], 'jadwal_id' => $t['jadwal_id'] ? (int) $t['jadwal_id'] : null, 'narasi' => 'Tidak merespons cek kehadiran sampai batas ' . substr($t['batas_at'], 11, 5) . '.', 'dedupe' => 'T-20:cek:' . $t['id']]);
             self::tutupBilaSelesai((int) $t['cek_id']);
             NotifikasiService::usangkan('cek:' . $t['cek_id']);
-            NotifikasiService::kirim((int) $t['proyek_id'], NotifikasiService::adminIds((int) $t['proyek_id']), 'CEK_TERLEWAT', 'Cek kehadiran tidak direspons', $t['nama_lengkap'] . ' tidak merespons dalam batas waktu.', ['url' => '/admin#cek'], 'TINGGI');
+            NotifikasiService::kirim((int) $t['proyek_id'], NotifikasiService::adminIds((int) $t['proyek_id']), 'CEK_TERLEWAT', 'Cek kehadiran tidak dijawab', $t['nama_lengkap'] . ' tidak swafoto sampai ' . NotifikasiService::jam($t['batas_at']) . '.', ['url' => '/admin#cek'], 'TINGGI');
             $lewat++;
         }
 

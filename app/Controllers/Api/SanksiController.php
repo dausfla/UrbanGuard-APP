@@ -22,6 +22,11 @@ class SanksiController extends ApiController
         return $this->run(fn () => $this->ok(SanksiService::unggahSurat($this->proyek(), $id, $this->request->getFile('surat'))));
     }
 
+    public function pulih(int $id)
+    {
+        return $this->run(fn () => $this->ok(SanksiService::pulih($this->proyek(), $id)));
+    }
+
     public function batal(int $id)
     {
         return $this->run(fn () => $this->ok(SanksiService::batal($this->proyek(), $id, (string) ($this->in()['alasan'] ?? ''))));

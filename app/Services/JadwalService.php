@@ -95,7 +95,7 @@ class JadwalService
             }
             if ($ada) {
                 AuditService::log('JADWAL_DIUBAH', 'jadwal', $id, ['kode' => $ada['kode_shift']], ['kode' => $kode], $alasan, $proyekId);
-                NotifikasiService::kirim($proyekId, $userId, 'JADWAL_BERUBAH', 'Jadwal Anda berubah', "$tanggal: {$ada['kode_shift']} → $kode", ['url' => '/']);
+                NotifikasiService::kirim($proyekId, $userId, 'JADWAL_BERUBAH', 'Jadwal Anda diubah', NotifikasiService::waktu($tanggal . ' 00:00:00', false) . ': ' . NotifikasiService::shift($ada['kode_shift']) . ' → ' . NotifikasiService::shift($kode) . '.', ['url' => '/']);
             }
 
             return ['id' => $id, 'berubah' => true];

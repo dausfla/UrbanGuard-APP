@@ -20,15 +20,13 @@ document.addEventListener('alpine:init', () => {
   const bacaTutup = () => { try { return JSON.parse(localStorage.getItem(LS_TUTUP) || '{}'); } catch { return {}; } };
   /** Catatan sekali ketuk (catatan Superadmin opsional, keputusan PO 29 Nov 2026). */
   const CATATAN = {
-    hapus: ['Data ganda', 'Salah input', 'Uji coba'], pulih: ['Salah hapus', 'Data ternyata benar'],
-    terima: ['GPS HP meleset', 'Dikonfirmasi lisan', 'Wajar'], temuan: ['Tidak ada di lokasi', 'Bukti CCTV', 'Tidak wajar'],
-    batalSp: ['Salah catat', 'Salah orang', 'Dibatalkan manajemen'], reset: ['Ganti HP', 'HP rusak / hilang'],
-    keputusan: ['Bukti cukup', 'Klarifikasi diterima', 'Pelanggaran pertama', 'Salah catat'], kembali: ['Pembinaan selesai', 'Awal yang baru', 'Kebijakan manajemen'],
+    reset: ['Ganti HP', 'HP rusak / hilang'],
+    keputusan: ['Bukti cukup', 'Klarifikasi diterima', 'Pelanggaran pertama', 'Salah catat'],
   };
   const GRUP = { absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
 
   Alpine.data('admin', () => ({
-    UG, CATATAN, GRUP_MENU, FILTER_INBOX, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
+    UG, CATATAN, GRUP_MENU, FILTER_INBOX, ad: null, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
     rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
@@ -69,11 +67,15 @@ document.addEventListener('alpine:init', () => {
     },
     /** Item hilang dengan animasi, lalu data dimuat ulang. */
     async ibSelesai(x, fn) { this.ib.pergi[x.kunci] = true; try { await fn(); } catch (e) { delete this.ib.pergi[x.kunci]; throw e; } setTimeout(() => this.muatDashboard(), 260); },
-    ibTerima(x) { return this.c(() => this.ibSelesai(x, async () => { await UG.api('POST', 'admin/tinjauan/' + x.sub + '/' + x.id, { json: { keputusan: 'TERIMA' } }); this.ok(x.nama + ': diterima.'); })); },
-    async ibTemuan(x) {
-      const c = await UG.isian({ judul: 'Jadikan temuan: ' + x.nama, pesan: x.judul + (x.kode === 'T-05' ? ' → T-05 laporan terlambat (−2).' : (x.sub === 'patroli' ? ' → T-06 (−5).' : ' → T-09 (−5).')), label: 'Catatan (opsional)', pilihan: CATATAN.temuan, ya: 'Jadikan temuan', multiline: true, bahaya: true });
-      if (c === null) return;
-      return this.c(() => this.ibSelesai(x, async () => { await UG.api('POST', 'admin/tinjauan/' + x.sub + '/' + x.id, { json: { keputusan: 'TEMUAN', catatan: c, ...(x.kode ? { kode: x.kode } : {}) } }); this.ok('Temuan tercatat; ' + x.nama + ' diberi tahu.'); }));
+    /** Toast dengan tombol Urungkan (aksi langsung jalan, tanpa dialog). */
+    urung(pesan, fn) { UG.toast(pesan, 'ok', 8000, { label: 'Urungkan', fn: () => this.c(async () => { await fn(); this.ok('Diurungkan.'); }) }); },
+    urungTinjauan(sub, id, selesai) { return async () => { await UG.api('POST', 'admin/tinjauan/' + sub + '/' + id + '/urungkan', { json: {} }); await selesai(); }; },
+    ibTerima(x) { return this.c(() => this.ibSelesai(x, async () => { await UG.api('POST', 'admin/tinjauan/' + x.sub + '/' + x.id, { json: { keputusan: 'TERIMA' } }); this.urung(x.nama + ': diterima.', this.urungTinjauan(x.sub, x.id, () => this.muatDashboard())); })); },
+    ibTemuan(x) {
+      return this.c(() => this.ibSelesai(x, async () => {
+        await UG.api('POST', 'admin/tinjauan/' + x.sub + '/' + x.id, { json: { keputusan: 'TEMUAN', ...(x.kode ? { kode: x.kode } : {}) } });
+        this.urung('Temuan tercatat untuk ' + x.nama + '.', this.urungTinjauan(x.sub, x.id, () => this.muatDashboard()));
+      }));
     },
     ibPutus(x, aksi) { return this.c(() => this.ibSelesai(x, async () => { await UG.api('POST', 'admin/temuan/' + x.id + '/keputusan', { json: { aksi } }); this.ok(aksi === 'BATALKAN' ? 'Poin ' + x.kode + ' ' + x.nama + ' dibatalkan.' : x.kode + ' ' + x.nama + ' tetap berlaku.'); })); },
     ibTutup(x) {
@@ -131,7 +133,13 @@ document.addEventListener('alpine:init', () => {
 
     /* dashboard */
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; }); },
-    async cekManual() { if (!(await UG.konfirmasi({ judul: 'Picu cek kehadiran?', pesan: 'Semua petugas yang sedang bertugas akan diminta swafoto dalam 10 menit.', ya: 'Picu sekarang', bahaya: true }))) return; return this.c(async () => { const r = await UG.api('POST', 'admin/cek-kehadiran', { json: {} }); this.ok('Cek kehadiran dikirim ke ' + r.target + ' petugas (batas ' + UG.clock.jam(r.batas_at) + ').'); this.muatTab(); }); },
+    cekManual() {
+      return this.c(async () => {
+        const r = await UG.api('POST', 'admin/cek-kehadiran', { json: {} });
+        this.urung('Cek kehadiran dikirim ke ' + r.target + ' petugas (batas ' + UG.clock.jam(r.batas_at) + ').', async () => { await UG.api('POST', 'admin/cek-kehadiran/' + r.id + '/batal', { json: {} }); await this.muatTab(); });
+        this.muatTab();
+      });
+    },
 
 
     /* jadwal */
@@ -222,15 +230,19 @@ document.addEventListener('alpine:init', () => {
         f.buka = false; this.ok(f.mode === 'ubah' ? 'Koreksi tersimpan. Nilai lama tetap ada di Jejak.' : 'Data baru tersimpan (manual).'); await this.muatRiwayat();
       });
     },
-    async batalRiwayat(r) {
-      const a = await UG.isian({ judul: 'Hapus data ini?', label: 'Data disembunyikan dari riwayat & temuan berpoinnya dibatalkan. Bisa dipulihkan. Catatan (opsional):', pilihan: CATATAN.hapus, multiline: true, ya: 'Hapus', bahaya: true });
-      if (a === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/batal', { json: { alasan: a } }); this.ok('Data dihapus (dibatalkan). Centang "Tampilkan yang dibatalkan" untuk memulihkan.'); await this.muatRiwayat(); });
+    batalRiwayat(r) {
+      const jenis = this.rw.jenis;
+      return this.c(async () => {
+        await UG.api('POST', 'admin/riwayat/' + jenis + '/' + r.id + '/batal', { json: {} }); await this.muatRiwayat();
+        this.urung('Data dihapus (bisa dipulihkan).', async () => { await UG.api('POST', 'admin/riwayat/' + jenis + '/' + r.id + '/pulih', { json: { alasan: 'Urungkan hapus' } }); await this.muatRiwayat(); });
+      });
     },
-    async pulihRiwayat(r) {
-      const a = await UG.isian({ judul: 'Pulihkan data ini?', label: 'Data tampil lagi & temuan berpoin terkait dibuat ulang. Catatan (opsional):', pilihan: CATATAN.pulih, multiline: true, ya: 'Pulihkan' });
-      if (a === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/pulih', { json: { alasan: a } }); this.ok('Data dipulihkan.'); await this.muatRiwayat(); });
+    pulihRiwayat(r) {
+      const jenis = this.rw.jenis;
+      return this.c(async () => {
+        await UG.api('POST', 'admin/riwayat/' + jenis + '/' + r.id + '/pulih', { json: {} }); await this.muatRiwayat();
+        this.urung('Data dipulihkan.', async () => { await UG.api('POST', 'admin/riwayat/' + jenis + '/' + r.id + '/batal', { json: { alasan: 'Urungkan pulihkan' } }); await this.muatRiwayat(); });
+      });
     },
     jejakRiwayat(r) { return this.c(async () => { this.rw.jejak = { judul: r.nama + ' · ' + r.waktu, data: await UG.api('GET', 'admin/riwayat/' + this.rw.jenis + '/' + r.id + '/jejak') }; }); },
     detailPatroli(id) { return this.c(async () => { this.rw.pat = await UG.api('GET', 'admin/patroli/' + id); }); },
@@ -262,15 +274,12 @@ document.addEventListener('alpine:init', () => {
     /* kembalikan ke 100 (per satpam) */
     get jmlBerpoin() { return (this.nl.detail?.temuan || []).filter((t) => t.status !== 'DIBATALKAN' && t.poin > 0).length; },
     /** Kembalikan ke 100 — dari rincian nilai (tanpa argumen) atau dari tabel Beranda (uid, nama). */
-    async kembalikan100(uid, nama) {
+    kembalikan100(uid, nama) {
       const dariRincian = !uid; const det = this.nl.detail;
       uid = uid || det.pengguna.id; nama = nama || det.pengguna.nama;
       const periode = dariRincian ? (this.nl.periode || '') : (this.d?.nilai?.periode || '');
-      const pesan = dariRincian ? this.jmlBerpoin + ' temuan berpoin periode ' + det.nilai.label + ' dibatalkan sekaligus.' : 'Semua temuan berpoin periode berjalan dibatalkan sekaligus.';
-      const a = await UG.isian({ judul: 'Kembalikan nilai ' + nama + ' ke 100?', pesan: pesan + ' Semuanya tetap tercatat dan bisa diurungkan.', label: 'Catatan (opsional)', pilihan: CATATAN.kembali, ya: 'Kembalikan ke 100' });
-      if (a === null) return;
       return this.c(async () => {
-        const r = await UG.api('POST', 'admin/penilaian/' + uid + '/kembalikan?periode=' + periode, { json: { alasan: a } });
+        const r = await UG.api('POST', 'admin/penilaian/' + uid + '/kembalikan?periode=' + periode, { json: {} });
         await this.segarkanNilai(uid);
         UG.toast('Nilai ' + nama + ' kembali 100 (' + r.jumlah_temuan + ' temuan dibatalkan).', 'ok', 9000, { label: 'Urungkan', fn: () => this.urungkan100(r.pemulihan_id) });
       });
@@ -303,11 +312,11 @@ document.addEventListener('alpine:init', () => {
 
     /* tinjauan */
     muatTinjauan() { return this.c(async () => { this.tj = await UG.api('GET', 'admin/tinjauan'); }); },
-    async putus(tipe, id, k, kode) {
-      const jenis = kode === 'T-05' ? 'T-05 · Laporan terlambat (−2)' : { absensi: 'T-09 · Absen di luar area tidak dapat diterima (−5)', cek: 'T-09 · Di luar area, tidak dapat diterima (−5)', patroli: 'T-06 · Patroli tidak dilakukan semestinya (−5)' }[tipe];
-      const c = await UG.isian({ judul: k === 'TEMUAN' ? 'Jadikan temuan: ' + jenis : 'Terima tinjauan', label: 'Catatan (opsional)', pilihan: k === 'TEMUAN' ? CATATAN.temuan : CATATAN.terima, ya: 'Simpan', multiline: true, bahaya: k === 'TEMUAN' });
-      if (c === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/tinjauan/' + tipe + '/' + id, { json: { keputusan: k, catatan: c, ...(kode ? { kode } : {}) } }); this.ok(k === 'TEMUAN' ? 'Temuan tercatat; satpam diberi tahu.' : 'Keputusan tersimpan.'); this.muatTinjauan(); });
+    putus(tipe, id, k, kode) {
+      return this.c(async () => {
+        await UG.api('POST', 'admin/tinjauan/' + tipe + '/' + id, { json: { keputusan: k, ...(kode ? { kode } : {}) } }); await this.muatTinjauan();
+        this.urung(k === 'TEMUAN' ? 'Temuan tercatat; satpam diberi tahu.' : 'Diterima.', this.urungTinjauan(tipe, id, () => this.muatTinjauan()));
+      });
     },
 
     /* cek kehadiran + statistik (FR-55) */
@@ -347,10 +356,11 @@ document.addEventListener('alpine:init', () => {
       return this.c(async () => { await UG.api('POST', 'admin/sanksi/' + r.id + '/surat', { form: fd }); this.ok('Surat tersimpan.'); await this.muatSanksi(); });
     },
     async lihatSurat(r) { const u = await UG.blobUrl(r.berkas_id); if (u) window.open(u, '_blank'); else this.bad({ pesan: 'Surat tidak dapat dibuka.' }); },
-    async batalSp(r) {
-      const a = await UG.isian({ judul: 'Batalkan ' + r.label + ' ' + r.nama + '?', label: 'Hanya untuk salah catat. Catatan tetap tersimpan sebagai jejak. Catatan (opsional):', pilihan: CATATAN.batalSp, multiline: true, ya: 'Batalkan', bahaya: true });
-      if (a === null) return;
-      return this.c(async () => { await UG.api('POST', 'admin/sanksi/' + r.id + '/batal', { json: { alasan: a } }); this.ok('Catatan dibatalkan.'); await this.muatSanksi(); });
+    batalSp(r) {
+      return this.c(async () => {
+        await UG.api('POST', 'admin/sanksi/' + r.id + '/batal', { json: {} }); await this.muatSanksi();
+        this.urung(r.label + ' ' + r.nama + ' dibatalkan.', async () => { await UG.api('POST', 'admin/sanksi/' + r.id + '/pulih', { json: {} }); await this.muatSanksi(); });
+      });
     },
 
     /* superadmin */
@@ -373,10 +383,27 @@ document.addEventListener('alpine:init', () => {
       if (a === null) return;
       return this.c(async () => { await UG.api('DELETE', 'superadmin/pengguna/' + u.id, { json: { alasan: a } }); this.pd = null; this.ok('Akun dihapus.'); this.muatPengguna(); });
     },
+    /* ---- detail absensi: foto masuk & pulang + lokasi ---- */
+    bukaDetailAbsen(jadwalId) { if (!jadwalId) return; return this.c(async () => { this.ad = await UG.api('GET', 'admin/absensi/jadwal/' + jadwalId); }); },
+    labelStatusAbsen: (m) => ({ TEPAT_WAKTU: 'Tepat waktu', TERLAMBAT_RINGAN: 'Terlambat ' + m.menit_terlambat + ' mnt', TERLAMBAT: 'Terlambat ' + m.menit_terlambat + ' mnt' }[m.status_waktu] || ''),
+    /** Bersihkan notifikasi di aplikasi satpam: satu orang (u) atau semua satpam. */
+    bersihkanNotif(u) {
+      return this.c(async () => {
+        const r = await UG.api('POST', u ? 'superadmin/pengguna/' + u.id + '/notifikasi/bersihkan' : 'superadmin/notifikasi/bersihkan', { json: {} });
+        this.ok(r.dihapus + ' notifikasi dihapus' + (u ? ' dari HP ' + u.nama : ' dari semua satpam') + '.');
+        if (u) await this.segarkanPengguna(u.id);
+      });
+    },
     async resetPerangkat(u) { const a = await UG.isian({ judul: 'Reset HP ' + u.nama, pesan: 'Satpam akan dapat login di HP baru. Sesi di HP lama langsung berakhir.', label: 'Catatan (opsional)', pilihan: CATATAN.reset, ya: 'Reset perangkat', bahaya: true }); if (a === null) return; return this.c(async () => { await UG.api('POST', 'superadmin/pengguna/' + u.id + '/reset-perangkat', { json: { alasan: a } }); this.ok('Perangkat direset. ' + u.nama + ' dapat login di HP baru.'); this.segarkanPengguna(u.id); }); },
     async ubahPassword(u) { const p = await UG.isian({ judul: 'Ubah password ' + u.nama, label: 'Password baru (min. ' + (u.peran === 'SATPAM' ? 6 : 8) + ' karakter)', min: u.peran === 'SATPAM' ? 6 : 8, ya: 'Simpan' }); if (p === null) return; return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { password: p } }); this.ok('Password diubah; sesi aktif dicabut.'); this.segarkanPengguna(u.id); }); },
     bukaKunci(u) { return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { buka_kunci: true } }); this.ok('Kunci login dibuka.'); this.segarkanPengguna(u.id); }); },
-    async toggleAktif(u) { if (u.aktif == 1 && !(await UG.konfirmasi({ judul: 'Nonaktifkan ' + u.nama + '?', pesan: 'Akun tidak bisa login dan sesi aktifnya dicabut.', ya: 'Nonaktifkan', bahaya: true }))) return; return this.c(async () => { await UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { aktif: u.aktif == 1 ? 0 : 1 } }); this.ok(u.aktif == 1 ? 'Akun dinonaktifkan.' : 'Akun diaktifkan kembali.'); this.segarkanPengguna(u.id); }); },
+    toggleAktif(u) {
+      const ubah = (aktif) => UG.api('PUT', 'superadmin/pengguna/' + u.id, { json: { aktif } });
+      return this.c(async () => {
+        const jadi = u.aktif == 1 ? 0 : 1; await ubah(jadi); await this.segarkanPengguna(u.id);
+        this.urung(jadi ? u.nama + ' diaktifkan kembali.' : u.nama + ' dinonaktifkan; sesinya dicabut.', async () => { await ubah(jadi ? 0 : 1); await this.segarkanPengguna(u.id); });
+      });
+    },
     muatPengaturan() { return this.c(async () => { const r = await UG.api('GET', 'superadmin/pengaturan'); r.pengaturan = r.pengaturan.map((x) => { let v; try { v = JSON.parse(x.nilai); } catch { v = x.nilai; } return { ...x, nilai: v === null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)) }; }); this.ps = r; this.ca = await UG.api('GET', 'superadmin/cek-aturan'); }); },
     lokasiSaya() { navigator.geolocation.getCurrentPosition((p) => { this.ps.proyek.pusat_lat = p.coords.latitude.toFixed(7); this.ps.proyek.pusat_lng = p.coords.longitude.toFixed(7); }, () => this.bad({ pesan: 'Lokasi tidak tersedia. Izinkan lokasi di browser.' }), { enableHighAccuracy: true }); },
     simpanProyek() { const p = this.ps.proyek; return this.c(async () => { await UG.api('PUT', 'superadmin/pengaturan', { json: { proyek: { pusat_lat: p.pusat_lat, pusat_lng: p.pusat_lng, radius_m: p.radius_m } } }); this.ok('Area absen disimpan.'); }); },

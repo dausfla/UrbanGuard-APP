@@ -56,7 +56,7 @@ class RiwayatService
         $cari = trim((string) ($in['cari'] ?? ''));
         $semua = ! empty($in['batal']);
         $sql = [
-            'absensi' => ['SELECT a.id,a.jenis,a.waktu_server AS waktu,a.status_waktu,a.menit_terlambat,a.jarak_m,a.di_luar_area,a.tinjauan_status,a.berkas_id,a.manual,a.dikoreksi_at,a.dibatalkan_at,a.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos
+            'absensi' => ['SELECT a.id,a.jadwal_id,a.jenis,a.waktu_server AS waktu,a.status_waktu,a.menit_terlambat,a.jarak_m,a.di_luar_area,a.tinjauan_status,a.berkas_id,a.manual,a.dikoreksi_at,a.dibatalkan_at,a.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos
                            FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id JOIN jadwal j ON j.id=a.jadwal_id JOIN pos p ON p.id=j.pos_id WHERE a.proyek_id=?', 'a.waktu_server', 'a.dibatalkan_at', 'u.nama_lengkap'],
             'patroli' => ['SELECT pa.id,pa.status,pa.mulai_at AS waktu,pa.selesai_at,pa.durasi_detik,(SELECT l2.tertunda FROM laporan l2 WHERE l2.patroli_id=pa.id LIMIT 1) AS tertunda,(SELECT TIMESTAMPDIFF(SECOND,l2.dikirim_at,l2.diterima_server_at) FROM laporan l2 WHERE l2.patroli_id=pa.id LIMIT 1) AS tertunda_detik,(SELECT COUNT(*) FROM foto_patroli f2 JOIN berkas b2 ON b2.id=f2.berkas_id WHERE f2.patroli_id=pa.id AND b2.tertunda=1) AS foto_tertunda,pa.kondisi,pa.narasi,pa.melebihi_batas,pa.terlalu_singkat,pa.manual,pa.dikoreksi_at,pa.dibatalkan_at,pa.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,s.jenis AS slot
                            FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id JOIN slot_laporan s ON s.id=pa.slot_laporan_id WHERE pa.proyek_id=?', 'pa.mulai_at', 'pa.dibatalkan_at', 'u.nama_lengkap'],

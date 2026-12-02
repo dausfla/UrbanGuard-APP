@@ -267,8 +267,8 @@ html[data-theme=dark] .mk-seg button.on{background:var(--line2)}
 </div>
 <div class="mk-note">Mockup · data contoh</div>
 
-<script src="/assets/js/core.js"></script>
-<script src="/assets/js/ui.js"></script>
+<script src="<?= aset('/assets/js/core.js') ?>"></script>
+<script src="<?= aset('/assets/js/ui.js') ?>"></script>
 <script>
 (function () {
   'use strict';

@@ -122,7 +122,7 @@ class SerahTerimaService
             ]);
             $id = (int) $db->insertID();
             if ($baru) {
-                NotifikasiService::kirim($pid, (int) $baru['pengguna_id'], 'SERAH_TERIMA_MASUK', 'Serah terima menunggu', Ctx::$user['nama_lengkap'] . ' mengirim Laporan Akhir. Setelah absen masuk, periksa lalu tekan DITERIMA.', ['url' => '/'], 'TINGGI', 'st:' . $id);
+                NotifikasiService::kirim($pid, (int) $baru['pengguna_id'], 'SERAH_TERIMA_MASUK', 'Serah terima dari ' . Ctx::$user['nama_lengkap'], 'Setelah absen masuk, baca catatannya lalu tekan DITERIMA.', ['url' => '/'], 'TINGGI', 'st:' . $id);
             }
 
             return self::ringkas($db->table('serah_terima')->where('id', $id)->get()->getRowArray());
@@ -153,7 +153,7 @@ class SerahTerimaService
             $db->table('serah_terima')->where('id', $id)->update(['status' => $status, 'dikonfirmasi_oleh' => $uid, 'dikonfirmasi_at' => $now, 'catatan_penerima' => $catatan ?: null]);
             $lama = $db->table('jadwal')->where('id', $st['jadwal_lama_id'])->get()->getRowArray();
             NotifikasiService::usangkan('st:' . $id);
-            NotifikasiService::kirim($pid, (int) $lama['pengguna_id'], 'SERAH_TERIMA_DITERIMA', $status === 'DITERIMA' ? 'Serah terima diterima' : 'Diterima dengan catatan', 'Pengganti sudah menerima serah terima Anda.', ['url' => '/']);
+            NotifikasiService::kirim($pid, (int) $lama['pengguna_id'], 'SERAH_TERIMA_DITERIMA', $status === 'DITERIMA' ? 'Serah terima diterima' : 'Serah terima diterima dengan catatan', Ctx::$user['nama_lengkap'] . ' sudah menerima serah terima Anda.', ['url' => '/']);
             AuditService::log('SERAH_TERIMA_DIKONFIRMASI', 'serah_terima', $id, null, ['status' => $status], null, $pid);
 
             return self::ringkas($db->table('serah_terima')->where('id', $id)->get()->getRowArray());
@@ -199,7 +199,7 @@ class SerahTerimaService
         }
         $db->table('jadwal')->where('id', $jadwalId)->update(['pulang_override_oleh' => Ctx::uid(), 'pulang_override_alasan' => mb_substr($alasan, 0, 255), 'pulang_override_at' => ClockService::fmt()]);
         AuditService::log('PULANG_OVERRIDE', 'jadwal', $jadwalId, null, ['oleh' => Ctx::uid()], $alasan);
-        NotifikasiService::kirim((int) Ctx::$proyekId, (int) $j['pengguna_id'], 'PULANG_DIBUKA', 'Absen Pulang dibuka Superadmin', $alasan === \App\Support\Catatan::KOSONG ? 'Anda dapat Absen Pulang sekarang.' : $alasan, ['url' => '/'], 'TINGGI');
+        NotifikasiService::kirim((int) Ctx::$proyekId, (int) $j['pengguna_id'], 'PULANG_DIBUKA', 'Absen pulang sudah bisa', $alasan === \App\Support\Catatan::KOSONG ? 'Dibuka Superadmin.' : 'Dibuka Superadmin: ' . $alasan, ['url' => '/'], 'TINGGI');
 
         return ['jadwal_id' => $jadwalId, 'override' => true];
     }
@@ -215,10 +215,10 @@ class SerahTerimaService
     {
         $db = db_connect();
         $n = 0;
-        foreach ($db->query("SELECT st.*, jb.pengguna_id AS baru_uid FROM serah_terima st JOIN jadwal jb ON jb.id=st.jadwal_baru_id WHERE st.status='MENUNGGU' AND st.pengingat_at IS NULL AND st.batas_konfirmasi_at<=?", [ClockService::fmt()])->getResultArray() as $st) {
+        foreach ($db->query("SELECT st.*, jb.pengguna_id AS baru_uid, ub.nama_lengkap AS baru_nama FROM serah_terima st JOIN jadwal jb ON jb.id=st.jadwal_baru_id JOIN pengguna ub ON ub.id=jb.pengguna_id WHERE st.status='MENUNGGU' AND st.pengingat_at IS NULL AND st.batas_konfirmasi_at<=?", [ClockService::fmt()])->getResultArray() as $st) {
             $db->table('serah_terima')->where('id', $st['id'])->update(['pengingat_at' => ClockService::fmt()]);
-            NotifikasiService::kirim((int) $st['proyek_id'], (int) $st['baru_uid'], 'SERAH_TERIMA_INGAT', 'Segera terima serah terima', 'Sudah lebih dari 15 menit sejak Laporan Akhir dikirim.', ['url' => '/'], 'TINGGI');
-            NotifikasiService::kirim((int) $st['proyek_id'], NotifikasiService::adminIds((int) $st['proyek_id']), 'SERAH_TERIMA_TERLAMBAT', 'Serah terima belum dikonfirmasi', 'Petugas baru belum menekan DITERIMA > 15 menit.', ['url' => '/admin']);
+            NotifikasiService::kirim((int) $st['proyek_id'], (int) $st['baru_uid'], 'SERAH_TERIMA_INGAT', 'Serah terima belum diterima', 'Baca catatan petugas sebelumnya, lalu tekan DITERIMA.', ['url' => '/'], 'TINGGI');
+            NotifikasiService::kirim((int) $st['proyek_id'], NotifikasiService::adminIds((int) $st['proyek_id']), 'SERAH_TERIMA_TERLAMBAT', 'Serah terima belum diterima', $st['baru_nama'] . ' belum menekan DITERIMA lebih dari 15 menit.', ['url' => '/admin']);
             $n++;
         }
 

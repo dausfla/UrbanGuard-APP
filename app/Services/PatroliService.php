@@ -65,7 +65,7 @@ class PatroliService
                 }
             }
             if ($rekan) {
-                NotifikasiService::kirim($pid, $rekan, 'REKAN_PATROLI', 'Rekan sedang patroli', Ctx::$user['nama_lengkap'] . ' mulai patroli. Mohon jaga pos.', ['url' => '/']);
+                NotifikasiService::kirim($pid, $rekan, 'REKAN_PATROLI', Ctx::$user['nama_lengkap'] . ' sedang patroli', 'Tolong jaga pos sampai ia kembali.', ['url' => '/']);
             }
 
             return self::detail($pid2);
@@ -258,13 +258,13 @@ class PatroliService
             }
             $nama = Ctx::$user['nama_lengkap'];
             if ($kondisi === 'ADA_TEMUAN') {
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_ADA_TEMUAN', "Patroli {$pos['kode']}: ADA TEMUAN", "$nama: " . mb_substr($narasi, 0, 140), ['url' => '/admin#riwayat', 'patroli_id' => $patroliId], 'TINGGI');
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_ADA_TEMUAN', 'Ada temuan saat patroli ' . NotifikasiService::pos($pos['kode']), "$nama: " . mb_substr($narasi, 0, 140), ['url' => '/admin#riwayat', 'patroli_id' => $patroliId], 'TINGGI');
             }
             if ($tinjauTunda) {
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'LAPORAN_TERTUNDA', 'Laporan tertunda perlu ditinjau', "$nama: laporan {$pos['kode']} " . substr($slot['jam_lapor'], 11, 5) . ' dibuat ' . substr($now, 11, 5) . ' di HP tetapi baru diterima ' . substr($tt['diterima'], 11, 5) . ' (lewat batas kirim).', ['url' => '/admin#tinjauan']);
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'LAPORAN_TERTUNDA', 'Laporan tanpa sinyal perlu dicek', "$nama, patroli " . NotifikasiService::jam($slot['jam_lapor']) . ': ditulis ' . NotifikasiService::jam($now) . ' di HP, baru masuk ' . NotifikasiService::jam($tt['diterima']) . '.', ['url' => '/admin#tinjauan']);
             }
             if ($dur < $min) {
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_SINGKAT', 'Patroli sangat singkat', "$nama menyelesaikan patroli {$pos['kode']} dalam " . round($dur / 60, 1) . ' menit.', ['url' => '/admin#tinjauan']);
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'PATROLI_SINGKAT', 'Patroli terlalu singkat', "$nama selesai patroli " . NotifikasiService::pos($pos['kode']) . ' dalam ' . max(1, (int) round($dur / 60)) . ' menit.', ['url' => '/admin#tinjauan']);
             }
             AuditService::log('LAPORAN_TERKIRIM', 'laporan', $lid, null, ['jenis' => $slot['jenis'], 'kondisi' => $kondisi] + ($tt['tertunda'] ? ['tertunda_detik' => $tt['selisih_detik']] : []), null, $pid);
 

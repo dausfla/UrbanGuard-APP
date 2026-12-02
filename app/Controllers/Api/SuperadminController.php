@@ -87,6 +87,7 @@ class SuperadminController extends ApiController
                 'dibuat_at' => $u['created_at'], 'password_diubah_at' => $u['password_diubah_at'],
                 'perangkat' => $db->query("SELECT info_perangkat,didaftarkan_at,terakhir_dipakai_at FROM perangkat WHERE pengguna_id=? AND status='AKTIF'", [$id])->getRowArray() ?: null,
                 'sesi_aktif' => $db->table('sesi_login')->where(['pengguna_id' => $id, 'dicabut_at' => null, 'kadaluarsa_at >' => ClockService::fmt()])->countAllResults(),
+                'jumlah_notifikasi' => $db->table('notifikasi')->where(['pengguna_id' => $id, 'proyek_id' => $this->proyek()])->countAllResults(),
                 'jadwal_total' => $db->table('jadwal')->where(['pengguna_id' => $id, 'proyek_id' => $p])->where('kode_shift !=', 'OFF')->countAllResults(),
                 'absensi_total' => $db->table('absensi')->where(['pengguna_id' => $id, 'proyek_id' => $p])->countAllResults(),
                 'login_terakhir' => $db->query('SELECT berhasil,alasan,ip,dibuat_at FROM percobaan_login WHERE pengguna_id=? ORDER BY id DESC LIMIT 8', [$id])->getResultArray(),
@@ -257,6 +258,19 @@ class SuperadminController extends ApiController
             AuditService::log('PENGGUNA_DIUBAH', 'pengguna', $id, null, array_diff_key($upd, ['password_hash' => 1]) + (isset($upd['password_hash']) ? ['password' => 'direset'] : []), $in['alasan'] ?? null);
 
             return $this->ok(['id' => $id]);
+        });
+    }
+
+    /** Bersihkan notifikasi di aplikasi satpam: satu orang (id) atau semua satpam (tanpa id). */
+    public function notifikasiBersihkan(?int $penggunaId = null)
+    {
+        return $this->run(function () use ($penggunaId) {
+            $pid = $this->proyek();
+            $ids = $penggunaId ? [$penggunaId] : array_map('intval', array_column(db_connect()->query("SELECT p.id FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.peran='SATPAM'", [$pid])->getResultArray(), 'id'));
+            $n = \App\Services\NotifikasiService::bersihkan($pid, $ids);
+            AuditService::log('NOTIFIKASI_DIBERSIHKAN', 'pengguna', $penggunaId, null, ['dihapus' => $n, 'semua_satpam' => ! $penggunaId], null, $pid);
+
+            return $this->ok(['dihapus' => $n]);
         });
     }
 

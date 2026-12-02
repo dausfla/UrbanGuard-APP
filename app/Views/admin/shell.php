@@ -3,7 +3,7 @@
 <head>
 <?= view('partials_head') ?>
 <title>Urban Guard — Superadmin</title>
-<link rel="stylesheet" href="/assets/css/admin.css">
+<link rel="stylesheet" href="<?= aset('/assets/css/admin.css') ?>">
 </head>
 <body class="adm2" x-data="admin()" x-cloak x-effect="$store.toast.nonav=false">
 <?= view('partials_icons') ?>
@@ -110,7 +110,7 @@
             <div class="a2-h"><h2>Bertugas sekarang</h2><div class="r"><span class="sub" x-text="bertugas+' petugas'"></span></div></div>
             <div class="stack-s">
               <template x-for="p in d.pos" :key="p.kode"><div class="stack-s">
-                <template x-for="o in p.petugas" :key="o.jadwal_id"><div class="a2-person">
+                <template x-for="o in p.petugas" :key="o.jadwal_id"><div class="a2-person klik" role="button" tabindex="0" @click="bukaDetailAbsen(o.jadwal_id)" @keydown.enter="bukaDetailAbsen(o.jadwal_id)" :title="'Detail absensi '+o.nama">
                   <span class="a2-av" x-text="UG.inisial(o.nama)"></span>
                   <div class="t"><b x-text="o.nama"></b><small x-text="p.nama+' · masuk '+jamHM(o.masuk_at)+(o.di_luar_area?' · di luar area':'')"></small></div>
                   <span class="a2-st" :class="{STANDBY:'jaga',PATROLI:'patroli',DI_LUAR_POS:'luar'}[o.status]" x-text="{STANDBY:'Jaga pos',PATROLI:'Patroli',DI_LUAR_POS:'Di luar pos'}[o.status]||o.status"></span></div></template>
@@ -297,10 +297,11 @@
         </div>
         <div class="xs muted" x-show="rw.info" x-text="rw.info ? rw.info.label+' ('+(rw.info.dari===rw.info.sampai?rw.info.dari:rw.info.dari+' s.d. '+rw.info.sampai)+') · '+rw.info.jumlah+' data'+(rw.cari?' · nama mengandung “'+rw.cari+'”':'') : ''"></div>
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><template x-for="k in rwKolom"><th x-text="k.replace(/_/g,' ')"></th></template><th>Aksi</th></tr></thead><tbody>
-          <template x-for="r in rw.data" :key="r.id"><tr :class="[rw.jenis==='patroli'?'klik':'', r.dibatalkan_at?'rw-batal-baris':'']" @click="rw.jenis==='patroli' && detailPatroli(r.id)">
+          <template x-for="r in rw.data" :key="r.id"><tr :class="[rw.jenis==='patroli'||rw.jenis==='absensi'?'klik':'', r.dibatalkan_at?'rw-batal-baris':'']" @click="rw.jenis==='patroli' ? detailPatroli(r.id) : (rw.jenis==='absensi' && bukaDetailAbsen(r.jadwal_id))">
             <template x-for="k in rwKolom"><td :data-l="k.replace(/_/g,' ')"><span x-text="r[k] ?? '—'"></span>
               <template x-if="k==='nama'"><span class="rw-tanda"><span class="pill xs" x-show="+r.manual">manual</span><span class="pill info xs" x-show="r.dikoreksi_at">dikoreksi</span><span class="pill bad xs" x-show="r.dibatalkan_at">dibatalkan</span><span class="pill warn xs" x-show="+r.tertunda || +r.foto_tertunda" :title="'Dibuat tanpa sinyal, dikirim dari HP kemudian'" x-text="'tertunda'+(r.tertunda_detik>0?' '+Math.round(r.tertunda_detik/60)+' mnt':(+r.foto_tertunda?' ('+r.foto_tertunda+' foto)':''))"></span></span></template></td></template>
             <td data-l="Aksi" @click.stop><div class="row rw-aksi">
+              <button class="btn btn-sm btn-primary" x-show="rw.jenis==='absensi'" @click="bukaDetailAbsen(r.jadwal_id)" :aria-label="'Detail absensi '+r.nama"><svg class="i"><use href="#i-eye"/></svg>Detail</button>
               <button class="btn btn-sm" x-show="!r.dibatalkan_at" @click="bukaUbahRiwayat(r)" :aria-label="'Ubah '+r.nama"><svg class="i"><use href="#i-sliders"/></svg>Ubah</button>
               <button class="btn btn-sm" x-show="!r.dibatalkan_at" style="color:var(--bad)" @click="batalRiwayat(r)" :aria-label="'Hapus '+r.nama"><svg class="i"><use href="#i-x"/></svg>Hapus</button>
               <button class="btn btn-sm" x-show="r.dibatalkan_at" @click="pulihRiwayat(r)"><svg class="i"><use href="#i-refresh"/></svg>Pulihkan</button>
@@ -368,6 +369,7 @@
         <div class="row wrap">
           <div class="input-wrap grow" style="min-width:220px"><svg class="i"><use href="#i-search"/></svg><input type="search" placeholder="Cari nama, username, atau nomor HP" x-model="pf.cari" @input.debounce.300ms="muatPengguna()" aria-label="Cari pengguna"></div>
           <select style="width:auto" x-model="pf.status" @change="muatPengguna()" aria-label="Status"><option value="">Semua status</option><option value="aktif">Aktif</option><option value="nonaktif">Nonaktif</option><option value="terkunci">Terkunci</option></select>
+          <button class="btn" @click="bersihkanNotif()" title="Hapus semua notifikasi di aplikasi satpam"><svg class="i"><use href="#i-bell"/></svg>Bersihkan notifikasi satpam</button>
           <button class="btn btn-primary" @click="bukaForm()"><svg class="i"><use href="#i-plus"/></svg>Tambah pengguna</button>
         </div>
         <div class="chips" style="padding:0"><template x-for="j in [['','Semua'],['SUPERADMIN','Superadmin'],['SATPAM','Satpam']]"><button class="chip" style="min-width:auto" :class="pf.peran===j[0]?'cur':''" @click="pf.peran=j[0];muatPengguna()" x-text="j[1]"></button></template></div>
@@ -487,6 +489,7 @@
         <button class="btn" @click="bukaForm(pd)"><svg class="i"><use href="#i-file"/></svg>Ubah data</button>
         <button class="btn" @click="ubahPassword({id:pd.id,nama:pd.nama,peran:pd.peran})"><svg class="i"><use href="#i-lock"/></svg>Ubah password</button>
         <button class="btn" x-show="pd.peran==='SATPAM' && pd.perangkat" @click="resetPerangkat({id:pd.id,nama:pd.nama})"><svg class="i"><use href="#i-refresh"/></svg>Reset HP</button>
+        <button class="btn" x-show="pd.peran==='SATPAM'" :disabled="!pd.jumlah_notifikasi" @click="bersihkanNotif(pd)"><svg class="i"><use href="#i-bell"/></svg><span x-text="'Bersihkan notifikasi ('+(pd.jumlah_notifikasi||0)+')'"></span></button>
         <button class="btn" x-show="pd.terkunci_sampai && pd.terkunci_sampai>jam" @click="bukaKunci({id:pd.id})"><svg class="i"><use href="#i-lock"/></svg>Buka kunci login</button>
         <button class="btn" :class="pd.aktif?'':'btn-ok'" :disabled="pd.id===user.id" @click="toggleAktif({id:pd.id,nama:pd.nama,aktif:pd.aktif})" x-text="pd.aktif?'Nonaktifkan':'Aktifkan kembali'"></button>
         <button class="btn btn-bad" :disabled="pd.id===user.id" @click="hapusPengguna(pd)"><svg class="i"><use href="#i-x"/></svg>Hapus akun</button>
@@ -581,6 +584,40 @@
   <p class="err" x-show="rf.err" x-text="rf.err"></p>
   <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat" x-text="rf.mode==='tambah'?'Simpan data baru':'Simpan koreksi'"></button>
 </form></div>
+
+<!-- detail absensi: foto masuk & pulang + lokasi -->
+<div class="scrim" x-show="ad" x-cloak @click.self="ad=null" @keydown.escape.window="ad=null"><div class="sheet stack" style="max-width:780px" role="dialog" aria-label="Detail absensi">
+  <template x-if="ad"><div class="stack">
+    <div class="row between top"><div><h2 x-text="ad.jadwal.nama"></h2><div class="sm muted" x-text="'Shift '+({P:'Pagi',M:'Malam',L:'Long'}[ad.jadwal.kode_shift]||ad.jadwal.kode_shift)+' · '+(ad.jadwal.pos_nama||'')+' · '+tglPanjang(ad.jadwal.tanggal)"></div></div>
+      <button class="icon-btn plain" @click="ad=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="ad-grid">
+      <template x-for="[k,m] in [['Absen masuk',ad.masuk],['Absen pulang',ad.pulang]]" :key="k"><div class="ad-kartu">
+        <div class="row between"><b x-text="k"></b><span class="pill" :class="m ? (m.status_waktu && m.status_waktu!=='TEPAT_WAKTU' ? 'warn' : 'ok') : ''" x-text="m ? (m.status_waktu ? labelStatusAbsen(m) : jamHM(m.waktu)) : (k==='Absen pulang' && ad.jadwal.status==='SELESAI' ? 'Tidak absen pulang' : 'Belum')"></span></div>
+        <div class="ad-foto" x-data="{src:null, gagal:false}" x-init="m && m.berkas_id ? UG.blobUrl(m.berkas_id).then((u) => (u ? (src = u) : (gagal = true))) : null">
+          <img x-show="src" :src="src" alt="" @click="besar(src, ad.jadwal.nama+' · '+k)">
+          <span x-show="!src && m && m.berkas_id && !gagal" class="skel"></span>
+          <span x-show="gagal" class="kosong">Berkas foto tidak ditemukan di server</span>
+          <span x-show="m && !m.berkas_id" class="kosong" x-text="m && m.manual ? 'Dicatat manual oleh Superadmin (tanpa foto)' : 'Tanpa foto'"></span>
+          <span x-show="!m" class="kosong" x-text="k==='Absen pulang' ? 'Belum ada absen pulang' : 'Belum absen masuk'"></span>
+        </div>
+        <template x-if="m"><dl class="ad-info">
+          <dt>Waktu</dt><dd x-text="tglJam(m.waktu)+(m.dikoreksi_at?' (dikoreksi)':'')+(m.manual?' · manual':'')"></dd>
+          <dt>Lokasi</dt><dd x-text="m.jarak_m!=null ? m.jarak_m+' m dari Pos 1'+(m.akurasi_m!=null?' · akurasi GPS ±'+m.akurasi_m+' m':'') : 'GPS tidak terbaca'"></dd>
+          <dt x-show="m.lat!=null">Koordinat</dt><dd x-show="m.lat!=null" class="mono" x-text="m.lat+', '+m.lng"></dd>
+        </dl></template>
+        <a class="btn btn-sm" x-show="m && m.lat!=null" :href="m ? 'https://www.google.com/maps/search/?api=1&query='+m.lat+','+m.lng : '#'" target="_blank" rel="noopener"><svg class="i"><use href="#i-pin"/></svg>Buka di Google Maps</a>
+      </div></template>
+    </div>
+    <template x-if="ad.cek.length"><div class="stack-s"><b>Cek kehadiran shift ini</b>
+      <template x-for="c in ad.cek" :key="c.id"><div class="ad-cek">
+        <div class="ad-mini" x-data="{src:null}" x-init="c.berkas_id && UG.blobUrl(c.berkas_id).then((u) => (src = u))"><img x-show="src" :src="src" alt="" @click="besar(src, ad.jadwal.nama+' · cek '+jamHM(c.dikirim_at))"></div>
+        <div class="grow"><div class="b sm" x-text="'Dikirim '+jamHM(c.dikirim_at)+' · '+(c.pemicu==='MANUAL'?'manual':'acak')"></div>
+          <div class="xs muted" x-text="c.status==='DIRESPONS' ? 'Dijawab '+jamHM(c.respons_at)+' ('+durasi(+c.lama_respons_detik)+')'+(c.jarak_m!=null?' · '+c.jarak_m+' m dari Pos 1':'') : (c.status==='TERLEWAT'?'Tidak dijawab':'Menunggu jawaban')"></div></div>
+        <a class="btn btn-sm" x-show="c.lat" :href="'https://www.google.com/maps/search/?api=1&query='+c.lat+','+c.lng" target="_blank" rel="noopener" aria-label="Lokasi di Google Maps"><svg class="i"><use href="#i-pin"/></svg></a>
+      </div></template></div></template>
+    <div class="xs muted">Lokasi hanya dicatat sebagai informasi; absen tidak harus berada di dalam radius pos.</div>
+  </div></template>
+</div></div>
 
 <!-- catat SP / teguran (FR-42) -->
 <div class="scrim" x-show="spf.buka" x-cloak @click.self="spf.buka=false" @keydown.escape.window="spf.buka=false"><form class="sheet stack" @submit.prevent="simpanSp()" role="dialog" aria-label="Catat SP">
@@ -680,9 +717,9 @@
 
 <?= view('partials_ui') ?>
 
-<script src="/assets/js/core.js"></script>
-<script src="/assets/js/ui.js"></script>
-<script src="/assets/js/admin.js"></script>
-<script defer src="/assets/vendor/alpine.min.js"></script>
+<script src="<?= aset('/assets/js/core.js') ?>"></script>
+<script src="<?= aset('/assets/js/ui.js') ?>"></script>
+<script src="<?= aset('/assets/js/admin.js') ?>"></script>
+<script defer src="<?= aset('/assets/vendor/alpine.min.js') ?>"></script>
 </body>
 </html>

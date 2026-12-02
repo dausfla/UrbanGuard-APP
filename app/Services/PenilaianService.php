@@ -80,6 +80,27 @@ class PenilaianService
 
     public const NAMA_KATEGORI = ['A' => 'Sangat Baik', 'B' => 'Baik', 'C' => 'Perlu Perbaikan', 'D' => 'Buruk'];
 
+    /** Nama temuan versi pendek untuk notifikasi & layar satpam (katalog memakai nama resmi yang panjang). */
+    public const NAMA_PENDEK = [
+        'T-01' => 'Terlambat datang (≤ 15 menit)', 'T-02' => 'Terlambat datang (> 15 menit)', 'T-03' => 'Tidak masuk kerja (mangkir)',
+        'T-04' => 'Serah terima tidak segera diterima', 'T-05' => 'Laporan terlambat', 'T-06' => 'Laporan tidak dikirim',
+        'T-07' => 'Patroli lebih dari 30 menit', 'T-08' => 'Tidak menanggapi izin rekan', 'T-09' => 'Lokasi tidak sesuai',
+        'T-10' => 'Meninggalkan pos', 'T-11' => 'Tidur saat bertugas', 'T-12' => 'Tidak memeriksa orang/kendaraan masuk',
+        'T-13' => 'Membiarkan orang masuk gedung', 'T-14' => 'Buku paket/tamu tidak lengkap', 'T-15' => 'Paket hilang',
+        'T-16' => 'Instruksi tidak dijalankan', 'T-17' => 'Seragam, sikap, atau aduan penghuni', 'T-18' => 'Laporan palsu',
+        'T-19' => 'Pelanggaran sangat berat', 'T-20' => 'Cek kehadiran tidak dijawab', 'T-21' => 'Mengerjakan area pos lain',
+    ];
+
+    public static function namaPendek(string $kode, ?string $cadangan = null): string
+    {
+        return self::NAMA_PENDEK[$kode] ?? ($cadangan ?: $kode);
+    }
+
+    private static function poin(float $p): string
+    {
+        return rtrim(rtrim(number_format($p, 2, ',', ''), '0'), ',');
+    }
+
     /* ===================== mencatat temuan ===================== */
 
     /**
@@ -132,7 +153,9 @@ class PenilaianService
         $id = (int) $db->insertID();
         $p = (float) $row['poin_efektif'];
         $hari = SettingService::int('klarifikasi.batas_hari', 3, $pid);
-        NotifikasiService::kirim($pid, $uid, 'TEMUAN_BARU', 'Temuan baru: ' . $k['nama'], ($p > 0 ? "Poin −{$p}. " : 'Dicatat tanpa pengurangan poin. ') . "Anda dapat mengajukan klarifikasi dalam {$hari} hari lewat menu Nilai.", ['url' => '/#nilai', 'temuan_id' => $id]);
+        $batas = NotifikasiService::waktu(ClockService::plus(ClockService::fmt(), "+{$hari} days"), false);
+        NotifikasiService::kirim($pid, $uid, 'TEMUAN_BARU', 'Temuan: ' . self::namaPendek($k['kode'], $k['nama']) . ($p > 0 ? ' (−' . self::poin($p) . ')' : ''),
+            NotifikasiService::waktu($waktu) . '. ' . ($p > 0 ? '' : ($masaAdaptasi ? 'Masa adaptasi, tidak mengurangi poin. ' : 'Tidak mengurangi poin. ')) . "Bisa diklarifikasi sampai {$batas} di menu Nilai.", ['url' => '/#nilai', 'temuan_id' => $id]);
 
         return $id;
     }
@@ -208,7 +231,7 @@ class PenilaianService
             throw new BusinessException('LEWAT_BATAS', "Batas klarifikasi {$hari} hari sudah lewat — temuan dianggap diterima.", 409);
         }
         $db->table('klarifikasi')->insert(['proyek_id' => $pid, 'temuan_id' => $temuanId, 'pengguna_id' => $uid, 'narasi' => $narasi, 'diajukan_at' => ClockService::fmt(), 'status' => 'MENUNGGU']);
-        NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'KLARIFIKASI_MASUK', 'Klarifikasi temuan', Ctx::$user['nama_lengkap'] . ' mengajukan klarifikasi untuk ' . $t['kode'] . '. Mohon diputuskan.', ['url' => '/admin#penilaian'], 'TINGGI');
+        NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'KLARIFIKASI_MASUK', 'Klarifikasi dari ' . Ctx::$user['nama_lengkap'], self::namaPendek($t['kode']) . ': “' . mb_substr($narasi, 0, 120) . '”', ['url' => '/admin#penilaian'], 'TINGGI');
 
         return self::ringkas($db->table('temuan')->where('id', $temuanId)->get()->getRowArray());
     }
@@ -248,7 +271,10 @@ class PenilaianService
             $db->table('klarifikasi')->where('temuan_id', $temuanId)->update(['status' => 'DIPUTUSKAN', 'catatan_admin' => $alasan, 'catatan_admin_oleh' => Ctx::uid()]);
             AuditService::log('TEMUAN_DIPUTUSKAN', 'temuan', $temuanId, ['poin' => $lama], ['aksi' => $aksi, 'poin' => $baru], $alasan, $pid);
             $judul = ['TETAP' => 'Temuan tetap berlaku', 'KURANGI' => 'Poin temuan dikurangi', 'BATALKAN' => 'Temuan dibatalkan'][$aksi];
-            NotifikasiService::kirim($pid, (int) $t['pengguna_id'], 'TEMUAN_DIPUTUSKAN', $judul, $t['kode'] . ': ' . mb_substr($alasan, 0, 140), ['url' => '/#nilai']);
+            $isi = self::namaPendek($t['kode']) . ' (' . NotifikasiService::waktu($t['tanggal_kejadian'], false) . ')'
+                . ['TETAP' => '.', 'KURANGI' => ': −' . self::poin($lama) . ' menjadi −' . self::poin($baru) . '.', 'BATALKAN' => ': poin dikembalikan.'][$aksi]
+                . ($alasan !== \App\Support\Catatan::KOSONG ? ' Catatan: ' . mb_substr($alasan, 0, 120) : '');
+            NotifikasiService::kirim($pid, (int) $t['pengguna_id'], 'TEMUAN_DIPUTUSKAN', $judul, $isi, ['url' => '/#nilai']);
 
             return self::ringkas($db->table('temuan')->where('id', $temuanId)->get()->getRowArray());
         });
@@ -298,7 +324,7 @@ class PenilaianService
                 'ip' => Ctx::$ip, 'user_agent' => substr((string) service('request')->getUserAgent(), 0, 255), 'dibuat_at' => $now,
             ]);
             $aid = (int) $db->insertID();
-            NotifikasiService::kirim($pid, $uid, 'NILAI_DIKEMBALIKAN', 'Nilai Anda kembali 100', 'Superadmin membatalkan ' . count($rows) . ' temuan pada periode ' . self::label($periode) . '.', ['url' => '/#nilai']);
+            NotifikasiService::kirim($pid, $uid, 'NILAI_DIKEMBALIKAN', 'Nilai Anda kembali 100', count($rows) . ' temuan periode ' . self::label($periode) . ' dibatalkan.', ['url' => '/#nilai']);
 
             return ['pemulihan_id' => $aid, 'jumlah_temuan' => count($rows), 'nilai_sebelum' => $sebelum, 'nilai' => 100.0];
         });
@@ -336,7 +362,7 @@ class PenilaianService
                 $db->table('klarifikasi')->whereIn('id', $x['klarifikasi'])->update(['status' => 'MENUNGGU', 'catatan_admin' => null, 'catatan_admin_oleh' => null]);
             }
             AuditService::log('NILAI_DIURUNGKAN', 'audit_log', $auditId, null, ['pengguna_id' => $uid, 'temuan_dipulihkan' => $n], null, $pid);
-            NotifikasiService::kirim($pid, $uid, 'NILAI_DIURUNGKAN', 'Pengembalian nilai diurungkan', 'Temuan periode ' . self::label($x['periode']) . ' berlaku kembali.', ['url' => '/#nilai']);
+            NotifikasiService::kirim($pid, $uid, 'NILAI_DIURUNGKAN', 'Nilai Anda kembali seperti semula', 'Temuan periode ' . self::label($x['periode']) . ' berlaku lagi.', ['url' => '/#nilai']);
 
             return ['pengguna_id' => $uid, 'temuan_dipulihkan' => $n, 'nilai' => self::nilai($pid, $uid, $x['periode'])['total']];
         });
@@ -525,7 +551,7 @@ class PenilaianService
                     [$pid, $r['pengguna_id'], $periode, $skor['A'] ?? 0, $skor['B'] ?? 0, $skor['C'] ?? 0, $skor['D'] ?? 0, $skor['E'] ?? 0, $r['total'], $r['kategori'], $rank[$r['pengguna_id']],
                         json_encode(array_column($aspek, 'bobot', 'kode')), Ctx::uid(), $now]
                 );
-                NotifikasiService::kirim($pid, $r['pengguna_id'], 'NILAI_DITUTUP', 'Nilai periode ' . self::label($periode), 'Nilai akhir ' . $r['total'] . ' (' . $r['kategori'] . ' – ' . $r['kategori_nama'] . ').', ['url' => '/#nilai']);
+                NotifikasiService::kirim($pid, $r['pengguna_id'], 'NILAI_DITUTUP', 'Nilai akhir: ' . self::poin((float) $r['total']) . ' (' . $r['kategori_nama'] . ')', 'Periode ' . self::label($periode) . ' sudah ditutup.', ['url' => '/#nilai']);
             }
             AuditService::log('PERIODE_DITUTUP', 'penilaian_bulanan', null, null, ['periode' => $periode, 'jumlah' => count($rekap)], null, $pid);
 

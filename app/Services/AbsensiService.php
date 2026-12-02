@@ -62,11 +62,11 @@ class AbsensiService
             }
             $pend = PresenceService::pendahulu($j);
             if ($pend && $pend['status'] === 'BERTUGAS') {
-                NotifikasiService::kirim($pid, (int) $pend['pengguna_id'], 'PENGGANTI_TIBA', 'Pengganti sudah tiba', 'Silakan kirim Laporan Akhir & Serah Terima.', ['url' => '/'], 'TINGGI', 'pengganti:' . $j['id']);
+                NotifikasiService::kirim($pid, (int) $pend['pengguna_id'], 'PENGGANTI_TIBA', 'Pengganti sudah datang', Ctx::$user['nama_lengkap'] . ' sudah absen masuk. Kirim laporan akhir, lalu absen pulang.', ['url' => '/'], 'TINGGI', 'pengganti:' . $j['id']);
             }
             if ($geo['di_luar']) {
                 $u = Ctx::$user['nama_lengkap'];
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'ABSEN_DI_LUAR_AREA', 'Absen di luar area', "$u absen masuk di luar radius" . ($geo['jarak'] !== null ? " ({$geo['jarak']} m)." : ' (GPS tidak tersedia).'), ['url' => '/admin#tinjauan']);
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'ABSEN_DI_LUAR_AREA', 'Absen di luar area: ' . $u, $geo['jarak'] !== null ? "Absen masuk {$geo['jarak']} m dari pos." : 'Absen masuk tanpa lokasi GPS.', ['url' => '/admin#tinjauan']);
             }
 
             return self::ringkas($db->table('absensi')->where('id', $absenId)->get()->getRowArray());

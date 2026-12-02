@@ -1,6 +1,7 @@
 -- Migrasi 29 Nov 2026: Tahap 3 (SP, mode sinyal lemah, pengingat tutup gerbang) + koordinat Pos 1.
 -- Jalankan SEKALI pada DB lama:  mysql DB < database/migrasi/2026-11-29-tahap3.sql
 -- (DB baru dari schema.sql + seed sudah berisi semua ini.)
+SET NAMES utf8mb4;
 
 -- Koordinat Pos 1 = pin Google Maps "Kost Putri Casa Nawasena - IPB Dramaga Bogor"
 -- (https://maps.app.goo.gl/YhYh9DTNvzD6UrJT8). Radius tetap 150 m.

@@ -228,6 +228,12 @@ for (const nama of daftar) {
       await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
     }
     for (const [t, key] of [['Jadwal', 'jadwal'], ['Notifikasi', 'notif'], ['Kendala', 'kendala']]) { await tap(page, t); await sleep(500); await shot(page, `${nama}-12-${key}`); await audit(page, key); }
+    // notifikasi: tombol Bersihkan
+    await tap(page, 'Notifikasi'); await sleep(700);
+    ok(await page.evaluate(() => Alpine.$data(document.body).notif.length > 0) && await teksAda(page, 'Bersihkan'), 'notifikasi: daftar + tombol Bersihkan');
+    await tap(page, 'Bersihkan', { exact: true, opsi: { tunggu: 800 } });
+    ok(await tunggu(page, () => Alpine.$data(document.body).notif.length === 0 && /Belum ada notifikasi/.test(document.body.innerText)), 'notifikasi: Bersihkan mengosongkan daftar');
+    await tap(page, 'Kendala'); await sleep(500); // kembali ke keadaan akhir putaran menu (urutan tombol Kembali tetap)
     await tap(page, 'Pengaturan'); await sleep(400); await shot(page, `${nama}-13-pengaturan`);
     // --- rasa aplikasi native: tombol Kembali, animasi, tarik-untuk-segarkan ---
     await page.evaluate(() => history.back()); await sleep(500);
@@ -302,6 +308,12 @@ for (const nama of daftar) {
     // --- Riwayat: filter, cari nama, CRUD dengan jejak ---
     await A.evaluate(async () => { const d = Alpine.$data(document.body); d.rw.jenis = 'absensi'; d.rw.rentang = 'hari'; d.rw.cari = ''; await d.muatRiwayat(); }); await sleep(400);
     ok(await A.evaluate(() => Alpine.$data(document.body).rw.data.length >= 1 && /Hari ini/.test(document.body.innerText)), 'riwayat: filter Hari ini menampilkan absensi');
+    // detail absensi: foto masuk benar-benar tampil
+    await tap(A, 'Detail', { exact: true, opsi: { tunggu: 600 } });
+    ok(await tunggu(A, () => { const i = document.querySelector('.ad-foto img'); return i && i.complete && i.naturalWidth > 100 && getComputedStyle(i).display !== 'none'; }), 'riwayat absensi: tombol Detail menampilkan foto absen masuk');
+    ok(await teksAda(A, 'dari Pos 1') && await A.evaluate(() => !!document.querySelector('a[href*="google.com/maps"]')), 'detail absensi: jarak dari Pos 1 + tautan Google Maps');
+    await shot(A, `${nama}-52-admin-detail-absensi`); await audit(A, 'detail absensi');
+    await A.evaluate(() => { Alpine.$data(document.body).ad = null; }); await sleep(250);
     await tapDalam(A, '', 'Bulan ini').catch(async () => { await A.evaluate(() => { const b = [...document.querySelectorAll('.rw-rentang button')].find((x) => /Bulan/.test(x.textContent)); b.click(); }); });
     ok(await tunggu(A, () => Alpine.$data(document.body).rw.info?.label === 'Bulan ini'), 'riwayat: tombol "Bulan ini" mengganti rentang');
     await A.click('.rw-cari input'); await A.type('.rw-cari input', 'satu');
@@ -328,6 +340,11 @@ for (const nama of daftar) {
     ok(/spreadsheet/.test(ex.ct) && /absensi-satpam-.*\.xlsx/.test(ex.cd) && ex.pk === 'PK', 'ekspor: berkas .xlsx terunduh', JSON.stringify(ex));
     await A.evaluate(() => { Alpine.$data(document.body).ek.buka = false; }); await sleep(200);
     await buka('cek'); ok(await tunggu(A, () => Alpine.$data(document.body).ck.stat?.satpam?.some((r) => r.nama === 'Satpam Satu' && r.direspons === 1)), 'FR-55: statistik cek kehadiran per satpam'); await sleep(400); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek'); await tumpang(A, 'cek kehadiran');
+    // aksi langsung + Urungkan (tanpa dialog)
+    await tap(A, 'Picu cek kehadiran untuk semua petugas bertugas', { opsi: { tunggu: 900 } });
+    ok(await tunggu(A, () => !!document.querySelector('.toast .toast-aksi') && !Alpine.store('dlg').buka), 'picu cek: langsung jalan, toast menawarkan Urungkan (tanpa dialog konfirmasi)');
+    await tapSel(A, '.toast .toast-aksi', 900);
+    ok(await tungguTeks(A, 'Diurungkan'), 'Urungkan di toast membatalkan cek kehadiran');
     if (lebar < 1000) { await tap(A, 'Akun & menu', { exact: true }); await sleep(400); await shot(A, `${nama}-29-admin-menu`); await A.keyboard.press('Escape'); }
     // superadmin
     await A.evaluate(() => Alpine.$data(document.body).keluar()); ok(await tunggu(A, () => location.pathname === '/'), 'keluar → kembali ke pintu utama'); await sleep(500);

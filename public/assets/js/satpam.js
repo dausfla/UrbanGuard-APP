@@ -121,7 +121,7 @@ document.addEventListener('alpine:init', () => {
             const k = a.kode + (d.jadwal_id || '');
             const r = await UG.api('POST', masuk ? 'satpam/absen/masuk' : 'satpam/absen/pulang', { form: UG.formFoto(h, 'foto', { jadwal_id: d.jadwal_id, klien_uuid: this.uuidUntuk(k) }) });
             this.selesaiUuid(k);
-            this.ok(masuk ? (r.status_waktu === 'TEPAT_WAKTU' ? 'Absen masuk tercatat.' : 'Absen masuk tercatat (terlambat ' + r.menit_terlambat + ' mnt).') + (r.di_luar_area ? ' Ditandai di luar area.' : '') : 'Absen pulang tercatat. Selamat beristirahat.');
+            this.ok(masuk ? (r.status_waktu === 'TEPAT_WAKTU' ? 'Absen masuk tercatat.' : 'Absen masuk tercatat (terlambat ' + r.menit_terlambat + ' mnt).') : 'Absen pulang tercatat. Selamat beristirahat.');
             return;
           }
           case 'MULAI_PATROLI': { const r = await UG.api('POST', 'satpam/patroli/mulai', { json: { slot_id: d.slot_id } }); this.bukaPatroli(r); return; }
@@ -256,6 +256,17 @@ document.addEventListener('alpine:init', () => {
     bukaKendala() { this.kd = { jenis: 'HP_MATI', narasi: '' }; this.view = 'kendala'; },
     kirimKendala() { return this.jalan(async () => { const r = await UG.api('POST', 'satpam/kendala', { json: { ...this.kd, klien_uuid: this.uuidUntuk('kendala') }, batasMs: 20000, antre: { label: 'Kendala', kunci: 'kendala' } }); this.selesaiUuid('kendala'); this.view = 'beranda'; if (r.tertunda) UG.toast('Tanpa sinyal: kendala disimpan di HP dan terkirim otomatis.', 'warn', 5000); else this.ok('Kendala terkirim ke Superadmin.'); }); },
     async bukaJadwal() { this.jadwal = await UG.api('GET', 'satpam/jadwal').catch(() => []); this.view = 'jadwal'; },
+    waktuNotif(dt) {
+      if (!dt) return ''; const d = UG.clock.parse(dt), n = UG.clock.now(); const menit = Math.round((n - d) / 60000);
+      if (menit < 1) return 'baru saja'; if (menit < 60) return menit + ' mnt lalu';
+      const hari = (t) => t.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' });
+      const jam = dt.substring(11, 16).replace(':', '.');
+      if (hari(d) === hari(n)) return jam;
+      return d.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }) + ' ' + jam;
+    },
+    bersihkanNotif() {
+      return this.jalan(async () => { const r = await UG.api('POST', 'satpam/notifikasi/bersihkan', { json: {} }); this.notif = []; this.notifBaru = 0; this.ok(r.dihapus ? 'Notifikasi dibersihkan.' : 'Tidak ada notifikasi.'); });
+    },
     async bukaNotif() { const n = await UG.api('GET', 'satpam/notifikasi').catch(() => null); this.notif = n?.daftar || []; this.view = 'notif'; UG.api('POST', 'satpam/notifikasi/baca').then(() => (this.notifBaru = 0)).catch(() => {}); },
 
     /* ---------- panduan awal: izin kamera, lokasi, notifikasi, pasang ---------- */

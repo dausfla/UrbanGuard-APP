@@ -97,7 +97,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td><b>Shift</b></td><td><b>Pagi</b> 08.00–20.00 · <b>Malam</b> 20.00–08.00 · <b>Long</b> 08.00–08.00 · <b>Libur</b>. Kodenya P, M, L, OFF.</td></tr>
 <tr><td><b>Status petugas</b></td><td><b>Jaga pos</b> = di pos dan siap. <b>Sedang patroli</b> = sedang keliling.</td></tr>
 <tr><td><b>Laporan</b></td><td>Setiap patroli otomatis menjadi laporan (<b>Awal</b> di jam mulai shift, <b>Area</b> pukul 14.00 &amp; 02.00). Di akhir shift ada <b>Laporan Akhir</b> yang sekaligus menjadi catatan serah terima untuk pengganti. Setelah terkirim <b>tidak bisa diubah</b>; koreksi lewat "catatan tambahan".</td></tr>
-<tr><td><b>Di luar area</b></td><td>Absen/cek dari lokasi lebih jauh dari radius (default 150 m) dari Pos 1. Tidak ditolak, tetapi ditandai dan masuk antrean tinjauan Superadmin.</td></tr>
+<tr><td><b>Lokasi</b></td><td>Saat absen dan cek kehadiran, lokasi GPS ikut dicatat. Absen <b>tidak harus</b> di dalam radius pos; satpam tidak diberi tanda apa pun. Superadmin bisa melihat lokasi &amp; foto lewat tombol <b>Detail</b> di Riwayat → Absensi.</td></tr>
 </table></div>
 
 <div class="callout info"><b class="k">Penting</b><span>Tahap 1 ini fokus pada <b>mencatat dan menegakkan urutan kerja</b>. Penilaian otomatis (poin, peringkat, SP) belum aktif — lihat bagian <a href="#belum">Yang belum ada</a>.</span></div>
@@ -153,7 +153,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Terlambat sampai 15 menit = catatan ringan; lebih dari itu dicatat sebagai terlambat.</p>
 <h3><span class="no">2</span>Swafoto, lalu "Pakai foto"</h3>
 <p>Hadap kamera berseragam. Tombol bulat besar = ambil foto. Foto diberi cap nama, pos, dan <b>waktu server</b>. Jika salah, tekan <b>Ulangi</b>.</p>
-<div class="callout tip"><b class="k">Lokasi lebih dari 150 m?</b><span>Absen <b>tetap tercatat</b>, hanya ditandai "di luar area". Pastikan GPS aktif.</span></div>
+<div class="callout tip"><b class="k">Lokasi</b><span>Absen tidak harus tepat di pos; lokasi hanya dicatat. Tetap nyalakan GPS.</span></div>
 </div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-absen.jpg" alt="Beranda sebelum absen"><figcaption>Beranda sebelum absen</figcaption></figure>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/kamera.jpg" alt="Kamera"><figcaption>Kamera (di sini video contoh)</figcaption></figure></div></div>
@@ -286,8 +286,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <h3>4.5 Antrean Tinjauan</h3>
 <div class="step"><div>
-<p>Tempat hal-hal janggal yang <b>perlu keputusan manusia</b>: absen/cek di luar area, dan patroli kurang dari 10 menit.</p>
-<ul><li><b>Terima</b> — wajar (mis. GPS HP meleset). Beri catatan bila perlu.</li><li><b>Jadikan temuan</b> — wajib catatan. Langsung menjadi <b>temuan berpoin</b> (absen/cek di luar area: T-09 −5; patroli terlalu singkat: T-06 −5) dan satpam diberi tahu.</li></ul>
+<p>Tempat hal-hal janggal yang <b>perlu keputusan manusia</b>: patroli kurang dari 10 menit dan laporan tanpa sinyal yang lewat batas. (Absen/cek di luar area hanya masuk sini bila Pengaturan → <code>lokasi.wajib_area</code> dinyalakan.)</p>
+<ul><li><b>Terima</b> atau <b>Jadikan temuan</b> langsung tersimpan tanpa dialog. Salah tekan? Tekan <b>Urungkan</b> di notifikasi bawah layar (temuan dibatalkan dan pemberitahuan ke satpam ditarik).</li></ul>
 <p>Untuk patroli singkat, tombol <b>Lihat foto</b> membantu memutuskan.</p></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-tinjauan.jpg" alt="Tinjauan"></figure></div>
 
@@ -308,6 +308,12 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Riwayat semua cek (acak dan manual): siapa, status (Direspons/Terlewat), lama respons, jarak, dan fotonya. Tombol merah memicu cek sekarang. Cek acak dibuat sistem saat petugas absen masuk (maksimal 2× per shift) dan waktunya <b>tidak diketahui satpam</b>.</p>
 <p><b>Statistik per satpam</b> (bawaan: periode berjalan 26–25; bisa periode lalu, 7/30 hari, atau tanggal sendiri): jumlah cek, direspons, terlewat, <b>% respons</b>, rata-rata/tercepat/terlama waktu respons, dan respons di luar area. Tekan <b>Riwayat</b> pada baris untuk menyaring daftar cek satpam itu.</p></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-cek.jpg" alt="Cek kehadiran admin"></figure></div>
+
+<h3 id="a-detail">Detail absensi, notifikasi, Urungkan</h3>
+<div class="step"><div><ul>
+<li><b>Detail absensi</b>: Riwayat → Absensi → tombol <b>Detail</b> (atau ketuk nama petugas di Beranda → Bertugas sekarang). Isinya foto absen masuk &amp; pulang, jam, status terlambat, jarak dari Pos 1, akurasi GPS, tombol <b>Buka di Google Maps</b>, dan foto cek kehadiran shift itu.</li>
+<li><b>Bersihkan notifikasi</b>: Tim → Pengguna → <b>Bersihkan notifikasi satpam</b> (semua) atau di detail satu satpam. Satpam juga punya tombol <b>Bersihkan</b> sendiri; notifikasi lebih dari 14 hari hilang otomatis.</li>
+<li><b>Urungkan</b>: aksi yang bisa dibatalkan (Terima/Jadikan temuan, Kembalikan ke 100, hapus/pulihkan riwayat, batalkan SP, nonaktifkan akun, picu cek kehadiran) langsung jalan tanpa dialog; tombol <b>Urungkan</b> muncul beberapa detik di bawah layar. Dialog konfirmasi hanya untuk hapus akun, reset HP, ubah password, hapus titik rute, dan tutup buku.</li></ul></div></div>
 
 <h3 id="a-sanksi">4.8 Sanksi &amp; SP</h3>
 <div class="step"><div>
@@ -383,7 +389,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>Laporan final</td><td>Tidak bisa diedit/dihapus; koreksi lewat catatan tambahan bertanda waktu.</td></tr>
 <tr><td>Absen pulang sesuai jadwal</td><td>Terbuka otomatis saat jam shift selesai (lebih awal hanya bila Laporan Akhir terkirim dan pengganti sudah datang). Laporan Akhir yang tidak dikirim tercatat sebagai temuan. Lupa absen pulang → shift ditutup otomatis 2 jam kemudian.</td></tr>
 <tr><td>Satu akun satu HP <i>(bisa dimatikan sementara)</i></td><td>Bila aktif: login dari HP lain ditolak sampai di-reset Superadmin. Saklar: Pengaturan → <code>keamanan.kunci_perangkat</code>.</td></tr>
-<tr><td>Lokasi tidak menolak</td><td>Di luar radius tetap tercatat tetapi ditandai untuk ditinjau.</td></tr>
+<tr><td>Lokasi tidak wajib</td><td>Absen &amp; cek kehadiran di mana pun tetap tercatat biasa; lokasi + foto bisa dilihat Superadmin di <b>Detail</b>.</td></tr>
 </table></div>
 <h3>Angka-angka penting (bisa diubah Superadmin)</h3>
 <div class="jam"><span class="pill info">Absen terbuka H-60 menit</span><span class="pill info">Wajib datang H-10 menit</span><span class="pill info">Terlambat ringan ≤ 15 menit</span><span class="pill info">Batas kirim laporan 60 menit</span><span class="pill info">Laporan akhir dibuka H-60 menit</span><span class="pill info">Patroli maks 30 menit</span><span class="pill info">Patroli &lt; 10 menit ditandai</span><span class="pill info">Cek kehadiran 10 menit</span><span class="pill info">Serah terima diingatkan 15 menit</span><span class="pill info">Sesi 30 hari · password ulang idle 12 jam</span></div>
@@ -398,6 +404,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <details class="faq"><summary>Layar merah CEK KEHADIRAN tidak mau hilang.</summary><p>Memang harus dijawab: tekan AMBIL SWAFOTO, ambil foto, Pakai foto. Layar hilang bila sudah direspons atau waktu 10 menit habis.</p></details>
 <details class="faq"><summary>Kamera tidak terbuka / "Izin kamera ditolak".</summary><p>Ketuk ikon gembok di kiri alamat Chrome → Izin → Kamera/Lokasi → Izinkan, lalu muat ulang. Kamera hanya bekerja di alamat berawalan <b>https://</b>.</p></details>
 <details class="faq"><summary>Saya salah menulis laporan. Bisa diubah?</summary><p>Tidak. Laporan final. Tambahkan <b>catatan tambahan</b> untuk mengoreksi; isi asli tetap tersimpan sebagai bukti.</p></details>
+<details class="faq"><summary>Notifikasi tidak muncul di HP.</summary><p>Di <b>Android</b>: buka lewat Chrome, tekan <b>Aktifkan notifikasi</b> di Pengaturan aplikasi. Di <b>iPhone</b>: Chrome tidak mendukung notifikasi; buka alamat aplikasi di <b>Safari</b> → <b>Bagikan</b> → <b>Tambahkan ke Layar Utama</b>, lalu buka dari ikon itu (iOS 16.4 ke atas).</p></details>
 <details class="faq"><summary>Tidak ada sinyal.</summary><p><b>Foto patroli, laporan patroli, dan Lapor Kendala tetap bisa diisi.</b> Data disimpan di HP. Beranda menampilkan "X data tersimpan di HP", lalu data dikirim otomatis saat sinyal kembali (atau tekan <b>Kirim sekarang</b>). Data itu ditandai <b>tertunda</b> beserta selisih waktunya, dan jam yang dipakai adalah jam saat Anda mengisinya. <b>Absen masuk/pulang, mulai patroli, laporan akhir, dan cek kehadiran tetap butuh sinyal</b>: pindah ke tempat bersinyal / wifi pos. Jangan menghapus data Chrome selama masih ada data tersimpan. Data yang tertunda lebih dari 4 jam tidak diterima otomatis, jadi laporkan lewat Kendala.</p></details>
 <details class="faq"><summary>Akun terkunci.</summary><p>Salah password 5 kali mengunci 15 menit. Tunggu, atau minta Superadmin menekan <b>Buka kunci login</b>.</p></details>
 <details class="faq"><summary>Daftar unit atau urutan foto patroli tidak sesuai jalan kaki sebenarnya.</summary><p>Superadmin membuka <b>Rute &amp; Unit</b>, lalu menggeser atau mengubah titik. Berlaku mulai patroli berikutnya.</p></details>

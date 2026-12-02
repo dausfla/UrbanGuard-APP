@@ -14,6 +14,17 @@ class FotoService
 {
     public const MAKS_BYTE_UPLOAD = 1_500_000; // klien menargetkan <= 300 KB; server longgar utk HP lama
 
+    /**
+     * Folder unggahan di bawah WRITEPATH. Uji otomatis memakai folder TERPISAH (env UG_UPLOADS, mis. "uploads-test",
+     * hanya di luar production) supaya tidak pernah menyentuh/menghapus foto asli di writable/uploads.
+     */
+    public static function folder(): string
+    {
+        $f = ENVIRONMENT !== 'production' ? (string) getenv('UG_UPLOADS') : '';
+
+        return preg_match('/^[A-Za-z0-9_-]+$/', $f) ? $f : 'uploads';
+    }
+
     /** @param array{lat?:?float,lng?:?float,akurasi?:?float,watermark?:?string,klien_diambil_at?:?string,klien_uuid?:?string,unit?:bool,tertunda?:bool} $meta */
     public static function simpan(?UploadedFile $file, string $kategori, array $meta = []): int
     {
@@ -74,7 +85,7 @@ class FotoService
         $out = ob_get_clean();
         imagedestroy($img);
 
-        $dir = WRITEPATH . 'uploads/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        $dir = WRITEPATH . self::folder() . '/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan foto.', 500);
         }
@@ -141,7 +152,7 @@ class FotoService
         if ($mime !== 'application/pdf' || ! str_starts_with($raw, '%PDF')) {
             throw new BusinessException('BERKAS_FORMAT', 'Format berkas harus PDF, JPEG, atau PNG.', 422);
         }
-        $dir = WRITEPATH . 'uploads/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        $dir = WRITEPATH . self::folder() . '/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan berkas.', 500);
         }

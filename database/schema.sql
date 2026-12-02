@@ -886,7 +886,7 @@ CREATE TABLE notifikasi (
   kunci_ganti    VARCHAR(80) NULL,                    -- collapse key (notifikasi usang diganti)
   dibuat_at      DATETIME NOT NULL,
   dibaca_at      DATETIME NULL,
-  push_status    ENUM('ANTRE','TERKIRIM','GAGAL','TIDAK_ADA_SUBSCRIPTION') NOT NULL DEFAULT 'ANTRE',
+  push_status    ENUM('ANTRE','TERKIRIM','GAGAL','TIDAK_ADA_SUBSCRIPTION','KEDALUWARSA') NOT NULL DEFAULT 'ANTRE',
   push_dikirim_at DATETIME NULL,
   PRIMARY KEY (id),
   KEY ix_notif_orang (pengguna_id, dibaca_at, dibuat_at),

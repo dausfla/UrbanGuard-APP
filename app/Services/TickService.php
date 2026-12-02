@@ -32,7 +32,7 @@ class TickService
                 if ($pend && $pend['status'] === 'BERTUGAS') {
                     $tujuan[] = (int) $pend['pengguna_id'];
                 }
-                NotifikasiService::kirim((int) $j['proyek_id'], $tujuan, 'BELUM_ABSEN_MASUK', 'Petugas belum absen masuk', "{$j['nama_lengkap']} (shift {$j['kode_shift']}) belum absen masuk sejak {$j['mulai_at']}.", ['url' => '/admin'], 'TINGGI', $kunci);
+                NotifikasiService::kirim((int) $j['proyek_id'], $tujuan, 'BELUM_ABSEN_MASUK', $j['nama_lengkap'] . ' belum absen masuk', 'Shift ' . NotifikasiService::shift($j['kode_shift']) . ' mulai ' . NotifikasiService::jam($j['mulai_at']) . '.', ['url' => '/admin'], 'TINGGI', $kunci);
                 $r['belum_masuk']++;
             }
             if ($j['mulai_at'] <= ClockService::plus($now, "-{$mangkirJam} hours")) {
@@ -53,7 +53,7 @@ class TickService
                 }
                 $db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE jadwal_id=? AND status='DIJADWALKAN'", [$j['id']]);
                 AuditService::log('PULANG_OTOMATIS', 'jadwal', (int) $j['id'], ['status' => 'BERTUGAS'], ['status' => 'SELESAI', 'tanpa_absen_pulang' => true], "Tidak absen pulang sampai {$jamTutup} jam setelah shift selesai.", (int) $j['proyek_id']);
-                NotifikasiService::kirim((int) $j['proyek_id'], (int) $j['pengguna_id'], 'PULANG_OTOMATIS', 'Shift ditutup otomatis', "Shift {$j['kode_shift']} Anda ditutup sistem karena tidak absen pulang. Tercatat \"tidak absen pulang\".", ['url' => '/']);
+                NotifikasiService::kirim((int) $j['proyek_id'], (int) $j['pengguna_id'], 'PULANG_OTOMATIS', 'Shift Anda ditutup otomatis', 'Anda belum absen pulang sampai ' . NotifikasiService::jam(ClockService::plus($j['selesai_at'], "+{$jamTutup} hours")) . '. Tercatat tidak absen pulang.', ['url' => '/']);
             });
             $r['pulang_otomatis']++;
         }
@@ -66,10 +66,13 @@ class TickService
         $r['pengingat'] = 0;
         foreach ($db->query("SELECT s.* FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id AND j.status='BERTUGAS' WHERE s.status='MENUNGGU' AND s.patroli=1 AND s.pengingat_at IS NULL AND s.jam_lapor - INTERVAL 15 MINUTE <= ? AND s.jam_lapor > ?", [$now, $now])->getResultArray() as $s) {
             $db->table('slot_laporan')->where('id', $s['id'])->update(['pengingat_at' => $now]);
-            NotifikasiService::kirim((int) $s['proyek_id'], (int) $s['pengguna_id'], 'PENGINGAT_LAPOR', 'Patroli ' . substr($s['jam_lapor'], 11, 5), 'Siapkan patroli. Jam lapor 15 menit lagi.', ['url' => '/']);
+            NotifikasiService::kirim((int) $s['proyek_id'], (int) $s['pengguna_id'], 'PENGINGAT_LAPOR', 'Patroli ' . NotifikasiService::jam($s['jam_lapor']) . ' sebentar lagi', 'Tombol MULAI PATROLI aktif 15 menit lagi.', ['url' => '/']);
             $r['pengingat']++;
         }
         $r['push_terkirim'] = PushService::kirimAntrean();
+        foreach ($db->query('SELECT id FROM proyek')->getResultArray() as $pr) { // notifikasi > 14 hari dihapus
+            $r['notifikasi_dihapus'] = ($r['notifikasi_dihapus'] ?? 0) + NotifikasiService::bersihkanLama((int) $pr['id']);
+        }
 
         return $r;
     }

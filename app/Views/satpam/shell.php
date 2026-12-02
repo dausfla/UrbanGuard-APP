@@ -210,8 +210,11 @@
 
     <!-- NOTIFIKASI -->
     <main class="page stack" x-show="view==='notif'">
-      <div class="card pad0"><template x-for="n in notif" :key="n.id"><div class="notif-item" :class="n.dibaca_at?'':'baru'">
-        <div class="b" x-text="n.judul"></div><div class="sm" x-text="n.isi"></div><div class="xs muted" x-text="n.dibuat_at"></div></div></template>
+      <div class="row between" x-show="notif.length"><span class="xs muted">Notifikasi lebih dari 14 hari terhapus otomatis.</span>
+        <button class="btn btn-sm" :disabled="busy" @click="bersihkanNotif()"><svg class="i"><use href="#i-x"/></svg>Bersihkan</button></div>
+      <div class="card pad0"><template x-for="n in notif" :key="n.id"><div class="notif-item" :class="[n.dibaca_at?'':'baru', n.prioritas==='TINGGI'?'penting':'']">
+        <div class="row between top" style="gap:10px"><div class="b grow" x-text="n.judul"></div><span class="xs muted nowrap" x-text="waktuNotif(n.dibuat_at)"></span></div>
+        <div class="sm" x-show="n.isi" x-text="n.isi"></div></div></template>
         <div class="empty" x-show="!notif.length"><svg class="i"><use href="#i-bell"/></svg><div>Belum ada notifikasi.</div></div></div>
     </main>
 
@@ -335,6 +338,9 @@
       <button class="set-row" @click="UG.ui.tema.putar()"><svg class="i"><use href="#i-moon"/></svg><span class="grow"><b>Tampilan</b><div class="xs muted" x-text="UG.ui.tema.label()"></div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
       <button class="set-row" @click="bunyi=!bunyi;UG.ui.bunyi.aktif=bunyi;bunyi&&UG.ui.bunyi.peringatan('izin')" role="switch" :aria-checked="bunyi"><svg class="i"><use href="#i-vol"/></svg><span class="grow"><b>Suara & getar peringatan</b><div class="xs muted">Saat ada cek kehadiran</div></span><span class="sw" :class="bunyi?'on':''"></span></button>
       <button class="set-row" x-show="push==='default'" @click="aktifkanPush()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Aktifkan notifikasi</b><div class="xs muted">Agar peringatan masuk walau aplikasi tertutup</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+      <div class="set-row" x-show="push==='granted'"><svg class="i t-ok"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi aktif</b><div class="xs muted">Peringatan tetap masuk walau aplikasi tertutup</div></span></div>
+      <div class="set-row" x-show="push==='denied'"><svg class="i t-bad"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi diblokir</b><div class="xs muted">Izinkan lewat ikon gembok di samping alamat, lalu muat ulang.</div></span></div>
+      <div class="set-row" x-show="push==='unsupported'"><svg class="i t-warn"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi belum bisa di peramban ini</b><div class="xs muted" x-text="UG.push.saran()"></div></span></div>
       <button class="set-row" x-show="installEvt" @click="pasang()"><svg class="i"><use href="#i-download"/></svg><span class="grow"><b>Pasang di layar utama</b><div class="xs muted">Buka seperti aplikasi biasa</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
       <a class="set-row" href="/panduan" style="text-decoration:none;color:inherit"><svg class="i"><use href="#i-file"/></svg><span class="grow"><b>Panduan penggunaan</b><div class="xs muted">Cara memakai aplikasi, langkah demi langkah</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></a>
       <button class="set-row" @click="sheet=false;keluar()" style="color:var(--bad)"><svg class="i"><use href="#i-logout"/></svg><span class="grow"><b>Keluar</b></span></button>
@@ -356,10 +362,10 @@
 <?= view('partials_cam') ?>
 <?= view('partials_ui') ?>
 
-<script src="/assets/js/core.js"></script>
-<script src="/assets/js/ui.js"></script>
-<script src="/assets/js/device.js"></script>
-<script src="/assets/js/satpam.js"></script>
-<script defer src="/assets/vendor/alpine.min.js"></script>
+<script src="<?= aset('/assets/js/core.js') ?>"></script>
+<script src="<?= aset('/assets/js/ui.js') ?>"></script>
+<script src="<?= aset('/assets/js/device.js') ?>"></script>
+<script src="<?= aset('/assets/js/satpam.js') ?>"></script>
+<script defer src="<?= aset('/assets/vendor/alpine.min.js') ?>"></script>
 </body>
 </html>

@@ -220,8 +220,9 @@ class SanksiService
             ]);
             $id = (int) $db->insertID();
             AuditService::log('SP_DICATAT', 'sp', $id, null, ['pengguna_id' => $uid, 'tingkat' => $tingkat, 'nomor' => $nomor, 'tanggal' => $tanggal, 'berlaku_sampai' => $sampai, 'potongan' => $potong], $alasan, $pid);
-            $isi = self::LABEL[$tingkat] . ($nomor ? ' No. ' . $nomor : '') . ' tanggal ' . $tanggal . ($sampai ? ', berlaku sampai ' . $sampai : '') . '. ' . mb_substr($alasan, 0, 120);
-            NotifikasiService::kirim($pid, $uid, 'SP_DICATAT', self::LABEL[$tingkat] . ' dicatat', $isi, ['url' => '/#nilai'], 'TINGGI');
+            $isi = ($nomor ? 'No. ' . $nomor . ', ' : '') . NotifikasiService::waktu($tanggal . ' 00:00:00', false) . ($sampai ? ', berlaku sampai ' . NotifikasiService::waktu($sampai . ' 00:00:00', false) : '') . '. '
+                . ($alasan !== \App\Support\Catatan::KOSONG ? mb_substr($alasan, 0, 100) . ' ' : '') . 'Lihat di menu Nilai.';
+            NotifikasiService::kirim($pid, $uid, 'SP_DICATAT', self::LABEL[$tingkat] . ' untuk Anda', $isi, ['url' => '/#nilai', 'sp_id' => $id], 'TINGGI');
 
             return self::satu($pid, $id) + ['nama' => $u['nama_lengkap']];
         });
@@ -252,7 +253,22 @@ class SanksiService
         }
         $db->table('sp')->where('id', $id)->update(['dibatalkan_at' => ClockService::fmt(), 'dibatalkan_oleh' => Ctx::uid(), 'alasan_batal' => $alasan]);
         AuditService::log('SP_DIBATALKAN', 'sp', $id, ['tingkat' => $r['tingkat'], 'nomor' => $r['nomor']], null, $alasan, $pid);
-        NotifikasiService::kirim($pid, (int) $r['pengguna_id'], 'SP_DIBATALKAN', self::LABEL[$r['tingkat']] . ' dibatalkan', mb_substr($alasan, 0, 140), ['url' => '/#nilai']);
+        NotifikasiService::kirim($pid, (int) $r['pengguna_id'], 'SP_DIBATALKAN', self::LABEL[$r['tingkat']] . ' dibatalkan', $alasan !== \App\Support\Catatan::KOSONG ? mb_substr($alasan, 0, 140) : 'Catatan ini tidak berlaku lagi.', ['url' => '/#nilai', 'sp_id' => $id]);
+
+        return self::satu($pid, $id);
+    }
+
+    /** Urungkan pembatalan SP (salah tekan): SP berlaku lagi, notifikasi pembatalan ditarik dari HP satpam. */
+    public static function pulih(int $pid, int $id): array
+    {
+        $db = db_connect();
+        $r = $db->table('sp')->where(['id' => $id, 'proyek_id' => $pid])->get()->getRowArray() ?? throw new BusinessException('TIDAK_ADA', 'Catatan SP tidak ditemukan.', 404);
+        if (! $r['dibatalkan_at']) {
+            throw new BusinessException('TIDAK_DIBATALKAN', 'Catatan ini tidak dalam status dibatalkan.', 409);
+        }
+        $db->table('sp')->where('id', $id)->update(['dibatalkan_at' => null, 'dibatalkan_oleh' => null, 'alasan_batal' => null]);
+        $db->query("DELETE FROM notifikasi WHERE pengguna_id=? AND tipe='SP_DIBATALKAN' AND JSON_EXTRACT(data_json,'$.sp_id')=?", [(int) $r['pengguna_id'], $id]);
+        AuditService::log('SP_DIPULIHKAN', 'sp', $id, ['dibatalkan_at' => $r['dibatalkan_at']], ['dibatalkan_at' => null], null, $pid);
 
         return self::satu($pid, $id);
     }

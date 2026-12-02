@@ -94,6 +94,8 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'absen.terlambat_ringan_menit',    '15',  'T-01 bila <= nilai ini, selebihnya T-02'),
  (@p,'absen.mangkir_jam_setelah_mulai', '2',   'BR-04 (usulan)'),
  (@p,'absen.notif_belum_masuk_menit',   '30',  'FR-11'),
+ (@p,'lokasi.wajib_area',             'false', 'Bila aktif: absen & cek kehadiran di luar radius ditandai dan masuk antrean tinjauan. Mati: lokasi hanya dicatat (lihat Detail absensi).'),
+ (@p,'notifikasi.simpan_hari',         '14',  'Notifikasi lebih lama dari sekian hari dihapus otomatis'),
  (@p,'absen.pulang_otomatis_jam',      '2',   'Shift yang lupa absen pulang ditutup otomatis sekian jam setelah jam selesai (tercatat "tidak absen pulang")'),
  (@p,'patroli.maks_menit',              '30',  'Batas timer patroli (BR-09)'),
  (@p,'patroli.min_menit_tinjau',        '10',  'Di bawah ini ditandai tinjauan (usulan)'),

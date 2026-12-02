@@ -98,3 +98,4 @@ writable/uploads/*
 /writable/backup/
 /writable/tmp-e2e/
 node_modules/
+/writable/uploads-test/

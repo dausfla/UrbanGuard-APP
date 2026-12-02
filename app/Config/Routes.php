@@ -8,7 +8,9 @@ use CodeIgniter\Router\RouteCollection;
 $routes->get('/', 'Web\Shell::satpam');
 $routes->get('admin', 'Web\Shell::admin');
 $routes->get('panduan', 'Web\Shell::panduan');
-$routes->get('mockup/admin', 'Web\Shell::mockupAdmin');
+if (ENVIRONMENT !== 'production') { // contoh tampilan, tidak dibuka di server sungguhan
+    $routes->get('mockup/admin', 'Web\Shell::mockupAdmin');
+}
 $routes->get('offline', 'Web\Shell::offline');
 
 // ---- API v1 ----

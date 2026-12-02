@@ -36,6 +36,16 @@ Login = **username + password** untuk semua peran (tanpa PIN), **satu halaman lo
 
 **Sebelum satpam memakai:** periksa koordinat Pos 1 + radius (sudah diisi dari pin Google Maps; koreksi lewat Pengaturan → Pakai lokasi saya bila absen di pos masih "di luar area"), konfirmasi daftar unit & urutan rute (`titik_foto`), ganti semua password.
 
+## Naik ke produksi (checklist)
+1. **Server**: PHP 8.2+ (ekstensi di atas), MySQL/MariaDB, **domain + HTTPS** (ngrok hanya untuk uji coba). **Document root = folder `public/`**, bukan akar proyek (agar `.env`, `writable/`, `tests/` tidak terbuka ke internet). Folder `writable/` bisa ditulis web server.
+2. **Kode**: `composer install --no-dev -o`.
+3. **`.env`**: `CI_ENVIRONMENT = production`, `app.baseURL = 'https://domain/'`, `app.forceGlobalSecureRequests = true`, akun DB khusus (bukan root, punya hak `TRIGGER`), kunci VAPID **baru** (`php spark ug:vapid`) + `ug.vapidSubject = 'mailto:<email pengelola asli>'`.
+4. **Database baru** (jangan salin DB uji coba): `schema.sql` → `triggers.sql` → `seed_casa_nawasena.sql` → `php spark ug:seed-users` (tanpa `--demo`; password superadmin acak tampil sekali, `--demo` ditolak di production).
+5. **Cron tiap menit**: `* * * * * cd /path/app && php spark ug:tick >/dev/null 2>&1`. Tanpa ini cek kehadiran acak, mangkir, pulang otomatis, pengingat, dan push terjadwal **tidak jalan**.
+6. **Di panel Superadmin**: Pengaturan → `penilaian.masa_adaptasi_sampai` = tanggal go-live + 7 hari; `keamanan.kunci_perangkat` aktif (bawaan); periksa koordinat Pos 1 & titik foto. Buat akun satpam asli, isi jadwal bulan berjalan (impor Excel di menu Jadwal).
+7. **Backup harian**: DB (`mysqldump --single-transaction --triggers`) + folder `writable/uploads/`.
+8. **Uji di HP sungguhan** (lewat domain HTTPS): login, absen masuk (kamera), patroli, laporan, notifikasi push (iPhone: Safari → Bagikan → Tambahkan ke Layar Utama).
+
 ## Pengujian
 ```bash
 tests/e2e/jalankan.sh      # 416 uji backend: hari kerja penuh dengan jam simulasi (header X-UG-Now)

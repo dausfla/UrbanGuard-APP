@@ -75,8 +75,7 @@ urbanguardapp/
 │   ├── Models/                  tipis: query & validasi kolom; tanpa aturan bisnis
 │   ├── Entities/ Enums/         PHP 8.1 enum: KodeShift, StatusIzin, StatusPetugas, JenisSlot, ...
 │   ├── Exceptions/              AturanBisnisException(kode, pesan) → dipetakan ke HTTP 409/422
-│   ├── Commands/                ug:tick, ug:generate-slots, ug:purge-foto, ug:seed-users, db:triggers
-│   ├── Database/{Migrations,Seeds}/   Migration memuat schema.sql; trigger via db:triggers
+│   ├── Commands/                ug:tick, ug:seed-users, ug:vapid (DB dipasang dari database/*.sql, bukan Migration CI)
 │   └── Views/ {layouts, satpam, admin, auth}/
 ├── public/
 │   ├── index.php, manifest.webmanifest, sw.js, offline.html, icons/
@@ -282,7 +281,7 @@ Alur klien: `getUserMedia({video:{facingMode}})` → `<canvas>` → resize (sisi
 | `serah_terima` `MENUNGGU` ≥15 menit | pengingat sekali (`pengingat_at`) |
 | `cek_kehadiran` `DIJADWALKAN` jatuh tempo | buat target untuk petugas `BERTUGAS`, kirim push (BR-23) |
 | target cek lewat `batas_at` | → `TERLEWAT`, notif Admin |
-| `ug:purge-foto` (harian) | hapus file lewat `retensi_sampai`, isi `dihapus_at` |
+| *(belum dibuat)* penghapusan foto lewat `retensi_sampai` | `retensi_sampai` sudah diisi tiap unggahan (unit 90 hari, lain 365 hari); pembersih berkas menyusul sebelum foto pertama jatuh tempo (± 90 hari setelah go-live) |
 
 Karena aturan "Pos 2 terbuka setelah 30 menit" dihitung *saat request*, tick yang terlambat sedetik tidak membuat aturan salah — hanya notifikasinya yang mundur.
 

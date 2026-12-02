@@ -10,16 +10,23 @@ class UgSeedUsers extends BaseCommand
 {
     protected $group       = 'UrbanGuard';
     protected $name        = 'ug:seed-users';
-    protected $description = 'Buat akun awal. Pakai --demo untuk 1 superadmin, 5 satpam (password uji).';
+    protected $description = 'Buat akun superadmin (password acak). --demo: password uji + 5 satpam (ditolak di production).';
     protected $usage       = 'ug:seed-users [--demo] [--reset] [--satpam=N]';
 
     public function run(array $params)
     {
         $db   = db_connect();
         $demo = CLI::getOption('demo') !== null || in_array('--demo', $params, true);
+        if ($demo && ENVIRONMENT === 'production') {
+            CLI::error('--demo ditolak di production: password contohnya tertulis di README.');
+
+            return EXIT_ERROR;
+        }
         $pid  = (int) $db->table('proyek')->where('kode', 'CASA')->get()->getRow()->id;
+        // Tanpa --demo: password acak, hanya tampil sekali di layar ini.
+        $pwSa = $demo ? 'Demo#Uji-2026' : 'UG-' . strtr(substr(base64_encode(random_bytes(12)), 0, 14), '+/', 'kQ');
         $akun = [
-            ['superadmin', 'Superadmin (GM)', 'SUPERADMIN', 'Demo#Uji-2026'],
+            ['superadmin', 'Superadmin (GM)', 'SUPERADMIN', $pwSa],
         ];
         if ($demo) {
             // CI4 membaca "--satpam=2" sebagai opsi bernama "satpam=2"; dukung kedua bentuk ("--satpam 2" juga).
@@ -52,6 +59,6 @@ class UgSeedUsers extends BaseCommand
             $db->table('akses_proyek')->insert(['pengguna_id' => $db->insertID(), 'proyek_id' => $pid]);
             CLI::write("dibuat $un ($peran)  password $pw", 'green');
         }
-        CLI::write('GANTI semua password ini sebelum dipakai sungguhan.', 'red');
+        CLI::write($demo ? 'GANTI semua password ini sebelum dipakai sungguhan.' : 'Catat password di atas (tidak disimpan di mana pun), lalu ganti setelah login.', 'red');
     }
 }

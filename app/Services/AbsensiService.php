@@ -31,7 +31,7 @@ class AbsensiService
             }
             $now   = ClockService::fmt();
             $buka  = SettingService::int('absen.buka_menit_sebelum', 60);
-            $wajib = SettingService::int('absen.wajib_datang_menit', 10);
+            $wajib = SettingService::int('absen.wajib_datang_menit', 0); // 0 = tepat waktu s.d. jam mulai shift (keputusan PO 3 Des 2026)
             if ($now < ClockService::plus($j['mulai_at'], "-{$buka} minutes")) {
                 throw new BusinessException('BELUM_DIBUKA', 'Absen masuk belum dibuka.', 409, ['buka_at' => ClockService::plus($j['mulai_at'], "-{$buka} minutes")]);
             }
@@ -58,7 +58,7 @@ class AbsensiService
             CekKehadiranService::jadwalkanUntukJadwal($j['id'], $j['kode_shift'], $j['mulai_at'], $j['selesai_at']);
 
             if ($statusW !== 'TEPAT_WAKTU') { // T-01 (≤15 mnt, dicatat 0 poin) / T-02 (> 15 mnt)
-                PenilaianService::catat($pid, $uid, $statusW === 'TERLAMBAT' ? 'T-02' : 'T-01', $now, ['rujukan_tipe' => 'absensi', 'rujukan_id' => $absenId, 'jadwal_id' => $jadwalId, 'narasi' => 'Absen masuk terlambat ' . max(0, (int) floor($telat / 60)) . ' menit dari jam wajib datang.', 'dedupe' => 'T-0x:absen:' . $absenId]);
+                PenilaianService::catat($pid, $uid, $statusW === 'TERLAMBAT' ? 'T-02' : 'T-01', $now, ['rujukan_tipe' => 'absensi', 'rujukan_id' => $absenId, 'jadwal_id' => $jadwalId, 'narasi' => 'Absen masuk terlambat ' . max(0, (int) floor($telat / 60)) . ' menit dari jam mulai shift.', 'dedupe' => 'T-0x:absen:' . $absenId]);
             }
             $pend = PresenceService::pendahulu($j);
             if ($pend && $pend['status'] === 'BERTUGAS') {

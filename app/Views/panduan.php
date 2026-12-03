@@ -111,7 +111,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <ul><li>Gunakan username dan password dari Superadmin. Tidak ada PIN.</li>
 <li>Ikon mata menampilkan password supaya tidak salah ketik.</li>
 <li><b>Salah 5 kali</b> = akun terkunci 15 menit (Superadmin bisa membukanya).</li>
-<li>Tidak aktif <b>12 jam</b> = diminta memasukkan password lagi (sesi lain tetap aman).</li></ul>
+<li>Satpam <b>tetap masuk</b> selama tidak menekan Keluar (HP terkunci untuk akun Anda). Superadmin yang tidak aktif <b>12 jam</b> diminta memasukkan password lagi.</li></ul>
 <div class="callout warn"><b class="k">Satu akun, satu HP</b><span>Bila <b>kunci perangkat</b> aktif, akun satpam terikat ke HP yang dipakai saat login pertama, dan login dari HP lain <b>ditolak</b> sampai Superadmin menekan <b>Reset HP</b>. Ini mencegah titip absen. <b>Selama masa pengembangan kunci ini dimatikan</b> agar tim bebas mencoba dari perangkat mana pun; Superadmin menyalakannya lagi di <b>Pengaturan → keamanan.kunci_perangkat</b> sebelum dipakai sungguhan.</span></div>
 <div class="callout tip"><b class="k">Pasang seperti aplikasi</b><span>Di Chrome Android: ikon <b>pengaturan</b> (kanan atas) → <b>Pasang di layar utama</b>. Aplikasi lalu terbuka layar penuh dari ikon di HP.</span></div>
 </div>
@@ -135,7 +135,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3 id="s-alur">3.2 Alur 5 langkah — kapan tombolnya muncul</h3>
 <div class="tw"><table class="gl">
 <tr><th>Langkah</th><th>Tombol di Beranda</th><th>Kapan bisa ditekan (sebelumnya tampil terkunci)</th></tr>
-<tr><td>1. Absen masuk</td><td><b>ABSEN MASUK</b></td><td>60 menit sebelum shift. Wajib datang 10 menit sebelum jam shift.</td></tr>
+<tr><td>1. Absen masuk</td><td><b>ABSEN MASUK</b></td><td>60 menit sebelum shift. Tepat waktu bila absen paling lambat jam mulai shift (08.00 / 20.00).</td></tr>
 <tr><td>2. Patroli</td><td><b>MULAI PATROLI</b></td><td>Tepat di jam patroli: jam mulai shift (08.00/20.00), 14.00, dan 02.00 (shift Long juga 20.00).</td></tr>
 <tr><td>3. Jaga pos</td><td><i>(tidak ada tombol aktif)</i></td><td>Di antara jam patroli. Kartu tugas menampilkan <b>Jaga pos</b> dan hitung mundur ke tugas berikutnya.</td></tr>
 <tr><td>4. Laporan akhir</td><td><b>KIRIM LAPORAN AKHIR</b></td><td>60 menit sebelum shift selesai, atau lebih awal bila pengganti sudah absen masuk.</td></tr>
@@ -392,7 +392,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>Lokasi tidak wajib</td><td>Absen &amp; cek kehadiran di mana pun tetap tercatat biasa; lokasi + foto bisa dilihat Superadmin di <b>Detail</b>.</td></tr>
 </table></div>
 <h3>Angka-angka penting (bisa diubah Superadmin)</h3>
-<div class="jam"><span class="pill info">Absen terbuka H-60 menit</span><span class="pill info">Wajib datang H-10 menit</span><span class="pill info">Terlambat ringan ≤ 15 menit</span><span class="pill info">Batas kirim laporan 60 menit</span><span class="pill info">Laporan akhir dibuka H-60 menit</span><span class="pill info">Patroli maks 30 menit</span><span class="pill info">Patroli &lt; 10 menit ditandai</span><span class="pill info">Cek kehadiran 10 menit</span><span class="pill info">Serah terima diingatkan 15 menit</span><span class="pill info">Sesi 30 hari · password ulang idle 12 jam</span></div>
+<div class="jam"><span class="pill info">Absen terbuka H-60 menit</span><span class="pill info">Tepat waktu s.d. jam mulai shift</span><span class="pill info">Terlambat ringan ≤ 15 menit</span><span class="pill info">Batas kirim laporan 60 menit</span><span class="pill info">Laporan akhir dibuka H-60 menit</span><span class="pill info">Patroli maks 30 menit</span><span class="pill info">Patroli &lt; 10 menit ditandai</span><span class="pill info">Cek kehadiran 10 menit</span><span class="pill info">Serah terima diingatkan 15 menit</span><span class="pill info">Sesi 30 hari · password ulang idle 12 jam</span></div>
 </section>
 
 <section id="faq">

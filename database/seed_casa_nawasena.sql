@@ -61,7 +61,7 @@ INSERT INTO aspek_penilaian (proyek_id, kode, nama, bobot) VALUES
 
 -- Katalog temuan = PRD §13.3 (dikonfirmasi PO 26 Nov 2026). Poin = pengurang. T-08 nonaktif: fitur izin rekan dihapus.
 INSERT INTO katalog_temuan (proyek_id, kode, nama, deteksi, aspek, poin, tingkat, usulan, aktif) VALUES
- (@p,'T-01','Terlambat ≤ 15 menit dari jam wajib datang (dicatat)','OTOMATIS','A',0,'RINGAN',0,1),
+ (@p,'T-01','Terlambat ≤ 15 menit dari jam mulai shift (dicatat)','OTOMATIS','A',0,'RINGAN',0,1),
  (@p,'T-02','Terlambat > 15 menit','OTOMATIS','A',5,'RINGAN',0,1),
  (@p,'T-03','Mangkir (tidak absen 2 jam tanpa izin)','OTOMATIS','A',20,'BERAT',0,1),
  (@p,'T-04','Serah terima tidak dikonfirmasi dalam 15 menit (petugas baru)','OTOMATIS','A',3,'RINGAN',0,1),
@@ -90,7 +90,7 @@ INSERT INTO cek_kehadiran_aturan (proyek_id, kode_shift, maks_per_shift, mulai_o
 -- Pengaturan dinamis (FR-48). nilai = JSON.
 INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'absen.buka_menit_sebelum',        '60',  'Absen masuk terbuka H-60 menit'),
- (@p,'absen.wajib_datang_menit',        '10',  'Jam wajib datang = H-10 menit (07.50 / 19.50)'),
+ (@p,'absen.wajib_datang_menit',        '0',   'Batas tepat waktu = jam mulai shift dikurangi nilai ini (0 = tepat jam 08.00 / 20.00)'),
  (@p,'absen.terlambat_ringan_menit',    '15',  'T-01 bila <= nilai ini, selebihnya T-02'),
  (@p,'absen.mangkir_jam_setelah_mulai', '2',   'BR-04 (usulan)'),
  (@p,'absen.notif_belum_masuk_menit',   '30',  'FR-11'),
@@ -108,7 +108,7 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'cek_kehadiran.batas_respons_menit','10', 'FR-53'),
  (@p,'keamanan.kunci_perangkat',     'true', 'FR-02: 1 akun satpam = 1 HP. Matikan (false) HANYA selama pengembangan/uji coba.'),
  (@p,'sesi.masa_hari',                  '30',  'FR-01'),
- (@p,'sesi.idle_jam_minta_password',         '12',  'FR-01'),
+ (@p,'sesi.idle_jam_minta_password',         '12',  'FR-01: hanya Superadmin (satpam tidak diminta password ulang); 0 = mati'),
  (@p,'login.maks_gagal',                '5',   'NFR-05'),
  (@p,'login.kunci_menit',               '15',  'NFR-05'),
  (@p,'foto.maks_kb',                    '300', 'NFR-02'),

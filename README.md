@@ -10,6 +10,8 @@ PWA + API untuk Casa Nawasena (RBK Land). Acuan: PRD-UG-2026-V1.1. Rancangan: [d
 
 > **Penyederhanaan (2 Des 2026).** Lokasi absen/cek kehadiran **tidak wajib** (`lokasi.wajib_area`, bawaan mati; lokasi tetap dicatat & tampil di **Detail** absensi: foto masuk/pulang + Google Maps). Notifikasi ditulis ulang, bisa **dibersihkan** (satpam & Superadmin), > 14 hari terhapus otomatis. Aksi Superadmin yang bisa dibatalkan memakai **Urungkan** (tanpa dialog). Web Push butuh kunci VAPID di `.env` (`php spark ug:vapid`). Uji otomatis memakai folder foto terpisah `writable/uploads-test` (foto asli di `writable/uploads` tidak disentuh). DB lama: `database/migrasi/2026-11-30-notifikasi-lokasi.sql`.
 
+> **Jam masuk & sesi (3 Des 2026, keputusan PO).** Tepat waktu = absen paling lambat **jam mulai shift** sesuai jadwal (08.00 / 20.00); lewat dari itu baru terlambat (`absen.wajib_datang_menit` = 0). Satpam **tidak diminta password ulang**. DB lama: `database/migrasi/2026-12-03-jam-masuk-sesi.sql`.
+
 > **Absen pulang otomatis (30 Nov 2026).** Terbuka sendiri saat jam shift selesai (tanpa Superadmin); lupa absen pulang → shift ditutup `ug:tick` setelah `absen.pulang_otomatis_jam` (2) jam. DB lama: `database/migrasi/2026-11-30-pulang-otomatis.sql`.
 
 > **Tahap 3 (29 Nov 2026).** Pencatatan **SP & teguran** + rekomendasi sanksi otomatis BR-19 (menu **Sanksi & SP**), **rekap Excel kinerja** per periode (Penilaian Kinerja → Ekspor Excel), **statistik cek kehadiran** per satpam, **pengingat tutup gerbang** (patroli Pos 1 pukul 14.00 & 02.00), dan **mode sinyal lemah**: foto patroli, laporan patroli, dan kendala disimpan di HP lalu dikirim otomatis, ditandai *tertunda* + selisihnya. Koordinat Pos 1 diisi dari Google Maps (−6.5674757, 106.7299187). DB lama: jalankan `database/migrasi/2026-11-29-tahap3.sql`.
@@ -30,7 +32,7 @@ while true; do php spark ug:tick; sleep 60; done   # penjadwal; produksi: cron t
 ```
 Salin `env` → `.env` dan sesuaikan DB/`app.baseURL`. Web Push: `php spark ug:vapid` lalu isi `ug.vapid*` di `.env`.
 
-Login = **username + password** untuk semua peran (tanpa PIN), **satu halaman login di `/`**: satpam otomatis masuk aplikasi satpam, Superadmin otomatis diarahkan ke `/admin`. Akun contoh untuk DB uji (`--demo`): `superadmin` / `Demo#Uji-2026` · `satpam1`..`satpam5` / `uji-satpam-26`. **Password akun di server sungguhan tidak dicantumkan di repo** — diberikan terpisah oleh Superadmin. Setelah idle 12 jam, password diminta ulang.
+Login = **username + password** untuk semua peran (tanpa PIN), **satu halaman login di `/`**: satpam otomatis masuk aplikasi satpam, Superadmin otomatis diarahkan ke `/admin`. Akun contoh untuk DB uji (`--demo`): `superadmin` / `Demo#Uji-2026` · `satpam1`..`satpam5` / `uji-satpam-26`. **Password akun di server sungguhan tidak dicantumkan di repo** — diberikan terpisah oleh Superadmin. Satpam tetap masuk selama tidak menekan Keluar (masa sesi 30 hari bergeser dari pemakaian terakhir); Superadmin yang idle 12 jam diminta password ulang.
 
 **Kunci perangkat (1 akun satpam = 1 HP, FR-02)** dapat dimatikan sementara di Pengaturan → `keamanan.kunci_perangkat`. Bawaan seed: **aktif**. Database pengembangan saat ini: **mati** (permintaan PO, agar tim bebas mencoba). **Nyalakan sebelum go-live.**
 

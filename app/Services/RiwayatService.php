@@ -364,7 +364,7 @@ class RiwayatService
     private static function statusMasuk(int $jadwalId, string $w): array
     {
         $j = db_connect()->table('jadwal')->where('id', $jadwalId)->get()->getRowArray();
-        $batas = ClockService::plus($j['mulai_at'], '-' . SettingService::int('absen.wajib_datang_menit', 10) . ' minutes');
+        $batas = ClockService::plus($j['mulai_at'], '-' . SettingService::int('absen.wajib_datang_menit', 0) . ' minutes');
         $telat = ClockService::diffSeconds($w, $batas);
         $ringan = SettingService::int('absen.terlambat_ringan_menit', 15) * 60;
 

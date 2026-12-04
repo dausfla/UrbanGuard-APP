@@ -5,22 +5,38 @@
   const MAKS_BYTE = 300 * 1024;
 
   UG.geo = {
+    terakhir: null, // lokasi terakhir yang berhasil (dipakai bila GPS belum terkunci)
     /** Selalu resolve; bila GPS gagal -> null (server menandai "di luar area" untuk ditinjau). */
     get: () => new Promise((res) => {
       if (!navigator.geolocation) return res({ lat: null, lng: null, akurasi: null, galat: 'GPS tidak tersedia' });
       navigator.geolocation.getCurrentPosition(
-        (p) => res({ lat: +p.coords.latitude.toFixed(7), lng: +p.coords.longitude.toFixed(7), akurasi: +p.coords.accuracy.toFixed(1) }),
+        (p) => { const g = { lat: +p.coords.latitude.toFixed(7), lng: +p.coords.longitude.toFixed(7), akurasi: +p.coords.accuracy.toFixed(1) }; UG.geo.terakhir = { ...g, t: Date.now() }; res(g); },
         (e) => res({ lat: null, lng: null, akurasi: null, galat: e.code === 1 ? 'Izin lokasi ditolak' : 'Lokasi tidak ditemukan' }),
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 }
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
       );
     }),
+    /** Tunggu GPS paling lama `ms`; lewat dari itu pakai lokasi terakhir (<= 5 mnt) atau tanpa lokasi (lokasi tidak wajib). */
+    cepat(janji, ms = 2000) {
+      return Promise.race([janji, new Promise((r) => setTimeout(() => {
+        const t = UG.geo.terakhir;
+        r(t && Date.now() - t.t < 300000 ? { lat: t.lat, lng: t.lng, akurasi: t.akurasi } : { lat: null, lng: null, akurasi: null, galat: 'GPS belum terkunci' });
+      }, ms))]);
+    },
   };
 
   function toBlob(canvas, q) { return new Promise((r) => canvas.toBlob(r, 'image/jpeg', q)); }
 
   UG.kamera = {
-    stream: null,
+    stream: null, facing: null, _tunda: null,
     async mulai(video, facing) {
+      clearTimeout(this._tunda);
+      if (this.stream && this.facing === facing && this.stream.getVideoTracks().some((t) => t.readyState === 'live')) {
+        // Pakai ulang kamera yang masih menyala (patroli: foto titik berikutnya langsung siap)
+        if (video.srcObject !== this.stream) video.srcObject = this.stream;
+        await video.play().catch(() => {});
+        for (let i = 0; i < 40 && !(video.videoWidth > 0 && video.readyState >= 2); i++) await new Promise((r) => setTimeout(r, 50));
+        if (video.videoWidth > 0) return;
+      }
       this.henti();
       if (!navigator.mediaDevices?.getUserMedia) throw { pesan: 'Kamera tidak didukung. Gunakan Chrome terbaru dengan HTTPS.' };
       try {
@@ -28,11 +44,14 @@
       } catch (e) {
         throw { pesan: e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan Chrome.' : 'Kamera tidak dapat dibuka.' };
       }
+      this.facing = facing;
       video.srcObject = this.stream; await video.play();
       for (let i = 0; i < 60 && !(video.videoWidth > 0 && video.readyState >= 2); i++) await new Promise((r) => setTimeout(r, 50)); // tunggu frame pertama
       if (!(video.videoWidth > 0)) throw { pesan: 'Kamera belum menghasilkan gambar. Coba lagi.' };
     },
-    henti() { if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
+    henti() { clearTimeout(this._tunda); if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
+    /** Matikan kamera bila tidak dipakai lagi dalam `ms` (hemat baterai, lampu kamera padam). */
+    hentiNanti(ms = 20000) { clearTimeout(this._tunda); this._tunda = setTimeout(() => this.henti(), ms); },
     /** Ambil frame -> watermark -> kompres iteratif sampai <= 300 KB. */
     async jepret(video, baris) {
       const vw = video.videoWidth, vh = video.videoHeight;
@@ -72,13 +91,13 @@
           const u = UG.store.user?.nama || '';
           const baris = [UG.clock.fmt() + ' WIB', ...(this._opt.baris || [])].filter(Boolean);
           this._blob = await UG.kamera.jepret(document.getElementById('ugVideo'), baris);
-          this.url = URL.createObjectURL(this._blob); this.tahap = 'pratinjau'; UG.kamera.henti();
+          this.url = URL.createObjectURL(this._blob); this.tahap = 'pratinjau'; UG.kamera.hentiNanti();
         } catch (e) { this.galat = 'Gagal mengambil foto.'; } finally { this.sibuk = false; }
       },
       async flip() { this.facing = this.facing === 'user' ? 'environment' : 'user'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
       async ulang() { if (this.url) URL.revokeObjectURL(this.url); this.url = null; this.tahap = 'live'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
       async pakai() {
-        this.sibuk = true; const g = await this._geo; this.sibuk = false;
+        this.sibuk = true; const g = await UG.geo.cepat(this._geo); this.sibuk = false; // dulu menunggu GPS s.d. 12 dtk -> layar diam
         const r = this._res; this._res = null; this.buka = false;
         r({ blob: this._blob, url: this.url, ...g, diambil: UG.clock.fmt() });
       },

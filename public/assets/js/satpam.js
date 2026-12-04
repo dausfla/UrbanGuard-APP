@@ -186,7 +186,7 @@ document.addEventListener('alpine:init', () => {
         const swa = /^Swafoto/i.test(t.nama_titik);
         const h = await UG.ambilFoto({ judul: (i + 1) + ' dari ' + this.p.total + ' · ' + t.nama_titik, petunjuk: t.unit_kode ? 'Foto tampak depan unit ' + t.unit_kode : (swa ? 'Swafoto berseragam' : 'Foto area'), depan: swa, baris: [UG.store.user?.nama + ' · ' + (this.b?.jadwal?.pos?.kode || ''), t.nama_titik + (t.unit_kode ? ' (' + t.unit_kode + ')' : '')] });
         if (!h) return false;
-        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { titik_id: t.id, klien_uuid: UG.uuid() }), batasMs: 25000, antre: { label: 'Foto ' + t.nama_titik, kunci: 'patroli:' + this.p.id, meta: { titik_id: t.id } } });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { titik_id: t.id, klien_uuid: UG.uuid() }), batasMs: 10000, antre: { label: 'Foto ' + t.nama_titik, kunci: 'patroli:' + this.p.id, meta: { titik_id: t.id } } });
         if (r.tertunda) { this.p = this.gabungAntre(this.p); UG.toast('Tanpa sinyal: foto disimpan di HP, dikirim otomatis nanti.', 'warn', 3500); } else this.p = this.gabungAntre(r);
         return true;
       });
@@ -197,7 +197,7 @@ document.addEventListener('alpine:init', () => {
       return this.jalan(async () => {
         const h = await UG.ambilFoto({ judul: 'Foto temuan', petunjuk: 'Foto yang menunjukkan temuan', baris: [UG.store.user?.nama + ' · TEMUAN'] });
         if (!h) return;
-        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { jenis: 'TEMUAN', klien_uuid: UG.uuid() }), batasMs: 25000, antre: { label: 'Foto temuan', kunci: 'patroli:' + this.p.id, meta: { jenis: 'TEMUAN' } } });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/foto', { form: UG.formFoto(h, 'foto', { jenis: 'TEMUAN', klien_uuid: UG.uuid() }), batasMs: 10000, antre: { label: 'Foto temuan', kunci: 'patroli:' + this.p.id, meta: { jenis: 'TEMUAN' } } });
         this.p = this.gabungAntre(r.tertunda ? this.p : r); if (r.tertunda) UG.toast('Tanpa sinyal: foto temuan disimpan di HP.', 'warn', 3500);
         this.pf.kondisi = 'ADA_TEMUAN';
       });
@@ -205,7 +205,7 @@ document.addEventListener('alpine:init', () => {
     selesaiPatroli() {
       return this.jalan(async () => {
         const k = 'sel' + this.p.id;
-        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/selesai', { json: { kondisi: this.pf.kondisi, narasi: this.pf.narasi, paket_belum_diambil: this.butuhPaket ? this.pf.paket : undefined, klien_uuid: this.uuidUntuk(k) }, batasMs: 25000, antre: { label: 'Laporan patroli', kunci: 'patroli:' + this.p.id, meta: { selesai: true } } });
+        const r = await UG.api('POST', 'satpam/patroli/' + this.p.id + '/selesai', { json: { kondisi: this.pf.kondisi, narasi: this.pf.narasi, paket_belum_diambil: this.butuhPaket ? this.pf.paket : undefined, klien_uuid: this.uuidUntuk(k) }, batasMs: 10000, antre: { label: 'Laporan patroli', kunci: 'patroli:' + this.p.id, meta: { selesai: true } } });
         this.selesaiUuid(k); this.p = null; this.view = 'beranda';
         if (r.tertunda) { UG.toast('Tanpa sinyal: laporan patroli disimpan di HP dan terkirim otomatis saat ada sinyal (dengan jam saat ini).', 'warn', 7000); return; }
         this.ok('Patroli selesai, laporan terkirim' + (r.status_waktu === 'TERLAMBAT' ? ' (terlambat ' + r.menit_terlambat + ' mnt).' : '. Terima kasih!'));

@@ -65,7 +65,7 @@ class SerahTerimaService
             throw new BusinessException('BELUM_WAKTUNYA', 'Laporan akhir belum dibuka. Dibuka ' . SettingService::int('laporan.akhir_buka_menit_sebelum', 60, $pid) . ' menit sebelum shift selesai.', 409);
         }
         $pos = $db0->table('pos')->where('id', $j['pos_id'])->get()->getRowArray();
-        $pos1 = (int) $pos['urutan_patroli'] === 1;
+        $pos1 = true; // isian paket & foto rak wajib di semua pos (keranjang paket di Pos 1 & Pos 2, 6 Des 2026)
         $angka = static fn ($k) => isset($in[$k]) && $in[$k] !== '' ? max(0, (int) $in[$k]) : null;
         $paket = ['paket_masuk' => $angka('paket_masuk'), 'paket_diambil' => $angka('paket_diambil'), 'paket_sisa' => $angka('paket_sisa'), 'pintu_kamar_dibukakan' => $angka('pintu_kamar_dibukakan')];
         if ($pos1) {

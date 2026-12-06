@@ -184,7 +184,7 @@ class BerandaResolver
             // 5. Kirim laporan akhir
             if (! $st['sebagai_lama'] && empty($j['pulang_override_at']) && $akhir && ! $patroli) {
                 if (SerahTerimaService::akhirTerbuka($j + ['proyek_id' => $pid], $akhir, $now)) {
-                    $aksi[] = self::a('KIRIM_LAPORAN_AKHIR', 'KIRIM LAPORAN AKHIR', ['pos1' => (int) $pos['urutan_patroli'] === 1]);
+                    $aksi[] = self::a('KIRIM_LAPORAN_AKHIR', 'KIRIM LAPORAN AKHIR', ['pos1' => true] /* isian paket di semua pos */);
                 }
             }
             // 6. Absen pulang: setelah Laporan Akhir, atau otomatis sejak jam shift selesai (sesuai jadwal)

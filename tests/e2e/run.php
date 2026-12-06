@@ -533,7 +533,9 @@ ok($ap && $ap['aktif'] === true && $ap['data']['tanpa_laporan_akhir'] === true, 
 $tk = tick(t($D1, '08:31'));
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['satpam3']}")['c'] === 1, 'FR-11: petugas yang menunggu digantikan dinotifikasi', $tk);
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='BELUM_ABSEN_MASUK' AND pengguna_id={$IDS['superadmin']}")['c'] === 2, 'FR-11: Superadmin dinotifikasi (satpam4 & satpam5 belum masuk)');
-$r = api('satpam3', 'POST', 'satpam/serah-terima', ['form' => ['kejadian' => 'Aman', 'pesan' => 'Kunci gudang di laci', 'klien_uuid' => uuid()]], t($D1, '08:32'));
+$r = api('satpam3', 'POST', 'satpam/serah-terima', ['form' => ['kejadian' => 'Aman', 'pesan' => 'Kunci gudang di laci', 'klien_uuid' => uuid()]], t($D1, '08:31'));
+ok($r['s'] === 422 && $r['kode'] === 'ANGKA_WAJIB', 'Pos 2 juga wajib isi angka paket (keranjang paket di Pos 1 & 2)', $r['j']);
+$r = api('satpam3', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 2, 'paket_diambil' => 1, 'paket_sisa' => 1, 'pintu_kamar_dibukakan' => 0, 'kejadian' => 'Aman', 'pesan' => 'Kunci gudang di laci', 'foto_rak' => foto(), 'klien_uuid' => uuid()]], t($D1, '08:32'));
 ok($r['s'] === 201, 'Laporan Akhir bisa dikirim walau pengganti belum datang', $r['j']);
 ok(q1("SELECT jadwal_baru_id FROM serah_terima WHERE id={$r['d']['id']}")['jadwal_baru_id'] == q1("SELECT id FROM jadwal WHERE pengguna_id={$IDS['satpam5']} AND tanggal='$D1'")['id'], 'Serah terima tetap ditujukan ke pengganti terjadwal (dibaca saat ia datang)');
 api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['pengaturan' => ['lokasi.wajib_area' => false]]], t($D1, '08:32'));

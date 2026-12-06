@@ -179,7 +179,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/patroli-tengah.jpg" alt="Patroli berjalan"><figcaption>6 dari 13 selesai</figcaption></figure></div></div>
 <div class="step with-fig"><div>
 <h3><span class="no">3</span>Pilih AMAN atau ADA TEMUAN, lalu kirim</h3>
-<ul><li><b>AMAN</b> — tanpa mengetik. Di Pos 1 isi jumlah paket yang belum diambil (tombol + dan −).</li>
+<ul><li><b>AMAN</b> — tanpa mengetik. Isi jumlah paket yang belum diambil di keranjang paket (tombol + dan −).</li>
 <li><b>ADA TEMUAN</b> — tulis <b>apa, di mana, tindakan</b> (minimal 20 karakter) dan tambah 1 foto temuan.</li></ul>
 <p>Tekan <b>Selesai &amp; kirim laporan</b>. Selesai — status kembali <b>Jaga pos</b>.</p>
 <div class="callout tip"><b class="k">Lewat 30 menit?</b><span>Patroli tidak dipotong, tapi ditandai. Kurang dari 10 menit juga ditandai untuk ditinjau. Lakukan patroli dengan wajar.</span></div>
@@ -200,7 +200,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3 id="s-akhir">3.6 Langkah 4 &amp; 5 — Laporan akhir lalu absen pulang</h3>
 <div class="step with-fig"><div>
 <p>Menjelang shift selesai, tombol <b>KIRIM LAPORAN AKHIR</b> muncul.</p>
-<ol><li>Di Pos 1 isi angka <b>paket masuk, diambil, sisa</b>, <b>pintu kamar dibukakan</b>, dan ambil <b>foto rak paket</b>.</li>
+<ol><li>Isi angka <b>paket masuk, diambil, sisa</b>, <b>pintu kamar dibukakan</b>, dan ambil <b>foto rak paket</b>.</li>
 <li>Isi jumlah tamu; tulis kejadian/pesan untuk pengganti bila ada (opsional).</li>
 <li>Tekan <b>Kirim laporan akhir</b>.</li></ol></div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-akhir.jpg" alt="Tombol laporan akhir"><figcaption>Tombol laporan akhir</figcaption></figure>

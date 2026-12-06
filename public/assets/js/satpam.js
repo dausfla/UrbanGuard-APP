@@ -166,7 +166,7 @@ document.addEventListener('alpine:init', () => {
     kirimAntre() { return UG.antre.kirim().then((n) => { this.refresh(true); if (!n && this.antre) this.bad('Belum ada sinyal. Data tetap aman di HP dan akan dikirim otomatis.'); }); },
     get idxNext() { return this.p ? this.p.titik.findIndex((t) => !t.terfoto) : -1; },
     get cur() { return this.p ? (this.p.titik[this.idxNext] || null) : null; },
-    get butuhPaket() { return this.b?.jadwal?.pos?.kode === 'POS1'; },
+    get butuhPaket() { return !!this.b?.jadwal?.pos; }, // keranjang paket di Pos 1 & Pos 2
     get bisaKirimPatroli() { return !this.alasanPatroli; },
     get alasanPatroli() {
       if (!this.p) return 'Memuat…';

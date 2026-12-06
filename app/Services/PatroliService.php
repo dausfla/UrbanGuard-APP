@@ -209,7 +209,7 @@ class PatroliService
             }
             $pos = $db->table('pos')->where('id', $p['pos_id'])->get()->getRowArray();
             $paket = isset($in['paket_belum_diambil']) && $in['paket_belum_diambil'] !== '' ? (int) $in['paket_belum_diambil'] : null;
-            if ((int) $pos['urutan_patroli'] === 1 && $paket === null) {
+            if ($paket === null) { // keranjang paket ada di Pos 1 & Pos 2 (6 Des 2026)
                 throw new BusinessException('PAKET_WAJIB', 'Isi jumlah paket yang belum diambil (angka).', 422);
             }
             $slot = $db->query('SELECT * FROM slot_laporan WHERE id=? FOR UPDATE', [$p['slot_laporan_id']])->getRowArray();

@@ -80,7 +80,7 @@ class BerandaResolver
         // 4. Laporan akhir
         if ($akhir) {
             $bukaAkhir = ClockService::plus($jd['selesai_at'], '-' . SettingService::int('laporan.akhir_buka_menit_sebelum', 60, $pid) . ' minutes');
-            $data = ['pos1' => (int) ($db->table('pos')->select('urutan_patroli')->where('id', $jd['pos_id'])->get()->getRow()->urutan_patroli ?? 0) === 1];
+            $data = ['pos1' => true]; // isian paket & foto rak di semua pos (keranjang paket di Pos 1 & 2)
             if ($st['sebagai_lama']) {
                 $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'SELESAI', $bukaAkhir, $data, null, $st['sebagai_lama']['dikirim_at'] ?? null);
             } elseif (! $j) {

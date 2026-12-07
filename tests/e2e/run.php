@@ -250,6 +250,8 @@ ok(($b['aksi_utama'][0]['kode'] ?? '') === 'ABSEN_MASUK', 'H-60: tombol raksasa 
 ok($b['tugas'][0]['status'] === 'AKTIF' && $b['tugas'][1]['status'] === 'NANTI' && $b['tugas'][1]['alasan'] === 'Terbuka pukul 08:00 (setelah absen masuk)', 'Daftar tugas: Absen masuk aktif, patroli 08:00 terkunci sampai jamnya');
 $r = absenMasuk('satpam3', t($D0, '07:45'));
 ok($r['s'] === 200 && $r['d']['status_waktu'] === 'TEPAT_WAKTU' && $r['d']['di_luar_area'] === false, 'Satpam3 (L) 07:45 tepat waktu');
+$la = array_values(array_filter(beranda('satpam3', t($D0, '07:46'))['tugas'] ?? [], fn ($x) => $x['label'] === 'Laporan akhir'))[0] ?? null;
+ok(($la['data']['pos1'] ?? null) === true, 'Pos 2: Laporan akhir dari daftar tugas juga menampilkan isian paket & foto rak', $la);
 ok(q1("SELECT nilai FROM pengaturan WHERE kunci='absen.wajib_datang_menit'")['nilai'] === '0', 'Bawaan: tepat waktu sampai jam mulai shift (absen.wajib_datang_menit = 0)');
 $u1 = uuid();
 $r = absenMasuk('satpam1', t($D0, '08:05'), NEAR, $u1);

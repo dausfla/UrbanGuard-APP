@@ -127,7 +127,7 @@ document.addEventListener('alpine:init', () => {
           case 'MULAI_PATROLI': { const r = await UG.api('POST', 'satpam/patroli/mulai', { json: { slot_id: d.slot_id } }); this.bukaPatroli(r); return; }
           case 'LANJUT_PATROLI': this.bukaPatroli(await UG.api('GET', 'satpam/patroli/' + d.patroli_id)); return;
           case 'TERIMA_SERAH_TERIMA': await this.bukaTerima(); return;
-          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { pos1: !!d.pos1, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
+          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { pos1: true /* paket wajib di semua pos */, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
           case 'CEK_KEHADIRAN': await this._cekRespons(); return; // tanpa jalan() bersarang
         }
       });

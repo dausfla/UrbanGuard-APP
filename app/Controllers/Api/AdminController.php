@@ -82,18 +82,18 @@ class AdminController extends ApiController
     {
         $db = db_connect();
         $out = [];
-        foreach ($db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray() as $r) {
-            $out[] = ['kunci' => 'absensi:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'absensi', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'judul' => 'absen ' . strtolower($r['jenis']) . ' di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
+        foreach ($db->query("SELECT a.id,a.pengguna_id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray() as $r) {
+            $out[] = ['kunci' => 'absensi:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'absensi', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'judul' => 'absen ' . strtolower($r['jenis']) . ' di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
                 'detail' => ($r['jarak_m'] === null ? 'GPS tidak tersedia · ' : '') . substr($r['waktu_server'], 11, 5), 'waktu' => $r['waktu_server'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
         }
-        foreach ($db->query("SELECT t.id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray() as $r) {
-            $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
+        foreach ($db->query("SELECT t.id,t.pengguna_id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray() as $r) {
+            $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
                 'detail' => 'Respons ' . substr((string) $r['respons_at'], 11, 5), 'waktu' => $r['respons_at'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
         }
         foreach ($db->query("SELECT pa.id,pa.pengguna_id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,l.tertunda,l.dikirim_at,l.diterima_server_at FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
                              LEFT JOIN laporan l ON l.patroli_id=pa.id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray() as $r) {
             $singkat = (bool) $r['terlalu_singkat'];
-            $out[] = ['kunci' => 'patroli:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'patroli', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'mulai_at' => $r['mulai_at'],
+            $out[] = ['kunci' => 'patroli:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'patroli', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'mulai_at' => $r['mulai_at'],
                 'judul' => $singkat ? 'patroli ' . round($r['durasi_detik'] / 60) . ' menit' : 'laporan tanpa sinyal, lewat batas',
                 'detail' => str_replace('POS', 'Pos ', $r['pos']) . ', ' . substr($r['mulai_at'], 11, 5) . ($singkat ? '' : ' · dibuat ' . substr((string) $r['dikirim_at'], 11, 5) . ', diterima ' . substr((string) $r['diterima_server_at'], 11, 5)),
                 'kode' => $singkat ? 'T-06' : 'T-05', 'waktu' => $r['mulai_at']];
@@ -387,13 +387,13 @@ class AdminController extends ApiController
             $pid = $this->proyek();
 
             return $this->ok([
-                'absensi' => $db->query("SELECT a.id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama,a.lat,a.lng FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray(),
-                'patroli' => $db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,
+                'absensi' => $db->query("SELECT a.id,a.pengguna_id,a.jenis,a.waktu_server,a.jarak_m,a.berkas_id,u.nama_lengkap AS nama,a.lat,a.lng FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id WHERE a.proyek_id=? AND a.tinjauan_status='MENUNGGU' AND a.dibatalkan_at IS NULL ORDER BY a.id", [$pid])->getResultArray(),
+                'patroli' => $db->query("SELECT pa.id,pa.pengguna_id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,
                                                 l.tertunda,l.dikirim_at,l.diterima_server_at,s.batas_kirim_at
                                          FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
                                          LEFT JOIN laporan l ON l.patroli_id=pa.id LEFT JOIN slot_laporan s ON s.id=pa.slot_laporan_id
                                          WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray(),
-                'cek' => $db->query("SELECT t.id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
+                'cek' => $db->query("SELECT t.id,t.pengguna_id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
             ]);
         });
     }

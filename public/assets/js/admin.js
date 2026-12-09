@@ -90,6 +90,42 @@ document.addEventListener('alpine:init', () => {
         this.ok(daftar.length + ' tinjauan wajar diterima.'); setTimeout(() => this.muatDashboard(), 260);
       });
     },
+    /* ---------- pop-up tinjauan: foto + keputusan di satu tempat, lanjut otomatis ke antrean berikutnya ---------- */
+    tp: null,
+    get tpX() { return this.tp ? this.tp.daftar[this.tp.i] || null : null; },
+    get antreInbox() { return this.inboxAktif.filter((x) => x.tipe === 'tinjau'); },
+    /** Antrean dari menu Tinjauan, disamakan bentuknya dengan item Beranda. */
+    get antreTj() {
+      const t = this.tj || {}, jm = (r) => (r.jarak_m != null ? ' (' + r.jarak_m + ' m)' : '');
+      return [
+        ...(t.absensi || []).map((r) => ({ sub: 'absensi', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, judul: 'absen ' + String(r.jenis).toLowerCase() + ' di luar area' + jm(r), detail: (r.jarak_m == null ? 'GPS tidak tersedia · ' : '') + String(r.waktu_server).substring(11, 16), berkas_id: r.berkas_id })),
+        ...(t.patroli || []).map((r) => ({ sub: 'patroli', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, mulai_at: r.mulai_at, kode: +r.terlalu_singkat ? 'T-06' : 'T-05', judul: +r.terlalu_singkat ? 'patroli ' + Math.round(r.durasi_detik / 60) + ' menit' : 'laporan tanpa sinyal, lewat batas', detail: this.posLabel(r.pos) + ', ' + String(r.mulai_at).substring(11, 16) })),
+        ...(t.cek || []).map((r) => ({ sub: 'cek', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, judul: 'cek kehadiran di luar area' + jm(r), detail: 'Respons ' + String(r.respons_at || '').substring(11, 16), berkas_id: r.berkas_id })),
+      ];
+    },
+    posLabel: (k) => String(k || '').replace(/^POS(\d)/i, 'Pos $1'),
+    bukaTinjau(daftar, x, asal) {
+      const i = Math.max(0, daftar.findIndex((y) => y.sub === x.sub && y.id === x.id));
+      this.tp = { daftar: [...daftar], i, asal, pat: null, catatan: '', sibuk: false }; this.muatTp();
+    },
+    tutupTp() { this.tp = null; },
+    async muatTp() {
+      const x = this.tpX; if (!x) return; this.tp.pat = null; this.tp.catatan = '';
+      if (x.sub === 'patroli') { try { const p = await UG.api('GET', 'admin/patroli/' + x.id); if (this.tpX === x) this.tp.pat = p; } catch (e) { this.bad(e); } }
+    },
+    tpGeser(d) { const n = this.tp.daftar.length, i = this.tp.i + d; if (i < 0 || i >= n) return; this.tp.i = i; this.muatTp(); },
+    async tpPutus(k) {
+      const x = this.tpX; if (!x || this.tp.sibuk) return; this.tp.sibuk = true;
+      try {
+        await UG.api('POST', 'admin/tinjauan/' + x.sub + '/' + x.id, { json: { keputusan: k, catatan: this.tp.catatan.trim(), ...(k === 'TEMUAN' && x.kode ? { kode: x.kode } : {}) } });
+        const segarkan = () => (this.tp?.asal === 'tinjauan' || this.tab === 'tinjauan' ? this.muatTinjauan() : this.muatDashboard());
+        this.urung(x.nama + (k === 'TEMUAN' ? ': temuan tercatat.' : ': diterima.'), this.urungTinjauan(x.sub, x.id, segarkan));
+        this.tp.daftar.splice(this.tp.i, 1);
+        if (!this.tp.daftar.length) { this.tp = null; UG.toast('Antrean tinjauan selesai.', 'ok', 8000, { label: 'Urungkan terakhir', fn: () => this.c(async () => { await this.urungTinjauan(x.sub, x.id, segarkan)(); this.ok('Diurungkan.'); }) }); }
+        else { this.tp.i = Math.min(this.tp.i, this.tp.daftar.length - 1); this.tp.sibuk = false; this.muatTp(); }
+        segarkan();
+      } catch (e) { this.bad(e); if (this.tp) this.tp.sibuk = false; }
+    },
     async lihatFotoInbox(x) { const u = await UG.blobUrl(x.berkas_id); if (u) this.besar(u, x.nama + ' · ' + x.judul); },
 
     get tabAktif() { return SEMUA.find((t) => t.k === this.tab) || SEMUA[0]; },

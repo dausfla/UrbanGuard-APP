@@ -289,6 +289,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3>4.5 Antrean Tinjauan</h3>
 <div class="step"><div>
 <p>Tempat hal-hal janggal yang <b>perlu keputusan manusia</b>: patroli kurang dari 10 menit dan laporan tanpa sinyal yang lewat batas. (Absen/cek di luar area hanya masuk sini bila Pengaturan → <code>lokasi.wajib_area</code> dinyalakan.)</p>
+<p><b>Lihat foto</b> (di Beranda → Perlu tindakan maupun di Tinjauan) membuka <b>pop-up</b> berisi foto patroli/swafoto beserta tombol <b>Terima</b> (isi catatan bila perlu → "Terima dengan catatan") dan <b>Jadikan temuan</b>. Setelah memilih, pop-up <b>langsung lanjut ke antrean berikutnya</b>; tombol <b>Urungkan</b> muncul beberapa detik bila salah pilih. Panah kiri/kanan di keyboard untuk berpindah item.</p>
 <ul><li><b>Terima</b> atau <b>Jadikan temuan</b> langsung tersimpan tanpa dialog. Salah tekan? Tekan <b>Urungkan</b> di notifikasi bawah layar (temuan dibatalkan dan pemberitahuan ke satpam ditarik).</li></ul>
 <p>Untuk patroli singkat, tombol <b>Lihat foto</b> membantu memutuskan.</p></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-tinjauan.jpg" alt="Tinjauan"></figure></div>

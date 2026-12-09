@@ -324,6 +324,22 @@ for (const nama of daftar) {
     await A.evaluate(() => Alpine.$data(document.body).pilihSel(Alpine.$data(document.body).jd.g.satpam[0], +new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).substring(8)));
     await sleep(400); await shot(A, `${nama}-23-admin-jadwal-edit`); await A.keyboard.press('Escape');
     await buka('tinjauan'); await sleep(700); await shot(A, `${nama}-24-admin-tinjauan`); await audit(A, 'admin tinjauan');
+    // pop-up tinjauan: Lihat foto → foto + Terima/Jadikan temuan di tempat, lanjut otomatis
+    const nAntre = await A.evaluate(() => Alpine.$data(document.body).antreTj.length);
+    ok(nAntre >= 1, 'antrean tinjauan berisi item uji (' + nAntre + ')');
+    await tap(A, 'Lihat foto', { exact: true, opsi: { tunggu: 900 } });
+    ok(await tunggu(A, () => { const d = Alpine.$data(document.body); return d.tp && d.tab === 'tinjauan' && (d.tpX.sub !== 'patroli' || [...document.querySelectorAll('.tp-sheet .galeri img')].some((im) => im.complete && im.naturalWidth > 0)); }), 'Lihat foto membuka POP-UP (tetap di halaman Tinjauan), foto tampil');
+    ok(await tunggu(A, () => [...document.querySelectorAll('.tp-sheet .avatar img')].some((im) => im.complete && im.naturalWidth > 0)), 'pop-up tinjauan: foto profil satpam tampil');
+    await sleep(400); await shot(A, `${nama}-24b-admin-tinjau-popup`); await audit(A, 'pop-up tinjauan');
+    const xUji = await A.evaluate(() => { const x = Alpine.$data(document.body).tpX; return { sub: x.sub, id: x.id }; });
+    await A.type('.tp-aksi input', 'Dicek, sinyal pos lemah'); await sleep(200);
+    await tap(A, 'Terima dengan catatan', { opsi: { tunggu: 900 } });
+    const tbl = { patroli: 'patroli', absensi: 'absensi', cek: 'cek_kehadiran_target' }[xUji.sub];
+    ok(await tunggu(A, () => !Alpine.$data(document.body).tp?.sibuk, null, 5000) && execSync(`${process.env.UG_MYSQLQ} "SELECT CONCAT((SELECT tinjauan_status FROM ${tbl} WHERE id=${xUji.id}),'|',(SELECT alasan FROM audit_log WHERE aksi='TINJAUAN_TERIMA' AND entitas_tipe='${tbl}' AND entitas_id=${xUji.id} ORDER BY id DESC LIMIT 1))"`, { shell: '/bin/zsh' }).toString().trim() === 'DITERIMA|Dicek, sinyal pos lemah', 'pop-up: Terima dengan catatan tersimpan di server');
+    ok(await A.evaluate((n) => { const d = Alpine.$data(document.body); return n > 1 ? d.tp && d.tp.daftar.length === n - 1 : !d.tp; }, nAntre), nAntre > 1 ? 'pop-up lanjut otomatis ke antrean berikutnya' : 'antrean habis → pop-up tertutup otomatis');
+    await A.evaluate(() => { Alpine.$data(document.body).tp = null; }); await sleep(200);
+    await tapSel(A, '.toast .toast-aksi', 1200);
+    ok(await tunggu(A, () => /Diurungkan/.test(document.body.innerText), null, 5000) && execSync(`${process.env.UG_MYSQLQ} "SELECT tinjauan_status FROM ${tbl} WHERE id=${xUji.id}"`, { shell: '/bin/zsh' }).toString().trim() === 'MENUNGGU', 'Urungkan mengembalikan item ke antrean');
     await buka('foto'); await tunggu(A, () => Alpine.$data(document.body).units.length > 0);
     await A.evaluate(async () => { const d = Alpine.$data(document.body); d.fu.unit = 'A1'; await d.cariFoto(); }); await sleep(900); await shot(A, `${nama}-25-admin-foto`); await audit(A, 'admin foto unit');
     ok(await A.evaluate(() => Alpine.$data(document.body).fu.hasil?.jumlah) === 1, 'pencarian foto unit A1 → 1 foto');

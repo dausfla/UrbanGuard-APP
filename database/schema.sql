@@ -603,10 +603,10 @@ CREATE TABLE serah_terima (
   jadwal_lama_id     BIGINT UNSIGNED NOT NULL,
   jadwal_baru_id     BIGINT UNSIGNED NULL,            -- NULL bila pengganti tidak ada/OFF (butuh override)
   laporan_akhir_id   BIGINT UNSIGNED NOT NULL,        -- laporan AKHIR (immutable) milik petugas lama
-  perlengkapan_json  JSON NULL,
+  perlengkapan_json  JSON NULL,                       -- snapshot cek inventaris pos [{id,nama,standar,kondisi,ada,catatan}]
   kejadian_teks      TEXT NULL,
   pesan_petugas_baru TEXT NULL,
-  paket_masuk        SMALLINT UNSIGNED NULL,          -- angka; khusus Pos 1 (FR-26)
+  paket_masuk        SMALLINT UNSIGNED NULL,          -- angka; semua pos (keranjang paket di Pos 1 & 2)
   paket_diambil      SMALLINT UNSIGNED NULL,
   paket_sisa         SMALLINT UNSIGNED NULL,
   pintu_kamar_dibukakan SMALLINT UNSIGNED NULL,
@@ -1013,6 +1013,24 @@ CREATE TABLE kejadian (
   KEY ix_kejadian (proyek_id, dilaporkan_at),
   CONSTRAINT fk_kej_proyek FOREIGN KEY (proyek_id)       REFERENCES proyek(id),
   CONSTRAINT fk_kej_oleh   FOREIGN KEY (dilaporkan_oleh) REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Inventaris barang per pos (dicek tiap pergantian satpam di Laporan Akhir; 9 Des 2026).
+-- Hasil cek disimpan sebagai SNAPSHOT di serah_terima.perlengkapan_json, jadi mengubah daftar ini tidak mengubah riwayat.
+CREATE TABLE inventaris_pos (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  proyek_id  BIGINT UNSIGNED NOT NULL,
+  pos_id     BIGINT UNSIGNED NOT NULL,
+  nama       VARCHAR(100) NOT NULL,
+  jumlah     SMALLINT UNSIGNED NOT NULL DEFAULT 1,      -- jumlah standar
+  urutan     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  aktif      TINYINT(1) NOT NULL DEFAULT 1,
+  dibuat_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  diubah_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY ix_inv_pos (pos_id, aktif, urutan),
+  CONSTRAINT fk_inv_proyek FOREIGN KEY (proyek_id) REFERENCES proyek(id),
+  CONSTRAINT fk_inv_pos    FOREIGN KEY (pos_id)    REFERENCES pos(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

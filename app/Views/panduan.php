@@ -190,7 +190,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3 id="s-terima">3.5 Menerima serah terima dari petugas sebelumnya</h3>
 <div class="step with-fig"><div>
 <p>Bila petugas sebelumnya sudah mengirim Laporan Akhir, tombol <b>CEK &amp; TERIMA SERAH TERIMA</b> muncul setelah Anda absen masuk.</p>
-<ol><li>Baca ringkasannya: paket, pintu kamar, tamu, kejadian, pesan, dan foto rak paket.</li>
+<ol><li>Baca ringkasannya: paket, pintu kamar, tamu, kejadian, pesan, foto rak paket, dan <b>hasil cek inventaris pos</b>.</li>
 <li>Tekan <b>DITERIMA</b> (atau <b>Diterima dengan catatan</b> bila ada yang tidak sesuai).</li></ol>
 <div class="callout info"><b class="k">Tidak mengunci</b><span>Serah terima <b>tidak menghalangi</b> patroli Anda, dan petugas sebelumnya tidak perlu menunggu Anda menekannya untuk pulang. Tekan saja saat sempat.</span></div>
 </div>
@@ -202,6 +202,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Menjelang shift selesai, tombol <b>KIRIM LAPORAN AKHIR</b> muncul.</p>
 <ol><li>Isi angka <b>paket masuk, diambil, sisa</b>, <b>pintu kamar dibukakan</b>, dan ambil <b>foto rak paket</b>.</li>
 <li>Isi jumlah tamu; tulis kejadian/pesan untuk pengganti bila ada (opsional).</li>
+<li><b>Cek inventaris pos</b>: tekan <b>Semua lengkap</b> bila semua ada, atau tandai barang <b>Kurang</b> (isi jumlah yang ada) / <b>Rusak</b> dengan catatan singkat. Barang kurang/rusak langsung dilaporkan ke Superadmin.</li>
 <li>Tekan <b>Kirim laporan akhir</b>.</li></ol></div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-akhir.jpg" alt="Tombol laporan akhir"><figcaption>Tombol laporan akhir</figcaption></figure>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/akhir-form.jpg" alt="Form laporan akhir"><figcaption>Form (paket &amp; foto rak)</figcaption></figure></div></div>
@@ -248,7 +249,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td><b>Kinerja</b></td><td>Penilaian · Sanksi &amp; SP · Tinjauan</td></tr>
 <tr><td><b>Bukti</b></td><td>Riwayat · Foto per Unit · Cek Kehadiran</td></tr>
 <tr><td><b>Tim</b></td><td>Jadwal · Pengguna</td></tr>
-<tr><td><b>Atur</b></td><td>Rute &amp; Unit · Katalog Temuan · Pengaturan</td></tr></table></div>
+<tr><td><b>Atur</b></td><td>Rute &amp; Unit · Inventaris Pos · Katalog Temuan · Pengaturan</td></tr></table></div>
 <p class="sm">Kolom <b>Cari satpam atau menu</b> di navbar (laptop) langsung membuka menu atau rincian nilai satpam. Tangkapan layar di panduan ini masih tampilan lama; letak tombol di tiap menu tetap sama.</p>
 
 <h3>4.1 Dashboard — memantau secara langsung</h3>
@@ -361,6 +362,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <h3 id="su-rute">5.4 Rute patroli &amp; daftar unit</h3>
 <div class="step"><div>
+<p>Menu <b>Inventaris Pos</b> berisi daftar barang tiap pos (nama + jumlah standar). Tambah, ubah, nonaktifkan, hapus, atau geser urutannya. Daftar ini yang dicek satpam di Laporan Akhir setiap pergantian shift.</p>
 <p>Menu <b>Rute &amp; Unit</b> berisi titik foto wajib tiap pos, <b>berurutan sesuai rute jalan kaki</b>. Setiap unit (A1, B12A, dst.) adalah satu titik "tampak depan".</p>
 <ul><li><b>Geser</b> (panah naik/turun) untuk menyusun ulang urutan. Satpam akan difoto mengikuti urutan ini.</li>
 <li><b>Tambah titik</b>: pilih jenis (tampak depan unit, area, perimeter luar, swafoto), isi kode unit atau nama. Titik baru masuk di akhir rute, lalu geser ke tempatnya.</li>

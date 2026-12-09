@@ -117,3 +117,25 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'penilaian.masa_adaptasi_sampai',  'null','Isi tanggal go-live + 7 hari (§15.1 butir 8)'),
  (@p,'penilaian.periode_pertama',       '"2026-11-26"','§13.1: periode 26 s.d. 25; periode pertama mulai tanggal ini'),
  (@p,'klarifikasi.batas_hari',          '3',   '§13.2: batas mengajukan klarifikasi sejak temuan dicatat');
+
+-- Inventaris pos (9 Des 2026): dicek tiap pergantian satpam di Laporan Akhir
+INSERT INTO inventaris_pos (proyek_id, pos_id, nama, jumlah, urutan) VALUES
+ (@p,@pos1,'Keranjang paket',4,1),
+ (@p,@pos1,'Meja',1,2),
+ (@p,@pos1,'Kursi',1,3),
+ (@p,@pos1,'Senter besar',1,4),
+ (@p,@pos1,'Buku log paket',1,5),
+ (@p,@pos1,'Penggaris',1,6),
+ (@p,@pos1,'APAR',1,7),
+ (@p,@pos1,'Dispenser',1,8),
+ (@p,@pos1,'Kipas',1,9),
+ (@p,@pos1,'Kunci gerbang',1,10),
+ (@p,@pos2,'Keranjang paket',3,1),
+ (@p,@pos2,'Kipas',1,2),
+ (@p,@pos2,'Tabung gas',5,3),
+ (@p,@pos2,'Payung',1,4),
+ (@p,@pos2,'Senter kecil',1,5),
+ (@p,@pos2,'Meja',1,6),
+ (@p,@pos2,'Kursi',2,7),
+ (@p,@pos2,'Buku log paket',1,8),
+ (@p,@pos2,'Kunci gerbang',1,9);

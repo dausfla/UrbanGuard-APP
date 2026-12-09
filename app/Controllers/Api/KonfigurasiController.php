@@ -222,6 +222,118 @@ class KonfigurasiController extends ApiController
     }
 
     /* ------------------------------------------------------------------ */
+    /* INVENTARIS POS (dicek tiap pergantian satpam, 9 Des 2026)           */
+    /* ------------------------------------------------------------------ */
+    public function inventaris()
+    {
+        return $this->run(function () {
+            $db  = db_connect();
+            $pid = $this->proyek();
+            $out = [];
+            foreach ($db->table('pos')->where('proyek_id', $pid)->orderBy('urutan_patroli')->get()->getResultArray() as $p) {
+                $b = $db->table('inventaris_pos')->select('id, nama, jumlah, urutan, aktif')->where('pos_id', $p['id'])->orderBy('urutan')->orderBy('id')->get()->getResultArray();
+                $b = array_map(static fn ($r) => ['id' => (int) $r['id'], 'nama' => $r['nama'], 'jumlah' => (int) $r['jumlah'], 'aktif' => (int) $r['aktif']], $b);
+                $out[] = ['id' => (int) $p['id'], 'kode' => $p['kode'], 'nama' => $p['nama'], 'barang' => $b];
+            }
+
+            return $this->ok($out);
+        });
+    }
+
+    private function barang(int $id): array
+    {
+        $b = db_connect()->table('inventaris_pos')->where(['id' => $id, 'proyek_id' => $this->proyek()])->get()->getRowArray();
+
+        return $b ?: throw new BusinessException('BARANG_TIDAK_ADA', 'Barang tidak ditemukan.', 404);
+    }
+
+    private static function isiBarang(array $in, bool $wajib): array
+    {
+        $o = [];
+        if ($wajib || array_key_exists('nama', $in)) {
+            $nama = trim(preg_replace('/\s+/', ' ', (string) ($in['nama'] ?? '')));
+            if (mb_strlen($nama) < 2 || mb_strlen($nama) > 100) {
+                throw new BusinessException('NAMA', 'Nama barang 2–100 karakter.', 422);
+            }
+            $o['nama'] = $nama;
+        }
+        if ($wajib || array_key_exists('jumlah', $in)) {
+            $j = filter_var($in['jumlah'] ?? null, FILTER_VALIDATE_INT);
+            if ($j === false || $j < 1 || $j > 999) {
+                throw new BusinessException('JUMLAH', 'Jumlah standar 1–999.', 422);
+            }
+            $o['jumlah'] = $j;
+        }
+        if (array_key_exists('aktif', $in)) {
+            $o['aktif'] = $in['aktif'] ? 1 : 0;
+        }
+
+        return $o;
+    }
+
+    public function inventarisTambah()
+    {
+        return $this->run(function () {
+            $in  = $this->in();
+            $pid = $this->proyek();
+            $pos = db_connect()->table('pos')->where(['id' => (int) ($in['pos_id'] ?? 0), 'proyek_id' => $pid])->get()->getRowArray()
+                ?: throw new BusinessException('POS', 'Pos tidak ditemukan.', 422);
+            $o  = self::isiBarang($in, true);
+            $db = db_connect();
+            $o += ['proyek_id' => $pid, 'pos_id' => $pos['id'], 'aktif' => 1, 'urutan' => (int) $db->query('SELECT COALESCE(MAX(urutan),0)+1 n FROM inventaris_pos WHERE pos_id=?', [$pos['id']])->getRow()->n];
+            $db->table('inventaris_pos')->insert($o);
+            $id = (int) $db->insertID();
+            AuditService::log('INVENTARIS_DITAMBAH', 'inventaris_pos', $id, null, ['pos' => $pos['kode'], 'nama' => $o['nama'], 'jumlah' => $o['jumlah']]);
+
+            return $this->ok(['id' => $id], 201);
+        });
+    }
+
+    public function inventarisUbah(int $id)
+    {
+        return $this->run(function () use ($id) {
+            $b = $this->barang($id);
+            $o = self::isiBarang($this->in(), false);
+            if (! $o) {
+                throw new BusinessException('KOSONG', 'Tidak ada perubahan.', 422);
+            }
+            db_connect()->table('inventaris_pos')->where('id', $id)->update($o);
+            AuditService::log('INVENTARIS_DIUBAH', 'inventaris_pos', $id, array_intersect_key($b, $o), $o);
+
+            return $this->ok(['id' => $id]);
+        });
+    }
+
+    /** Hapus aman: hasil cek lama tersimpan sebagai snapshot di serah terima. */
+    public function inventarisHapus(int $id)
+    {
+        return $this->run(function () use ($id) {
+            $b = $this->barang($id);
+            db_connect()->table('inventaris_pos')->where('id', $id)->delete();
+            AuditService::log('INVENTARIS_DIHAPUS', 'inventaris_pos', $id, ['nama' => $b['nama'], 'jumlah' => (int) $b['jumlah'], 'pos_id' => (int) $b['pos_id']]);
+
+            return $this->ok(['dihapus' => true]);
+        });
+    }
+
+    public function inventarisUrutan(int $posId)
+    {
+        return $this->run(function () use ($posId) {
+            $ids = array_map('intval', (array) ($this->in()['ids'] ?? []));
+            $db  = db_connect();
+            $ada = array_map('intval', array_column($db->table('inventaris_pos')->select('id')->where(['pos_id' => $posId, 'proyek_id' => $this->proyek()])->get()->getResultArray(), 'id'));
+            if (! $ids || count($ids) !== count($ada) || array_diff($ids, $ada)) {
+                throw new BusinessException('URUTAN', 'Daftar urutan tidak cocok.', 422);
+            }
+            foreach ($ids as $i => $bid) {
+                $db->table('inventaris_pos')->where('id', $bid)->update(['urutan' => $i + 1]);
+            }
+
+            return $this->ok(['ids' => $ids]);
+        });
+    }
+
+    /* ------------------------------------------------------------------ */
     /* KATALOG TEMUAN & POIN                                               */
     /* ------------------------------------------------------------------ */
     public function katalog()

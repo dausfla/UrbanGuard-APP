@@ -227,6 +227,15 @@ for (const nama of daftar) {
       ok(awal && awal === tekan && awal === sesudah, 'tombol navigasi bawah tidak bergeser saat ditekan & sesudah diklik', JSON.stringify({ awal, tekan, sesudah }).substring(0, 300));
       await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
     }
+    // --- Laporan Akhir: cek inventaris pos ---
+    await page.evaluate(() => { const d = Alpine.$data(document.body); d.akhir = { ...d.akhir, pos1: true, rak: new Blob(['x']), rakUrl: null, inv: [{ id: 1, nama: 'Keranjang paket', jumlah: 4 }, { id: 2, nama: 'Kipas', jumlah: 1 }, { id: 3, nama: 'Senter besar', jumlah: 1 }].map((b) => ({ ...b, kondisi: null, ada: b.jumlah, catatan: '' })) }; d.view = 'akhir'; }); await sleep(500);
+    const kirimMati = () => page.evaluate(() => [...document.querySelectorAll('.sticky-bar button')].find((b) => /Kirim laporan akhir/.test(b.textContent))?.disabled);
+    ok(await kirimMati() === true && await teksAda(page, 'Lengkapi cek inventaris pos'), 'laporan akhir: tombol kirim terkunci sebelum inventaris dicek');
+    await page.evaluate(() => document.querySelector('section .seg[aria-label="Kondisi Kipas"]').scrollIntoView({ block: 'center' })); await sleep(300);
+    await tapSel(page, 'section .seg[aria-label="Kondisi Kipas"] button.bad', 300); await page.type('input[aria-label="Catatan Kipas"]', 'Patah');
+    await tap(page, 'Sisanya lengkap'); await sleep(300); await shot(page, `${nama}-11b-akhir-inventaris`); await audit(page, 'laporan akhir inventaris');
+    ok(await kirimMati() === false && await page.evaluate(() => Alpine.$data(document.body).akhir.inv.map((b) => b.kondisi).join()) === 'LENGKAP,RUSAK,LENGKAP', 'laporan akhir: Rusak + catatan, sisanya Semua lengkap → tombol kirim aktif');
+    await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
     for (const [t, key] of [['Jadwal', 'jadwal'], ['Notifikasi', 'notif'], ['Kendala', 'kendala']]) { await tap(page, t); await sleep(500); await shot(page, `${nama}-12-${key}`); await audit(page, key); }
     // notifikasi: tombol Bersihkan
     await tap(page, 'Notifikasi'); await sleep(700);
@@ -389,6 +398,14 @@ for (const nama of daftar) {
     ok(await tunggu(A, () => Alpine.$data(document.body).rute[0].ringkas.aktif === 13), 'rute: NONAKTIFKAN titik → aktif kembali 13');
     await tapDalam(A, 'Tampak depan Z5', 'Hapus'); await sleep(300); await tapSel(A, '#dlg .btn-bad', 900);
     ok(await tunggu(A, () => Alpine.$data(document.body).rute[0].titik.length === 13), 'rute: HAPUS titik baru lewat dialog → kembali 13');
+    await buka('inventaris'); ok(await tunggu(A, () => Alpine.$data(document.body).inv?.length === 2), 'inventaris: 2 pos tampil'); await sleep(400);
+    ok(await A.evaluate(() => { const v = Alpine.$data(document.body).inv; return v[0].barang.length === 10 && v[1].barang.length === 9; }), 'inventaris: Pos 1 = 10 barang, Pos 2 = 9 barang');
+    await shot(A, `${nama}-38b-admin-inventaris`); await audit(A, 'admin inventaris');
+    await tap(A, 'Tambah barang'); await sleep(300); await A.type('#iv-n', 'Radio HT'); await sleep(150); await audit(A, 'form inventaris');
+    await tap(A, 'Simpan', { exact: true, opsi: { cek: true, tunggu: 900 } });
+    ok(await tunggu(A, () => Alpine.$data(document.body).inv[0].barang.length === 11), 'inventaris: TAMBAH barang lewat form');
+    await tapDalam(A, 'Radio HT', 'Hapus'); await sleep(300); await tapSel(A, '#dlg .btn-bad', 900);
+    ok(await tunggu(A, () => Alpine.$data(document.body).inv[0].barang.length === 10), 'inventaris: HAPUS barang lewat dialog');
     await buka('katalog'); await tunggu(A, () => Alpine.$data(document.body).kat?.length === 20); await sleep(400); await shot(A, `${nama}-39-admin-katalog`); await audit(A, 'admin katalog');
     await tapDalam(A, 'T-07', 'Ubah'); await sleep(300); await A.click('#kf-p', { clickCount: 3 }); await A.type('#kf-p', '3'); await shot(A, `${nama}-40-admin-katalog-form`); await audit(A, 'form katalog');
     await tap(A, 'Simpan', { exact: true, opsi: { tunggu: 900 } });

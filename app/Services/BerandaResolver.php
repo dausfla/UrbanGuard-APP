@@ -80,7 +80,7 @@ class BerandaResolver
         // 4. Laporan akhir
         if ($akhir) {
             $bukaAkhir = ClockService::plus($jd['selesai_at'], '-' . SettingService::int('laporan.akhir_buka_menit_sebelum', 60, $pid) . ' minutes');
-            $data = ['pos1' => true]; // isian paket & foto rak di semua pos (keranjang paket di Pos 1 & 2)
+            $data = ['pos1' => true, 'inventaris' => InventarisService::daftar((int) $jd['pos_id'])]; // isian paket & foto rak di semua pos (keranjang paket di Pos 1 & 2)
             if ($st['sebagai_lama']) {
                 $t[] = $item('KIRIM_LAPORAN_AKHIR', 'Laporan akhir', 'SELESAI', $bukaAkhir, $data, null, $st['sebagai_lama']['dikirim_at'] ?? null);
             } elseif (! $j) {
@@ -184,7 +184,7 @@ class BerandaResolver
             // 5. Kirim laporan akhir
             if (! $st['sebagai_lama'] && empty($j['pulang_override_at']) && $akhir && ! $patroli) {
                 if (SerahTerimaService::akhirTerbuka($j + ['proyek_id' => $pid], $akhir, $now)) {
-                    $aksi[] = self::a('KIRIM_LAPORAN_AKHIR', 'KIRIM LAPORAN AKHIR', ['pos1' => true] /* isian paket di semua pos */);
+                    $aksi[] = self::a('KIRIM_LAPORAN_AKHIR', 'KIRIM LAPORAN AKHIR', ['pos1' => true /* isian paket di semua pos */, 'inventaris' => InventarisService::daftar((int) $j['pos_id'])]);
                 }
             }
             // 6. Absen pulang: setelah Laporan Akhir, atau otomatis sejak jam shift selesai (sesuai jadwal)

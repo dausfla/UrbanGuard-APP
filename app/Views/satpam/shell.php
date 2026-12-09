@@ -292,14 +292,31 @@
           <img class="photo" :src="akhir.rakUrl" x-show="akhir.rakUrl" alt="Foto rak paket">
           <button class="btn btn-block" style="min-height:52px" @click="fotoRak()"><svg class="i"><use href="#i-camera"/></svg><span x-text="akhir.rak?'Ulangi foto rak':'Foto rak paket'"></span></button></div>
       </section>
+      <section class="card stack" x-show="akhir.inv.length">
+        <div class="row between"><div class="card-title" style="margin:0"><svg class="i"><use href="#i-check"/></svg>Cek inventaris pos</div>
+          <span class="xs muted b" x-text="akhir.inv.filter(b=>b.kondisi).length+' / '+akhir.inv.length"></span></div>
+        <button class="btn btn-block" :class="akhir.inv.every(b=>b.kondisi==='LENGKAP')?'btn-primary':''" style="min-height:52px" @click="akhir.inv.forEach(b=>{ if(!b.kondisi) b.kondisi='LENGKAP' })"><svg class="i"><use href="#i-check"/></svg><span x-text="akhir.inv.some(b=>b.kondisi&&b.kondisi!=='LENGKAP') ? 'Sisanya lengkap' : 'Semua lengkap'"></span></button>
+        <template x-for="b in akhir.inv" :key="b.id">
+          <div class="stack-s" style="padding:8px 0;border-top:1px solid var(--line)">
+            <div class="row between"><span class="b" x-text="b.nama"></span><span class="xs muted" x-text="'standar '+b.jumlah"></span></div>
+            <div class="seg" role="group" :aria-label="'Kondisi '+b.nama">
+              <button class="ok" style="min-height:44px" :class="b.kondisi==='LENGKAP'?'on ok':''" @click="b.kondisi='LENGKAP'">Lengkap</button>
+              <button style="min-height:44px" :class="b.kondisi==='KURANG'?'on':''" @click="b.kondisi='KURANG'; b.ada=Math.min(b.ada, b.jumlah-1)">Kurang</button>
+              <button class="bad" style="min-height:44px" :class="b.kondisi==='RUSAK'?'on bad':''" @click="b.kondisi='RUSAK'">Rusak</button></div>
+            <div class="row between" x-show="b.kondisi==='KURANG'"><span class="sm">Jumlah yang ada</span>
+              <div class="stepper"><button @click="b.ada=Math.max(0,b.ada-1)" aria-label="Kurangi">−</button><output x-text="b.ada"></output><button @click="b.ada=Math.min(b.jumlah-1,b.ada+1)" aria-label="Tambah">+</button></div></div>
+            <input type="text" x-show="b.kondisi==='KURANG'||b.kondisi==='RUSAK'" x-model="b.catatan" :aria-label="'Catatan '+b.nama" placeholder="Catatan singkat (wajib), mis. kabel putus">
+          </div>
+        </template>
+      </section>
       <section class="card stack">
         <div class="row between"><span class="b">Jumlah tamu</span><div class="stepper"><button @click="akhir.jumlah_tamu=Math.max(0,akhir.jumlah_tamu-1)" aria-label="Kurangi">−</button><output x-text="akhir.jumlah_tamu"></output><button @click="akhir.jumlah_tamu++" aria-label="Tambah">+</button></div></div>
         <div class="field"><label for="kj2">Kejadian (opsional)</label><textarea id="kj2" x-model="akhir.kejadian" style="min-height:80px"></textarea></div>
         <div class="field"><label for="ps2">Pesan untuk petugas baru (opsional)</label><textarea id="ps2" x-model="akhir.pesan" style="min-height:80px"></textarea></div>
       </section>
     </main>
-    <div class="sticky-bar"><div class="stack-s"><div class="center sm t-bad b" x-show="akhir.pos1 && !akhir.rak">Foto rak paket wajib diambil.</div>
-      <button class="btn-giant gb-main" style="min-height:68px" :disabled="busy || (akhir.pos1 && !akhir.rak)" @click="kirimAkhir()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Kirim laporan akhir</span></span></button></div></div>
+    <div class="sticky-bar"><div class="stack-s"><div class="center sm t-bad b" x-show="akhir.pos1 && !akhir.rak">Foto rak paket wajib diambil.</div><div class="center sm t-bad b" x-show="!invSiap">Lengkapi cek inventaris pos.</div>
+      <button class="btn-giant gb-main" style="min-height:68px" :disabled="busy || (akhir.pos1 && !akhir.rak) || !invSiap" @click="kirimAkhir()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Kirim laporan akhir</span></span></button></div></div>
   </div>
 </template>
 
@@ -315,6 +332,10 @@
         <div class="sm" x-show="st.jumlah_tamu!=null">Tamu: <b x-text="st.jumlah_tamu"></b></div>
         <div x-show="st.kejadian"><div class="xs muted b">KEJADIAN</div><div x-text="st.kejadian"></div></div>
         <div x-show="st.pesan"><div class="xs muted b">PESAN</div><div x-text="st.pesan"></div></div>
+        <div x-show="st.perlengkapan && st.perlengkapan.length"><div class="xs muted b">INVENTARIS POS</div>
+          <div class="sm b t-ok" x-show="(st.perlengkapan||[]).every(b=>b.kondisi==='LENGKAP')" x-text="'Semua lengkap ('+(st.perlengkapan||[]).length+' barang)'"></div>
+          <template x-for="b in (st.perlengkapan||[]).filter(b=>b.kondisi!=='LENGKAP')" :key="b.id"><div class="sm t-bad" x-text="b.nama+(b.kondisi==='RUSAK'?' rusak':' kurang: ada '+b.ada+' dari '+b.standar)+' — '+b.catatan"></div></template>
+          <div class="xs muted">Cocokkan dengan barang di pos. Bila berbeda, pilih "Diterima dengan catatan".</div></div>
         <img class="photo" :src="stFoto" x-show="stFoto" alt="Foto rak paket">
         <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div>Baca catatan di atas dan cek pos sebentar, lalu tekan DITERIMA.</div></div>
       </section>

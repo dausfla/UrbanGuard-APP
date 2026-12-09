@@ -386,6 +386,32 @@
       </section>
 
       <!-- ===== RUTE PATROLI & UNIT ===== -->
+      <section x-show="tab==='inventaris'" class="stack">
+        <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div>Barang di tiap pos. Satpam yang pulang <b>mengecek daftar ini di Laporan Akhir</b> setiap pergantian satpam; barang kurang/rusak dikirim sebagai notifikasi ke Superadmin. Perubahan berlaku untuk laporan berikutnya; hasil cek lama tetap tersimpan.</div></div>
+        <template x-if="!inv"><div class="skel" style="height:140px"></div></template>
+        <template x-for="p in (inv||[])" :key="p.id">
+          <div class="card pad0">
+            <div class="row between wrap" style="padding:14px 16px;border-bottom:1px solid var(--line)">
+              <div><h2 x-text="p.nama"></h2><div class="xs muted" x-text="p.barang.filter(b=>b.aktif).length+' barang aktif'"></div></div>
+              <button class="btn btn-primary btn-sm" @click="bukaInv(p)"><svg class="i"><use href="#i-plus"/></svg>Tambah barang</button></div>
+            <template x-for="(b,i) in p.barang" :key="b.id">
+              <div class="row rute-row" style="padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px" :class="b.aktif?'':'redup'">
+                <span class="avatar" x-text="b.jumlah"></span>
+                <div class="grow" style="min-width:160px"><div class="b sm" x-text="b.nama"></div>
+                  <div class="row wrap" style="gap:6px;margin-top:2px"><span class="xs muted" x-text="'jumlah standar '+b.jumlah"></span><span class="pill" x-show="!b.aktif">nonaktif</span></div></div>
+                <div class="acts">
+                  <button class="icon-btn plain" :disabled="i===0" @click="geserInv(p,i,-1)" :aria-label="'Naikkan '+b.nama"><svg class="i" style="transform:rotate(-90deg)"><use href="#i-chev-r"/></svg></button>
+                  <button class="icon-btn plain" :disabled="i===p.barang.length-1" @click="geserInv(p,i,1)" :aria-label="'Turunkan '+b.nama"><svg class="i" style="transform:rotate(90deg)"><use href="#i-chev-r"/></svg></button>
+                  <button class="btn btn-sm" @click="bukaInv(p,b)">Ubah</button>
+                  <button class="btn btn-sm" @click="toggleInv(b)" x-text="b.aktif?'Nonaktifkan':'Aktifkan'"></button>
+                  <button class="btn btn-sm btn-bad" @click="hapusInv(b)">Hapus</button></div>
+              </div>
+            </template>
+            <div class="empty" x-show="!p.barang.length">Belum ada barang. Laporan akhir pos ini tidak meminta cek inventaris.</div>
+          </div>
+        </template>
+      </section>
+
       <section x-show="tab==='rute'" class="stack">
         <div class="banner info"><svg class="i"><use href="#i-info"/></svg><div>Daftar titik foto per pos, <b>sesuai urutan rute jalan kaki</b>. Perubahan berlaku mulai <b>patroli berikutnya</b>; patroli yang sedang berjalan tidak terpengaruh. Titik yang sudah punya riwayat tidak dapat dihapus, hanya dinonaktifkan.</div></div>
         <template x-if="!rute"><div class="skel" style="height:140px"></div></template>
@@ -509,6 +535,15 @@
     <div class="field"><label for="pf-p" x-text="pg.id ? 'Password baru (kosongkan bila tidak diubah)' : 'Password (min. '+(pg.peran==='SATPAM'?6:8)+' karakter)'"></label><input id="pf-p" type="text" x-model="pg.password" autocomplete="new-password" spellcheck="false"></div>
     <p class="err" x-show="pg.err" x-text="pg.err" role="alert"></p>
     <div class="grid g2"><button type="button" class="btn btn-block" @click="pg.buka=false">Batal</button><button class="btn btn-primary btn-block" :disabled="memuat || pg.nama.trim().length<3 || pg.username.trim().length<3 || (!pg.id && !pg.password)">Simpan</button></div>
+  </form></div>
+
+  <!-- form inventaris pos -->
+  <div class="scrim" x-show="ivf.buka" x-cloak @click.self="ivf.buka=false" @keydown.escape.window="ivf.buka=false"><form class="sheet stack" @submit.prevent="simpanInv()" role="dialog" aria-label="Barang inventaris">
+    <div class="row between"><div><h2 x-text="ivf.id?'Ubah barang':'Tambah barang'"></h2><div class="xs muted" x-text="ivf.pos"></div></div><button type="button" class="icon-btn plain" @click="ivf.buka=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="field"><label for="iv-n">Nama barang</label><input id="iv-n" type="text" x-model="ivf.nama" autocomplete="off" placeholder="mis. Senter besar"></div>
+    <div class="field"><label for="iv-j">Jumlah standar</label><input id="iv-j" type="number" min="1" max="999" inputmode="numeric" x-model.number="ivf.jumlah"></div>
+    <p class="err" x-show="ivf.err" x-text="ivf.err" role="alert"></p>
+    <div class="grid g2"><button type="button" class="btn btn-block" @click="ivf.buka=false">Batal</button><button class="btn btn-primary btn-block" :disabled="memuat || ivf.nama.trim().length<2 || !(ivf.jumlah>=1)">Simpan</button></div>
   </form></div>
 
   <!-- form titik rute -->

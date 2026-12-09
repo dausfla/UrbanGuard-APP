@@ -62,7 +62,7 @@ class RiwayatService
                            FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id JOIN slot_laporan s ON s.id=pa.slot_laporan_id WHERE pa.proyek_id=?', 'pa.mulai_at', 'pa.dibatalkan_at', 'u.nama_lengkap'],
             'laporan' => ['SELECT l.id,l.jenis,l.kondisi,l.status_waktu,l.menit_terlambat,l.dikirim_at AS waktu,l.tertunda,TIMESTAMPDIFF(SECOND,l.dikirim_at,l.diterima_server_at) AS tertunda_detik,l.narasi,l.paket_belum_diambil,l.manual,l.dikoreksi_at,l.dibatalkan_at,l.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,(SELECT COUNT(*) FROM catatan_tambahan c WHERE c.laporan_id=l.id) AS catatan
                            FROM laporan l JOIN pengguna u ON u.id=l.pengguna_id JOIN pos p ON p.id=l.pos_id WHERE l.proyek_id=?', 'l.dikirim_at', 'l.dibatalkan_at', 'u.nama_lengkap'],
-            'serah-terima' => ['SELECT st.id,st.status,st.dikirim_at AS waktu,st.dikonfirmasi_at,st.catatan_penerima,st.paket_masuk,st.paket_diambil,st.paket_sisa,st.pintu_kamar_dibukakan,st.jumlah_tamu,st.kejadian_teks,st.pesan_petugas_baru,st.foto_rak_berkas_id,st.manual,st.dikoreksi_at,st.dibatalkan_at,jl.pengguna_id,ul.nama_lengkap AS nama,ub.nama_lengkap AS ke,p.kode AS pos
+            'serah-terima' => ['SELECT st.id,st.status,st.perlengkapan_json,st.dikirim_at AS waktu,st.dikonfirmasi_at,st.catatan_penerima,st.paket_masuk,st.paket_diambil,st.paket_sisa,st.pintu_kamar_dibukakan,st.jumlah_tamu,st.kejadian_teks,st.pesan_petugas_baru,st.foto_rak_berkas_id,st.manual,st.dikoreksi_at,st.dibatalkan_at,jl.pengguna_id,ul.nama_lengkap AS nama,ub.nama_lengkap AS ke,p.kode AS pos
                            FROM serah_terima st JOIN jadwal jl ON jl.id=st.jadwal_lama_id JOIN pengguna ul ON ul.id=jl.pengguna_id LEFT JOIN jadwal jb ON jb.id=st.jadwal_baru_id LEFT JOIN pengguna ub ON ub.id=jb.pengguna_id JOIN pos p ON p.id=st.pos_id WHERE st.proyek_id=?', 'st.dikirim_at', 'st.dibatalkan_at', "CONCAT(ul.nama_lengkap,' ',IFNULL(ub.nama_lengkap,''))"],
             'kendala' => ['SELECT k.id,k.jenis,k.narasi,k.dibuat_at AS waktu,k.tertunda,TIMESTAMPDIFF(SECOND,k.dibuat_at,k.diterima_server_at) AS tertunda_detik,k.manual,k.dikoreksi_at,k.dibatalkan_at,k.pengguna_id,u.nama_lengkap AS nama
                            FROM kendala k JOIN pengguna u ON u.id=k.pengguna_id WHERE k.proyek_id=?', 'k.dibuat_at', 'k.dibatalkan_at', 'u.nama_lengkap'],
@@ -80,6 +80,15 @@ class RiwayatService
         }
         $q .= " ORDER BY {$kolWaktu} DESC LIMIT 500";
         $rows = db_connect()->query($q, $arg)->getResultArray();
+        if ($jenis === 'serah-terima') { // ringkasan cek inventaris pos
+            foreach ($rows as &$r) {
+                $snap = json_decode($r['perlengkapan_json'] ?? 'null', true);
+                $mas  = is_array($snap) ? InventarisService::masalah($snap) : [];
+                $r['inventaris'] = ! is_array($snap) || ! $snap ? null : ($mas ? count($mas) . ' tidak sesuai: ' . InventarisService::teks($mas) : 'Lengkap');
+                unset($r['perlengkapan_json']);
+            }
+            unset($r);
+        }
 
         return ['dari' => $dari, 'sampai' => $sampai, 'label' => $label, 'jumlah' => count($rows), 'data' => $rows, 'boleh_tambah' => in_array($jenis, ['absensi', 'laporan', 'kendala'], true)];
     }

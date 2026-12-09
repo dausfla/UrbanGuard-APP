@@ -125,6 +125,11 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->put('rute/titik/(:num)', 'KonfigurasiController::ruteUbah/$1');
         $routes->delete('rute/titik/(:num)', 'KonfigurasiController::ruteHapus/$1');
         $routes->put('rute/pos/(:num)/urutan', 'KonfigurasiController::ruteUrutan/$1');
+        $routes->get('inventaris', 'KonfigurasiController::inventaris');
+        $routes->post('inventaris', 'KonfigurasiController::inventarisTambah');
+        $routes->put('inventaris/pos/(:num)/urutan', 'KonfigurasiController::inventarisUrutan/$1');
+        $routes->put('inventaris/(:num)', 'KonfigurasiController::inventarisUbah/$1');
+        $routes->delete('inventaris/(:num)', 'KonfigurasiController::inventarisHapus/$1');
         $routes->get('katalog', 'KonfigurasiController::katalog');
         $routes->put('katalog/(:num)', 'KonfigurasiController::katalogUbah/$1');
         $routes->get('cek-aturan', 'KonfigurasiController::cekAturan');

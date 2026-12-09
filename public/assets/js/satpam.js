@@ -5,7 +5,7 @@ document.addEventListener('alpine:init', () => {
     f: { username: '', password: '', tampil: false }, push: 'unsupported', vapid: null, installEvt: null, bunyi: UG.ui.bunyi.aktif,
     cek: null, cekErr: '', p: null, pf: { kondisi: 'AMAN', narasi: '', paket: 0 }, autoNext: localStorage.getItem('ug_auto') !== '0',
     st: null, stFoto: null, catat: false, catatan: '', perm: { camera: 'prompt', geolocation: 'prompt', notifications: 'default' },
-    akhir: { pos1: false, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null },
+    akhir: { inv: [], pos1: false, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null },
     kd: { jenis: 'HP_MATI', narasi: '' }, antre: 0, antreGagal: [], nl: null, nlPeriode: '', jadwal: [], notif: [], notifBaru: 0, _uuid: {}, _seen: {}, _gagal: 0,
 
     /* ---------- siklus hidup ---------- */
@@ -127,7 +127,7 @@ document.addEventListener('alpine:init', () => {
           case 'MULAI_PATROLI': { const r = await UG.api('POST', 'satpam/patroli/mulai', { json: { slot_id: d.slot_id } }); this.bukaPatroli(r); return; }
           case 'LANJUT_PATROLI': this.bukaPatroli(await UG.api('GET', 'satpam/patroli/' + d.patroli_id)); return;
           case 'TERIMA_SERAH_TERIMA': await this.bukaTerima(); return;
-          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { pos1: true /* paket wajib di semua pos */, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
+          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { inv: (d.inventaris || []).map((b) => ({ ...b, kondisi: null, ada: b.jumlah, catatan: '' })), pos1: true /* paket wajib di semua pos */, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
           case 'CEK_KEHADIRAN': await this._cekRespons(); return; // tanpa jalan() bersarang
         }
       });
@@ -166,6 +166,8 @@ document.addEventListener('alpine:init', () => {
     kirimAntre() { return UG.antre.kirim().then((n) => { this.refresh(true); if (!n && this.antre) this.bad('Belum ada sinyal. Data tetap aman di HP dan akan dikirim otomatis.'); }); },
     get idxNext() { return this.p ? this.p.titik.findIndex((t) => !t.terfoto) : -1; },
     get cur() { return this.p ? (this.p.titik[this.idxNext] || null) : null; },
+    /** Semua barang inventaris sudah dicek (kurang/rusak wajib catatan). */
+    get invSiap() { return (this.akhir.inv || []).every((b) => b.kondisi && (b.kondisi === 'LENGKAP' || (b.catatan || '').trim().length >= 3)); },
     get butuhPaket() { return !!this.b?.jadwal?.pos; }, // keranjang paket di Pos 1 & Pos 2
     get bisaKirimPatroli() { return !this.alasanPatroli; },
     get alasanPatroli() {
@@ -222,6 +224,7 @@ document.addEventListener('alpine:init', () => {
     kirimAkhir() {
       return this.jalan(async () => {
         const a = this.akhir, extra = { jumlah_tamu: a.jumlah_tamu, kejadian: a.kejadian, pesan: a.pesan, klien_uuid: this.uuidUntuk('akhir') };
+        if (a.inv.length) extra.inventaris = JSON.stringify(a.inv.map((b) => ({ id: b.id, kondisi: b.kondisi, ada: b.ada, catatan: b.catatan })));
         if (a.pos1) Object.assign(extra, { paket_masuk: a.paket_masuk, paket_diambil: a.paket_diambil, paket_sisa: a.paket_sisa, pintu_kamar_dibukakan: a.pintu_kamar_dibukakan });
         const f = a.pos1 ? UG.formFoto(a.rak, 'foto_rak', extra) : Object.entries(extra).reduce((x, [k, v]) => (v != null && x.append(k, v), x), new FormData());
         await UG.api('POST', 'satpam/serah-terima', { form: f }); this.selesaiUuid('akhir'); this.view = 'beranda';

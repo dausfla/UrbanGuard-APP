@@ -4,7 +4,7 @@ document.addEventListener('alpine:init', () => {
     { k: 'dashboard', t: 'Dashboard', s: 'Beranda', i: 'grid' }, { k: 'jadwal', t: 'Jadwal', s: 'Jadwal', i: 'calendar' },
     { k: 'penilaian', t: 'Penilaian Kinerja', s: 'Nilai', i: 'award' }, { k: 'sanksi', t: 'Sanksi & SP', s: 'SP', i: 'alert', su: true }, { k: 'tinjauan', t: 'Antrean Tinjauan', s: 'Tinjauan', i: 'shield' }, { k: 'foto', t: 'Foto per Unit', s: 'Foto', i: 'image' },
     { k: 'riwayat', t: 'Riwayat', s: 'Riwayat', i: 'file' }, { k: 'cek', t: 'Cek Kehadiran', s: 'Cek', i: 'pin' },
-    { k: 'pengguna', t: 'Pengguna', s: 'Pengguna', i: 'users', su: true }, { k: 'rute', t: 'Rute & Unit', s: 'Rute', i: 'pin', su: true },
+    { k: 'pengguna', t: 'Pengguna', s: 'Pengguna', i: 'users', su: true }, { k: 'rute', t: 'Rute & Unit', s: 'Rute', i: 'pin', su: true }, { k: 'inventaris', t: 'Inventaris Pos', s: 'Inventaris', i: 'box', su: true },
     { k: 'katalog', t: 'Katalog Temuan', s: 'Poin', i: 'file', su: true }, { k: 'pengaturan', t: 'Pengaturan', s: 'Atur', i: 'sliders', su: true },
   ];
   /** Menu dikelompokkan: 5 grup, sub-menu tampil sebagai tab di atas konten. */
@@ -13,7 +13,7 @@ document.addEventListener('alpine:init', () => {
     { k: 'kinerja', t: 'Kinerja', i: 'award', tabs: ['penilaian', 'sanksi', 'tinjauan'] },
     { k: 'bukti', t: 'Bukti', i: 'image', tabs: ['riwayat', 'foto', 'cek'] },
     { k: 'tim', t: 'Tim', i: 'users', tabs: ['jadwal', 'pengguna'] },
-    { k: 'atur', t: 'Atur', i: 'sliders', tabs: ['rute', 'katalog', 'pengaturan'] },
+    { k: 'atur', t: 'Atur', i: 'sliders', tabs: ['rute', 'inventaris', 'katalog', 'pengaturan'] },
   ];
   const FILTER_INBOX = [{ k: 'semua', t: 'Semua' }, { k: 'tinjau', t: 'Tinjauan' }, { k: 'klar', t: 'Klarifikasi' }, { k: 'sp', t: 'SP' }, { k: 'kendala', t: 'Kendala' }];
   const LS_TUTUP = 'ug_adm_inbox_tutup';
@@ -32,7 +32,7 @@ document.addEventListener('alpine:init', () => {
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get grupAktif() { return GRUP_MENU.find((g) => g.tabs.includes(this.tab)) || GRUP_MENU[0]; },
-    labelTab(k) { return { dashboard: 'Beranda', penilaian: 'Penilaian', sanksi: 'Sanksi & SP', tinjauan: 'Tinjauan', riwayat: 'Riwayat', foto: 'Foto per Unit', cek: 'Cek Kehadiran', jadwal: 'Jadwal', pengguna: 'Pengguna', rute: 'Rute & Unit', katalog: 'Katalog Temuan', pengaturan: 'Pengaturan' }[k] || k; },
+    labelTab(k) { return { dashboard: 'Beranda', penilaian: 'Penilaian', sanksi: 'Sanksi & SP', tinjauan: 'Tinjauan', riwayat: 'Riwayat', foto: 'Foto per Unit', cek: 'Cek Kehadiran', jadwal: 'Jadwal', pengguna: 'Pengguna', rute: 'Rute & Unit', inventaris: 'Inventaris Pos', katalog: 'Katalog Temuan', pengaturan: 'Pengaturan' }[k] || k; },
     jmlGrup(g) { return g.k === 'beranda' ? this.inboxAktif.length : (g.k === 'kinerja' ? this.jmlTinjauan : 0); },
     /* ---- pencarian cepat: menu + satpam ---- */
     get hasilCari() {
@@ -93,7 +93,7 @@ document.addEventListener('alpine:init', () => {
     async lihatFotoInbox(x) { const u = await UG.blobUrl(x.berkas_id); if (u) this.besar(u, x.nama + ' · ' + x.judul); },
 
     get tabAktif() { return SEMUA.find((t) => t.k === this.tab) || SEMUA[0]; },
-    get rwKolom() { return { absensi: ['waktu', 'nama', 'pos', 'jenis', 'status_waktu', 'jarak_m', 'tinjauan_status'], patroli: ['waktu', 'nama', 'pos', 'slot', 'status', 'kondisi', 'durasi'], laporan: ['waktu', 'nama', 'pos', 'jenis', 'kondisi', 'status_waktu', 'catatan'], 'serah-terima': ['waktu', 'nama', 'ke', 'pos', 'status', 'paket_sisa', 'catatan_penerima'], kendala: ['waktu', 'nama', 'jenis', 'narasi'] }[this.rw.jenis]; },
+    get rwKolom() { return { absensi: ['waktu', 'nama', 'pos', 'jenis', 'status_waktu', 'jarak_m', 'tinjauan_status'], patroli: ['waktu', 'nama', 'pos', 'slot', 'status', 'kondisi', 'durasi'], laporan: ['waktu', 'nama', 'pos', 'jenis', 'kondisi', 'status_waktu', 'catatan'], 'serah-terima': ['waktu', 'nama', 'ke', 'pos', 'status', 'inventaris', 'paket_sisa', 'catatan_penerima'], kendala: ['waktu', 'nama', 'jenis', 'narasi'] }[this.rw.jenis]; },
     get bertugas() { return (this.d?.pos || []).reduce((n, p) => n + p.petugas.length, 0); },
     get sedangPatroli() { return (this.d?.pos || []).reduce((n, p) => n + p.petugas.filter((o) => o.status === 'PATROLI').length, 0); },
     get posKosong() { return (this.d?.pos || []).some((p) => !p.petugas.length); },
@@ -129,7 +129,7 @@ document.addEventListener('alpine:init', () => {
     keluar() { UG.api('POST', 'auth/logout').catch(() => {}).finally(() => { UG.store.token = null; UG.store.user = null; location.replace('/'); }); },
 
     buka(t) { this.tab = t; this.msg.err = ''; this.menu = false; this.muatTab(); window.scrollTo({ top: 0 }); },
-    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
+    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), inventaris: () => this.muatInv(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
 
     /* dashboard */
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; }); },
@@ -414,6 +414,29 @@ document.addEventListener('alpine:init', () => {
       return this.c(async () => { await UG.api('PUT', 'superadmin/pengaturan', { json: { pengaturan: { [r.kunci]: v } } }); this.ok(r.kunci + ' disimpan.'); });
     },
     simpanCek(a) { return this.c(async () => { await UG.api('PUT', 'superadmin/cek-aturan/' + a.kode_shift, { json: { maks_per_shift: a.maks_per_shift, mulai_offset_menit: a.mulai_offset_menit, selesai_offset_menit: a.selesai_offset_menit, jarak_minimal_menit: a.jarak_minimal_menit, aktif: a.aktif ? 1 : 0 } }); this.ok('Aturan cek acak shift ' + a.kode_shift + ' disimpan. Berlaku untuk shift yang belum dimulai.'); this.ca = await UG.api('GET', 'superadmin/cek-aturan'); }); },
+
+    /* ---- inventaris pos (dicek tiap pergantian satpam) ---- */
+    inv: null, ivf: { buka: false, id: null, pos_id: null, pos: '', nama: '', jumlah: 1, err: '' },
+    muatInv() { return this.c(async () => { this.inv = await UG.api('GET', 'superadmin/inventaris'); }); },
+    bukaInv(p, b) { this.ivf = b ? { buka: true, id: b.id, pos_id: p.id, pos: p.nama, nama: b.nama, jumlah: b.jumlah, err: '' } : { buka: true, id: null, pos_id: p.id, pos: p.nama, nama: '', jumlah: 1, err: '' }; },
+    async simpanInv() {
+      const g = this.ivf; g.err = ''; this.memuat = true;
+      try {
+        if (g.id) await UG.api('PUT', 'superadmin/inventaris/' + g.id, { json: { nama: g.nama, jumlah: g.jumlah } });
+        else await UG.api('POST', 'superadmin/inventaris', { json: { pos_id: g.pos_id, nama: g.nama, jumlah: g.jumlah } });
+        g.buka = false; this.ok(g.id ? 'Barang diperbarui.' : 'Barang ditambahkan.'); this.inv = await UG.api('GET', 'superadmin/inventaris');
+      } catch (e) { g.err = e.pesan; } finally { this.memuat = false; }
+    },
+    toggleInv(b) { return this.c(async () => { await UG.api('PUT', 'superadmin/inventaris/' + b.id, { json: { aktif: b.aktif ? 0 : 1 } }); this.inv = await UG.api('GET', 'superadmin/inventaris'); }); },
+    async hapusInv(b) {
+      if (!(await UG.konfirmasi({ judul: 'Hapus "' + b.nama + '"?', pesan: 'Barang hilang dari daftar cek. Hasil cek lama di riwayat serah terima tetap tersimpan.', ya: 'Hapus', bahaya: true }))) return;
+      return this.c(async () => { await UG.api('DELETE', 'superadmin/inventaris/' + b.id); this.ok('Barang dihapus.'); this.inv = await UG.api('GET', 'superadmin/inventaris'); });
+    },
+    geserInv(p, i, arah) {
+      const ids = p.barang.map((b) => b.id); const j = i + arah; if (j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      return this.c(async () => { await UG.api('PUT', 'superadmin/inventaris/pos/' + p.id + '/urutan', { json: { ids } }); this.inv = await UG.api('GET', 'superadmin/inventaris'); });
+    },
 
     /* ---- rute patroli & unit ---- */
     muatRute() { return this.c(async () => { this.rute = await UG.api('GET', 'superadmin/rute'); }); },

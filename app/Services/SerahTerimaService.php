@@ -78,9 +78,10 @@ class SerahTerimaService
                 throw new BusinessException('FOTO_RAK_WAJIB', 'Foto rak paket wajib diambil.', 422);
             }
         }
+        $inv = InventarisService::periksa((int) $j['pos_id'], $in['inventaris'] ?? null); // cek inventaris pos (wajib bila pos punya daftar barang)
         $rakId = $pos1 ? FotoService::simpan($fotoRak, 'SERAH_TERIMA', ['lat' => $in['lat'] ?? null, 'lng' => $in['lng'] ?? null, 'watermark' => $in['watermark'] ?? null, 'klien_diambil_at' => $in['klien_diambil_at'] ?? null, 'klien_uuid' => ! empty($in['klien_uuid']) ? $in['klien_uuid'] . '-rak' : null]) : null;
 
-        return Tx::run(function ($db) use ($uid, $pid, $in, $paket, $rakId, $j) {
+        return Tx::run(function ($db) use ($uid, $pid, $in, $paket, $rakId, $j, $inv, $pos) {
             PresenceService::bertugas($pid, true);
             $jj = $db->query('SELECT * FROM jadwal WHERE id=? FOR UPDATE', [$j['id']])->getRowArray();
             $sp = $db->table('status_petugas')->where('jadwal_id', $jj['id'])->get()->getRowArray();
@@ -101,7 +102,7 @@ class SerahTerimaService
             $baru  = PresenceService::pengganti($jj); // boleh belum datang / tidak ada
             $mulaiBaru = $baru && $baru['mulai_at'] > $now ? $baru['mulai_at'] : $now;
             $telat = ClockService::diffSeconds($now, $slot['batas_kirim_at']);
-            $isi   = ['perlengkapan' => is_array($in['perlengkapan'] ?? null) ? $in['perlengkapan'] : null, 'kejadian' => trim((string) ($in['kejadian'] ?? '')), 'pesan' => trim((string) ($in['pesan'] ?? ''))];
+            $isi   = ['perlengkapan' => $inv ?: null, 'kejadian' => trim((string) ($in['kejadian'] ?? '')), 'pesan' => trim((string) ($in['pesan'] ?? ''))];
             $db->table('laporan')->insert([
                 'proyek_id' => $pid, 'slot_laporan_id' => $slot['id'], 'jenis' => 'AKHIR', 'pengguna_id' => $uid, 'jadwal_id' => $jj['id'], 'pos_id' => $jj['pos_id'],
                 'isi_json' => json_encode($isi), 'status_waktu' => $telat > 0 ? 'TERLAMBAT' : 'TEPAT_WAKTU', 'menit_terlambat' => max(0, (int) floor($telat / 60)), 'dikirim_at' => $now,
@@ -121,6 +122,10 @@ class SerahTerimaService
                 'klien_uuid' => $in['klien_uuid'] ?? null,
             ]);
             $id = (int) $db->insertID();
+            if ($mas = InventarisService::masalah($inv)) {
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'INVENTARIS_BERMASALAH', 'Inventaris ' . $pos['nama'] . ': ' . count($mas) . ' tidak sesuai',
+                    InventarisService::teks($mas) . '. Dilaporkan ' . Ctx::$user['nama_lengkap'] . '.', ['url' => '/admin#riwayat'], 'TINGGI');
+            }
             if ($baru) {
                 NotifikasiService::kirim($pid, (int) $baru['pengguna_id'], 'SERAH_TERIMA_MASUK', 'Serah terima dari ' . Ctx::$user['nama_lengkap'], 'Setelah absen masuk, baca catatannya lalu tekan DITERIMA.', ['url' => '/'], 'TINGGI', 'st:' . $id);
             }
@@ -154,6 +159,11 @@ class SerahTerimaService
             $lama = $db->table('jadwal')->where('id', $st['jadwal_lama_id'])->get()->getRowArray();
             NotifikasiService::usangkan('st:' . $id);
             NotifikasiService::kirim($pid, (int) $lama['pengguna_id'], 'SERAH_TERIMA_DITERIMA', $status === 'DITERIMA' ? 'Serah terima diterima' : 'Serah terima diterima dengan catatan', Ctx::$user['nama_lengkap'] . ' sudah menerima serah terima Anda.', ['url' => '/']);
+            if ($status === 'DITERIMA_DENGAN_CATATAN') { // mis. inventaris tidak cocok dengan laporan petugas lama
+                $posNama = $db->table('pos')->select('nama')->where('id', $st['pos_id'])->get()->getRow()->nama ?? 'pos';
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'SERAH_TERIMA_CATATAN', 'Serah terima ' . $posNama . ' diterima dengan catatan',
+                    Ctx::$user['nama_lengkap'] . ': ' . $catatan, ['url' => '/admin#riwayat'], 'TINGGI');
+            }
             AuditService::log('SERAH_TERIMA_DIKONFIRMASI', 'serah_terima', $id, null, ['status' => $status], null, $pid);
 
             return self::ringkas($db->table('serah_terima')->where('id', $id)->get()->getRowArray());

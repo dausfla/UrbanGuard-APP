@@ -12,6 +12,8 @@ PWA + API untuk Casa Nawasena (RBK Land). Acuan: PRD-UG-2026-V1.1. Rancangan: [d
 
 > **Jam masuk & sesi (3 Des 2026, keputusan PO).** Tepat waktu = absen paling lambat **jam mulai shift** sesuai jadwal (08.00 / 20.00); lewat dari itu baru terlambat (`absen.wajib_datang_menit` = 0). Satpam **tidak diminta password ulang**. DB lama: `database/migrasi/2026-12-03-jam-masuk-sesi.sql`.
 
+> **Inventaris pos (9 Des 2026).** Satpam yang pulang wajib mengecek daftar barang pos di Laporan Akhir (Lengkap / Kurang / Rusak + catatan); hasilnya disimpan sebagai snapshot di `serah_terima.perlengkapan_json` dan tampil ke petugas baru. Barang kurang/rusak dan "diterima dengan catatan" → notifikasi ke Superadmin. Daftar barang diatur di Admin → Atur → Inventaris Pos. Server lama: jalankan `database/migrasi/2026-12-09-inventaris-pos.sql`.
+
 > **Absen pulang otomatis (30 Nov 2026).** Terbuka sendiri saat jam shift selesai (tanpa Superadmin); lupa absen pulang → shift ditutup `ug:tick` setelah `absen.pulang_otomatis_jam` (2) jam. DB lama: `database/migrasi/2026-11-30-pulang-otomatis.sql`.
 
 > **Tahap 3 (29 Nov 2026).** Pencatatan **SP & teguran** + rekomendasi sanksi otomatis BR-19 (menu **Sanksi & SP**), **rekap Excel kinerja** per periode (Penilaian Kinerja → Ekspor Excel), **statistik cek kehadiran** per satpam, **pengingat tutup gerbang** (patroli Pos 1 pukul 14.00 & 02.00), dan **mode sinyal lemah**: foto patroli, laporan patroli, dan kendala disimpan di HP lalu dikirim otomatis, ditandai *tertunda* + selisihnya. Koordinat Pos 1 diisi dari Google Maps (−6.5674757, 106.7299187). DB lama: jalankan `database/migrasi/2026-11-29-tahap3.sql`.

@@ -190,6 +190,69 @@ class FotoService
         return $bits;
     }
 
+    /* ---------- foto profil (diatur Superadmin; tidak ikut retensi/pembersihan foto kerja) ---------- */
+    public static function dirProfil(): string
+    {
+        return WRITEPATH . self::folder() . '/profil';
+    }
+
+    /** Simpan foto profil: JPEG/PNG/WebP ≤ 8 MB → dipotong persegi tengah 400×400 JPEG. Mengembalikan nama file. */
+    public static function simpanProfil(?UploadedFile $file): string
+    {
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            throw new BusinessException('FOTO_WAJIB', 'Pilih foto terlebih dahulu.', 422);
+        }
+        if ($file->getSize() > 8_000_000) {
+            throw new BusinessException('FOTO_TERLALU_BESAR', 'Ukuran foto maksimal 8 MB.', 413);
+        }
+        $raw  = file_get_contents($file->getTempName());
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new BusinessException('FOTO_FORMAT', 'Format foto harus JPG, PNG, atau WebP.', 422);
+        }
+        $img = @imagecreatefromstring($raw);
+        if (! $img) {
+            throw new BusinessException('FOTO_RUSAK', 'Foto tidak dapat dibaca.', 422);
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        if (min($w, $h) < 80) {
+            throw new BusinessException('FOTO_KECIL', 'Resolusi foto terlalu kecil.', 422);
+        }
+        $s   = min($w, $h);
+        $sisi = min(400, $s);
+        $out = imagecreatetruecolor($sisi, $sisi);
+        imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255)); // latar putih untuk PNG transparan
+        imagecopyresampled($out, $img, 0, 0, (int) (($w - $s) / 2), (int) (($h - $s) / 2), $sisi, $sisi, $s, $s);
+        imagedestroy($img);
+        $dir = self::dirProfil();
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan foto.', 500);
+        }
+        $nama = bin2hex(random_bytes(12)) . '.jpg';
+        imagejpeg($out, $dir . '/' . $nama, 85);
+        imagedestroy($out);
+
+        return $nama;
+    }
+
+    public static function pathProfil(?string $nama): ?string
+    {
+        if (! $nama || ! preg_match('/^[a-f0-9]{24}\.jpg$/', $nama)) {
+            return null;
+        }
+        $p = self::dirProfil() . '/' . $nama;
+
+        return is_file($p) ? $p : null;
+    }
+
+    public static function hapusProfil(?string $nama): void
+    {
+        if ($p = self::pathProfil($nama)) {
+            @unlink($p);
+        }
+    }
+
     /** Baca berkas (kontrol akses dilakukan pemanggil). */
     public static function path(array $berkas): ?string
     {

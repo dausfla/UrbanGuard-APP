@@ -90,6 +90,7 @@ CREATE TABLE pengguna (
   peran            ENUM('SATPAM','SUPERADMIN') NOT NULL,
   password_hash    VARCHAR(255) NOT NULL,             -- password_hash(); login = username + password (semua peran)
   no_hp            VARCHAR(20)  NULL,
+  foto_profil      VARCHAR(40)  NULL,                 -- nama file di writable/uploads/profil (diatur Superadmin)
   aktif            TINYINT(1) NOT NULL DEFAULT 1,
   gagal_login      TINYINT UNSIGNED NOT NULL DEFAULT 0,
   terkunci_sampai  DATETIME NULL,                     -- 5x salah = kunci 15 menit (NFR-05)

@@ -23,8 +23,8 @@ document.addEventListener('alpine:init', () => {
       setInterval(() => { this.now = UG.clock.now(); this.jamServer = UG.clock.fmt(this.now).substring(11, 19) + ' WIB'; if (this.cek) this.cek.sisa = UG.clock.detikKe(this.cek.batas_at); }, 1000);
       setInterval(() => { if (!document.hidden && ['beranda', 'patroli'].includes(this.view) && !this.busy && !Alpine.store('cam').buka) this.refresh(true); }, 5000);
       this.push = UG.push.status(); this.cekIzin();
-      UG.ui.navigasi({ diAkar: () => ['beranda', 'login', 'unlock'].includes(this.view), keAkar: () => { this.view = 'beranda'; this.p = null; this.refresh(true); } });
-      UG.ui.tarikSegarkan({ aktif: () => ['beranda', 'jadwal', 'notif', 'nilai'].includes(this.view), segarkan: () => (this.view === 'jadwal' ? this.bukaJadwal() : this.view === 'notif' ? this.bukaNotif() : this.view === 'nilai' ? this.muatNilai() : this.refresh()) });
+      UG.ui.navigasi({ diAkar: () => ['beranda', 'login', 'unlock'].includes(this.view), keAkar: () => { this.view = this.view === 'kendala' ? 'saya' : 'beranda'; this.p = null; this.refresh(true); } });
+      UG.ui.tarikSegarkan({ aktif: () => ['beranda', 'jadwal', 'notif', 'nilai', 'saya'].includes(this.view), segarkan: () => (this.view === 'jadwal' ? this.bukaJadwal() : this.view === 'notif' ? this.bukaNotif() : this.view === 'nilai' ? this.muatNilai() : this.refresh()) });
       if (UG.store.token && UG.store.user && UG.store.user.peran !== 'SATPAM') { location.replace('/admin'); return; }
       if (UG.store.token) { this.view = 'beranda'; await this.refresh(); } else this.view = 'login';
     },
@@ -41,7 +41,7 @@ document.addEventListener('alpine:init', () => {
         if (r.device_token) UG.store.device = r.device_token;
         UG.store.token = r.token; UG.store.user = r.pengguna;
         if (r.pengguna.peran !== 'SATPAM') { location.replace('/admin'); return; } // satu pintu: admin/superadmin diarahkan ke panel
-         this.f.password = ''; this.view = 'beranda';
+        this.f.password = ''; this.view = 'beranda';
         const me = await UG.api('GET', 'auth/me').catch(() => null); this.vapid = me?.vapid_public || null;
         await this.refresh();
       } catch (e) { this.err = e.pesan; this.f.password = ''; } finally { this.loading = false; }
@@ -86,6 +86,9 @@ document.addEventListener('alpine:init', () => {
       }[a.kode] || '';
     },
     /* ---------- tugas shift: semua tombol tampil, yang belum waktunya terkunci ---------- */
+    /** Pengguna yang login (foto dari beranda terbaru agar ganti foto oleh Superadmin langsung terlihat). */
+    get me() { const u = UG.store.user || {}, p = this.b?.pengguna; return { id: p?.id ?? u.id, nama: p?.nama || u.nama || '', foto: p ? p.foto : u.foto }; },
+    get tugasAktifSemua() { return (this.b?.tugas || []).filter((t) => t.status === 'AKTIF'); },
     get tugasAktif() { return (this.b?.tugas || []).find((t) => t.status === 'AKTIF') || null; },
     get tugasBerikut() { const n = this.now; return (this.b?.tugas || []).find((t) => t.status === 'NANTI' && t.buka_at && UG.clock.parse(t.buka_at) > n) || null; },
     get tugasSelesai() { return (this.b?.tugas || []).filter((t) => t.status === 'SELESAI').length; },

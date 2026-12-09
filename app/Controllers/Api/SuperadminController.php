@@ -6,6 +6,7 @@ use App\Exceptions\BusinessException;
 use App\Services\AuditService;
 use App\Services\AuthService;
 use App\Services\ClockService;
+use App\Services\FotoService;
 use App\Services\SettingService;
 use App\Support\Ctx;
 use App\Support\Tx;
@@ -63,7 +64,7 @@ class SuperadminController extends ApiController
             }
 
             return $this->ok(db_connect()->query(
-                "SELECT p.id,p.username,p.nama_lengkap AS nama,p.no_hp,p.peran,p.aktif,p.terkunci_sampai,p.terakhir_login_at,p.created_at,
+                "SELECT p.id,p.username,p.nama_lengkap AS nama,p.no_hp,p.foto_profil AS foto,p.peran,p.aktif,p.terkunci_sampai,p.terakhir_login_at,p.created_at,
                         (SELECT d.info_perangkat FROM perangkat d WHERE d.pengguna_id=p.id AND d.status='AKTIF') AS perangkat,
                         (SELECT d.didaftarkan_at FROM perangkat d WHERE d.pengguna_id=p.id AND d.status='AKTIF') AS perangkat_sejak
                  FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=?
@@ -82,7 +83,7 @@ class SuperadminController extends ApiController
             $p  = $this->proyek();
 
             return $this->ok([
-                'id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'no_hp' => $u['no_hp'], 'peran' => $u['peran'],
+                'id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'no_hp' => $u['no_hp'], 'peran' => $u['peran'], 'foto' => $u['foto_profil'],
                 'aktif' => (int) $u['aktif'], 'terkunci_sampai' => $u['terkunci_sampai'], 'terakhir_login_at' => $u['terakhir_login_at'],
                 'dibuat_at' => $u['created_at'], 'password_diubah_at' => $u['password_diubah_at'],
                 'perangkat' => $db->query("SELECT info_perangkat,didaftarkan_at,terakhir_dipakai_at FROM perangkat WHERE pengguna_id=? AND status='AKTIF'", [$id])->getRowArray() ?: null,
@@ -116,6 +117,34 @@ class SuperadminController extends ApiController
         if ((int) $lain === 0) {
             throw new BusinessException('SUPERADMIN_TERAKHIR', 'Ini satu-satunya Superadmin aktif. Buat Superadmin lain terlebih dahulu.', 409);
         }
+    }
+
+    /** Foto profil: hanya Superadmin yang mengatur (satpam tidak bisa mengganti fotonya sendiri). */
+    public function fotoSimpan(int $id)
+    {
+        return $this->run(function () use ($id) {
+            $u    = $this->cariPengguna($id);
+            $nama = FotoService::simpanProfil($this->request->getFile('foto'));
+            db_connect()->table('pengguna')->where('id', $id)->update(['foto_profil' => $nama]);
+            FotoService::hapusProfil($u['foto_profil']);
+            AuditService::log('PENGGUNA_FOTO_DIUBAH', 'pengguna', $id, ['foto' => $u['foto_profil']], ['foto' => $nama]);
+
+            return $this->ok(['foto' => $nama]);
+        });
+    }
+
+    public function fotoHapus(int $id)
+    {
+        return $this->run(function () use ($id) {
+            $u = $this->cariPengguna($id);
+            if ($u['foto_profil']) {
+                db_connect()->table('pengguna')->where('id', $id)->update(['foto_profil' => null]);
+                FotoService::hapusProfil($u['foto_profil']);
+                AuditService::log('PENGGUNA_FOTO_DIHAPUS', 'pengguna', $id, ['foto' => $u['foto_profil']], null);
+            }
+
+            return $this->ok(['foto' => null]);
+        });
     }
 
     public function penggunaHapus(int $id)

@@ -155,9 +155,14 @@ for (const nama of daftar) {
     await shot(page, `${nama}-01-login`); await audit(page, 'login');
     await page.type('#u', 'satpam1'); await page.type('#p', 'uji-satpam-26'); await tap(page, 'Masuk', { exact: true, opsi: { tunggu: 600 } });
     ok(await tungguTeks(page, 'ABSEN MASUK'), 'login → beranda dengan tombol ABSEN MASUK');
-    const kunci = await page.evaluate(() => { const k = [...document.querySelectorAll('.tugas-kunci')]; return { n: k.length, semuaMati: k.every((b) => b.disabled), teks: k.map((b) => b.textContent.trim()) }; });
-    ok(kunci.n === 4 && kunci.semuaMati && kunci.teks.includes('MULAI PATROLI') && kunci.teks.includes('ABSEN PULANG') && kunci.teks.includes('KIRIM LAPORAN AKHIR'), 'sebelum waktunya: semua tombol tugas tetap tampil tetapi terkunci (tidak bisa ditekan)', JSON.stringify(kunci));
-    ok(await page.evaluate(() => document.querySelectorAll('.tugas-list li.aktif .btn-giant:not([disabled])').length === 1 && /Pukul 08:00/.test(document.querySelector('.tugas-list').innerText)), 'hanya ABSEN MASUK yang aktif; tugas lain menampilkan jam bukanya');
+    const kunci = await page.evaluate(() => ({ tombol: [...document.querySelectorAll('.sb-now .btn-giant')].map((b) => b.textContent.trim()), terkunci: document.querySelectorAll('.sb-tugas li.nanti, .sb-tugas li.terkunci').length, baris: document.querySelectorAll('.sb-tugas li').length, teks: document.querySelector('.sb-tugas')?.innerText || '' }));
+    ok(kunci.tombol.length === 1 && /ABSEN MASUK/.test(kunci.tombol[0]) && kunci.terkunci === 4 && kunci.baris === 5, 'sebelum waktunya: hanya SATU tombol besar (ABSEN MASUK); tugas lain jadi baris terkunci', JSON.stringify(kunci).substring(0, 300));
+    ok(/Pukul 08:00/.test(kunci.teks) && /Laporan akhir/i.test(kunci.teks), 'daftar tugas ringkas menampilkan jam buka tiap tugas');
+    ok(await page.evaluate(() => !!document.querySelector('.sb-head .sb-foto .avatar') && /satpam/i.test(document.querySelector('.sb-head .sb-nama').innerText) && !!document.querySelector('.sb-lonceng')), 'kepala beranda: foto/inisial, nama, lonceng notifikasi');
+    // foto profil dipasang Superadmin → tampil di kepala beranda
+    const fp = await page.evaluate(async (tok) => { const c = document.createElement('canvas'); c.width = 300; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#c0392b'; g.fillRect(0, 0, 300, 200); const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); const fd = new FormData(); fd.append('foto', blob, 'p.jpg'); const r = await fetch(UG.BASE + '/api/v1/superadmin/pengguna/' + UG.store.user.id + '/foto', { method: 'POST', headers: { Authorization: 'Bearer ' + tok }, body: fd }); return r.status; }, sa.token);
+    await page.evaluate(() => Alpine.$data(document.body).refresh());
+    ok(fp === 200 && await tunggu(page, () => { const im = document.querySelector('.sb-head .sb-foto .avatar img'); return im && im.complete && im.naturalWidth === 200 && im.naturalHeight === 200 && getComputedStyle(im).display !== 'none'; }), 'foto profil dari Superadmin tampil di kepala beranda (dipotong persegi)', String(fp));
     await shot(page, `${nama}-02b-beranda-tugas-terkunci`, true); await audit(page, 'beranda (tugas terkunci)');
     await shot(page, `${nama}-02-beranda-absen`); await audit(page, 'beranda (absen)');
     // --- kamera asli (palsu) ---
@@ -172,12 +177,12 @@ for (const nama of daftar) {
     const ukuran = execSync(`${process.env.UG_MYSQLQ} "SELECT MAX(ukuran_byte) FROM berkas WHERE kategori='ABSEN'"`, { shell: '/bin/zsh' }).toString().trim();
     ok(+ukuran > 0 && +ukuran <= 300 * 1024, `foto tersimpan ≤ 300 KB (${Math.round(+ukuran / 1024)} KB)`);
     await sleep(1200); await shot(page, `${nama}-05-beranda-standby`); await audit(page, 'beranda (standby)');
-    ok(await page.evaluate(() => /tugas shift ini/i.test(document.querySelector('.tugas')?.innerText || '') && document.querySelectorAll('.tugas-list li').length === 5 && document.querySelectorAll('.tugas-list li.selesai').length === 1), 'beranda: kartu "Tugas shift ini" (5 tugas, absen masuk selesai)', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.tugas-list li')].map((l) => l.className + ':' + l.innerText.replace(/\s+/g, ' ').substring(0, 40)))));
+    ok(await page.evaluate(() => /tugas shift ini/i.test(document.querySelector('.sb-tugas')?.innerText || '') && document.querySelectorAll('.sb-tugas li').length === 5 && document.querySelectorAll('.sb-tugas li.selesai').length === 1), 'beranda: kartu "Tugas shift ini" (5 tugas, absen masuk selesai)', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.tugas-list li')].map((l) => l.className + ':' + l.innerText.replace(/\s+/g, ' ').substring(0, 40)))));
     ok(!(await teksAda(page, 'Izin Pos')), 'menu "Izin Pos" sudah tidak ada');
     // --- patroli terpandu: langsung, tanpa izin rekan ---
     await page.setExtraHTTPHeaders({ 'X-UG-Now': at('08:05') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
     ok(await tungguTeks(page, 'MULAI PATROLI') && !(await teksAda(page, 'IZIN')), 'beranda 08.05: MULAI PATROLI langsung (tanpa minta izin)');
-    ok(await page.evaluate(() => !!document.querySelector('.tugas-list li.aktif .btn-giant') && document.querySelectorAll('.tugas-kunci[disabled]').length >= 2), 'tugas yang sudah waktunya aktif; tugas berikutnya tetap tampil terkunci');
+    ok(await page.evaluate(() => /MULAI PATROLI/.test(document.querySelector('.sb-now .btn-giant')?.innerText || '') && !!document.querySelector('.sb-tugas li.aktif') && document.querySelectorAll('.sb-tugas li.nanti, .sb-tugas li.terkunci').length >= 2), 'tugas yang sudah waktunya jadi tombol besar; tugas berikutnya tetap tampil terkunci');
     await shot(page, `${nama}-06-mulai-patroli`); await audit(page, 'beranda (mulai patroli)');
     await tap(page, 'MULAI PATROLI'); ok(await tungguTeks(page, 'Patroli ·') , 'layar patroli terpandu terbuka');
     await shot(page, `${nama}-07-patroli`); await audit(page, 'patroli');
@@ -217,8 +222,9 @@ for (const nama of daftar) {
     await sleep(400); await shot(page, `${nama}-16-patroli-tutup-gerbang`); await audit(page, 'patroli (tutup gerbang)');
     await page.evaluate(() => { const d = Alpine.$data(document.body); d.view = 'beranda'; d.p = null; }); await sleep(300);
     // --- layar lain ---
-    ok(await page.evaluate(() => { const k = document.querySelector('.nilai-kartu'); return !!k && /100/.test(k.innerText) && /nilai saya/i.test(k.innerText); }), 'beranda: kartu "Nilai saya" (mulai 100)');
-    await tap(page, 'Nilai saya', { opsi: { tunggu: 400 } }); ok(await tungguTeks(page, 'Nilai per aspek') && await teksAda(page, 'Temuan saya'), 'layar Nilai Saya: per aspek + daftar temuan');
+    await tap(page, 'Saya', { exact: true }); await sleep(500);
+    ok(await page.evaluate(() => { const k = document.querySelector('.sb-nilai'); return !!k && /100/.test(k.innerText) && /nilai saya/i.test(k.innerText); }) && await teksAda(page, 'Foto diatur oleh Superadmin'), 'halaman Saya: foto, "Foto diatur oleh Superadmin", kartu Nilai (mulai 100)');
+    await tapSel(page, '.sb-nilai', 400); ok(await tungguTeks(page, 'Nilai per aspek') && await teksAda(page, 'Temuan saya'), 'layar Nilai Saya: per aspek + daftar temuan');
     await sleep(400); await shot(page, `${nama}-15-nilai`); await audit(page, 'nilai saya');
     if (VIEWPORTS[nama].width < 1000 || true) { // tombol navigasi bawah tidak boleh bergeser saat ditekan/diklik
       const pos = () => page.evaluate(() => [...document.querySelectorAll('.nav-b button')].filter((e) => e.getBoundingClientRect().width).map((e) => { const r = e.getBoundingClientRect(), s = e.querySelector('svg').getBoundingClientRect(); return [r.left, r.top, r.width, s.left, s.top, s.width].map(Math.round).join(','); }).join('|'));
@@ -236,19 +242,22 @@ for (const nama of daftar) {
     await tap(page, 'Sisanya lengkap'); await sleep(300); await shot(page, `${nama}-11b-akhir-inventaris`); await audit(page, 'laporan akhir inventaris');
     ok(await kirimMati() === false && await page.evaluate(() => Alpine.$data(document.body).akhir.inv.map((b) => b.kondisi).join()) === 'LENGKAP,RUSAK,LENGKAP', 'laporan akhir: Rusak + catatan, sisanya Semua lengkap → tombol kirim aktif');
     await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
-    for (const [t, key] of [['Jadwal', 'jadwal'], ['Notifikasi', 'notif'], ['Kendala', 'kendala']]) { await tap(page, t); await sleep(500); await shot(page, `${nama}-12-${key}`); await audit(page, key); }
-    // notifikasi: tombol Bersihkan
-    await tap(page, 'Notifikasi'); await sleep(700);
+    ok(await page.evaluate(() => [...document.querySelectorAll('.nav-b button')].filter((e) => e.getBoundingClientRect().width).map((e) => e.textContent.trim()).join(',')) === 'Beranda,Jadwal,Nilai,Saya', 'menu bawah tinggal 4: Beranda, Jadwal, Nilai, Saya');
+    for (const [t, key] of [['Jadwal', 'jadwal'], ['Saya', 'saya']]) { await tap(page, t, { exact: true }); await sleep(500); await shot(page, `${nama}-12-${key}`); await audit(page, key); }
+    // notifikasi lewat lonceng di beranda
+    await tap(page, 'Beranda', { exact: true }); await sleep(400); await tapSel(page, '.sb-lonceng', 700);
+    ok(await page.evaluate(() => Alpine.$data(document.body).view === 'notif'), 'lonceng di beranda membuka Notifikasi'); await shot(page, `${nama}-12-notif`); await audit(page, 'notif');
     ok(await page.evaluate(() => Alpine.$data(document.body).notif.length > 0) && await teksAda(page, 'Bersihkan'), 'notifikasi: daftar + tombol Bersihkan');
     await tap(page, 'Bersihkan', { exact: true, opsi: { tunggu: 800 } });
     ok(await tunggu(page, () => Alpine.$data(document.body).notif.length === 0 && /Belum ada notifikasi/.test(document.body.innerText)), 'notifikasi: Bersihkan mengosongkan daftar');
-    await tap(page, 'Kendala'); await sleep(500); // kembali ke keadaan akhir putaran menu (urutan tombol Kembali tetap)
-    await tap(page, 'Pengaturan'); await sleep(400); await shot(page, `${nama}-13-pengaturan`);
+    // kendala lewat halaman Saya
+    await tap(page, 'Saya', { exact: true }); await sleep(400); await tap(page, 'Laporkan kendala'); await sleep(500);
+    ok(await page.evaluate(() => Alpine.$data(document.body).view === 'kendala') && await teksAda(page, 'Kirim kendala'), 'Saya → Laporkan kendala membuka form kendala'); await shot(page, `${nama}-12-kendala`); await audit(page, 'kendala');
     // --- rasa aplikasi native: tombol Kembali, animasi, tarik-untuk-segarkan ---
     await page.evaluate(() => history.back()); await sleep(500);
-    ok(await page.evaluate(() => !Alpine.$data(document.body).sheet), 'tombol Kembali menutup lembar Pengaturan (bukan keluar aplikasi)');
+    ok(await page.evaluate(() => Alpine.$data(document.body).view === 'saya'), 'tombol Kembali dari Kendala → Saya', await page.evaluate(() => Alpine.$data(document.body).view));
     await page.evaluate(() => history.back()); await sleep(500);
-    ok(await page.evaluate(() => Alpine.$data(document.body).view === 'beranda' && location.pathname === '/'), 'tombol Kembali dari Kendala → Beranda');
+    ok(await page.evaluate(() => Alpine.$data(document.body).view === 'beranda' && location.pathname === '/'), 'tombol Kembali dari Saya → Beranda');
     await tap(page, 'Jadwal'); await sleep(400); await page.evaluate(() => history.back()); await sleep(500);
     ok(await page.evaluate(() => Alpine.$data(document.body).view === 'beranda'), 'tombol Kembali dari Jadwal → Beranda');
     ok(await page.evaluate(() => !history.state?.ug), 'di Beranda tidak ada entri riwayat tambahan (Kembali = keluar seperti aplikasi)');

@@ -341,3 +341,33 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 @keyframes ug-denyut-cincin{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primary) 45%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion:reduce){.tugas-list li,.tugas-list li.aktif .no{animation:none}.tugas-progres i{transition:none}}
 .notif-item{display:flex;flex-direction:column;gap:4px}.notif-item.penting{box-shadow:inset 3px 0 0 var(--bad)}
+/* foto profil di dalam avatar */
+.avatar{overflow:hidden;position:relative}
+.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* ---------- HP satpam: tampilan sederhana (Des 2026) ---------- */
+.sb-head{position:sticky;top:0;z-index:30;background:var(--brand);color:var(--on-brand);padding:calc(12px + var(--sat)) 16px 12px;display:flex;flex-direction:column;gap:10px}
+.sb-head>.row,.sb-head .sb-status{max-width:640px;width:100%;margin:0 auto}
+.sb-foto{background:none;border:0;padding:0;border-radius:50%;flex:0 0 auto}
+.sb-foto .avatar{border:2px solid var(--ok)}
+.sb-nama{font-size:1.3rem;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-lonceng{position:relative;flex:0 0 auto}
+.sb-lonceng .badge{position:absolute;top:-2px;right:-2px}
+.sb-status{display:flex;align-items:center;gap:8px;font-size:.92rem;background:rgba(255,255,255,.12);border-radius:12px;padding:9px 12px}
+.sb-status .dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.45);flex:0 0 auto}.sb-status .dot.ok{background:#3ecf8e}
+.sb-label{font-size:.78rem;font-weight:800;letter-spacing:.08em;color:var(--info)}
+.sb-now .btn-giant{min-height:92px;font-size:1.3rem}
+.sb-tunggu{display:flex;align-items:center;gap:12px}
+.sb-tunggu .ikon{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);flex:0 0 auto}
+.sb-tugas{display:flex;flex-direction:column;gap:10px}
+.sb-tugas ol{list-style:none;margin:0;padding:0}
+.sb-tugas li{display:flex;align-items:center;gap:12px;min-height:50px;border-top:1px solid var(--line);padding:6px 0}
+.sb-tugas .tnd{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--surface-2);color:var(--faint);flex:0 0 auto}
+.sb-tugas .tnd .i{width:17px;height:17px}
+.sb-tugas .nm{font-weight:700}
+.sb-tugas .jm{font-size:.88rem;color:var(--muted);white-space:nowrap}
+.sb-tugas li.selesai .tnd{background:var(--ok-bg);color:var(--ok)}.sb-tugas li.selesai .nm{color:var(--muted)}
+.sb-tugas li.aktif .tnd{background:var(--info);color:#fff}.sb-tugas li.aktif .jm{color:var(--info);font-weight:800}
+.sb-tugas li.terlewat .tnd{background:var(--bad-bg);color:var(--bad)}.sb-tugas li.terlewat .jm{color:var(--bad);font-weight:700}
+.sb-tugas li.nanti .nm,.sb-tugas li.terkunci .nm{color:var(--muted)}
+.sb-nilai{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
+

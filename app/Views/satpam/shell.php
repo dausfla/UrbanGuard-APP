@@ -40,112 +40,119 @@
   </main>
 </template>
 
-<!-- ================= BERANDA ================= -->
-<template x-if="['beranda','kendala','jadwal','notif','nilai'].includes(view)">
+<!-- ================= BERANDA (sederhana: satu tombol besar untuk tugas sekarang) ================= -->
+<template x-if="['beranda','kendala','jadwal','notif','nilai','saya'].includes(view)">
   <div>
-    <header class="topbar">
-      <img class="logo" src="/icons/ug-192-any.png" alt="">
-      <h1 x-text="{beranda:'Urban Guard',nilai:'Nilai Saya',kendala:'Lapor Kendala',jadwal:'Jadwal Saya',notif:'Notifikasi'}[view]"></h1>
-      <button class="icon-btn" @click="UG.ui.tema.putar()" aria-label="Ganti tampilan"><svg class="i"><use :href="document.documentElement.dataset.theme==='dark'?'#i-moon':'#i-sun'"/></svg></button>
-      <button class="icon-btn" @click="sheet=true" aria-label="Pengaturan"><svg class="i"><use href="#i-sliders"/></svg></button>
+    <!-- kepala beranda: foto, nama, lonceng, satu baris status -->
+    <header class="sb-head" x-show="view==='beranda'">
+      <div class="row" style="gap:12px">
+        <button class="sb-foto" @click="view='saya'" aria-label="Buka profil saya"><span class="avatar" style="width:52px;height:52px;font-size:1.1rem" x-data="ava" x-effect="set(me.id, me.foto, me.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span></button>
+        <div class="grow" style="min-width:0"><div class="sm" style="opacity:.8" x-text="UG.salam()+','"></div><div class="sb-nama" x-text="me.nama"></div></div>
+        <button class="icon-btn sb-lonceng" @click="bukaNotif()" :aria-label="'Notifikasi'+(notifBaru?', '+notifBaru+' baru':'')"><svg class="i"><use href="#i-bell"/></svg><span class="badge" x-show="notifBaru>0" x-text="notifBaru"></span></button>
+      </div>
+      <div class="sb-status" x-show="b"><span class="dot" :class="b?.status_diri?'ok':''"></span>
+        <span x-text="b?.jadwal ? posLabel(b.jadwal.pos?.kode)+' · '+namaShift(b.jadwal.kode)+' '+UG.clock.jam(b.jadwal.mulai_at).substring(0,2)+'–'+UG.clock.jam(b.jadwal.selesai_at).substring(0,2) : 'Tidak ada jadwal'"></span>
+        <b class="grow" style="text-align:right" x-text="statusDiri"></b></div>
+    </header>
+    <header class="topbar" x-show="view!=='beranda'">
+      <button class="icon-btn" x-show="['kendala','notif'].includes(view)" @click="view=view==='kendala'?'saya':'beranda'" aria-label="Kembali"><svg class="i"><use href="#i-chev-l"/></svg></button>
+      <h1 x-text="{nilai:'Nilai Saya',kendala:'Lapor Kendala',jadwal:'Jadwal Saya',notif:'Notifikasi',saya:'Saya'}[view]"></h1>
     </header>
 
     <!-- BERANDA -->
     <main class="page beranda" x-show="view==='beranda'">
-      <div class="col-l">
-        <!-- kartu sapaan & status -->
-        <section class="card hero o1" aria-live="polite">
-          <template x-if="!b"><div class="stack"><div class="skel" style="height:22px;width:60%"></div><div class="skel" style="height:40px;width:45%"></div></div></template>
-          <template x-if="b">
-            <div class="stack">
-              <div class="row between top">
-                <div class="grow"><div class="sm muted" x-text="UG.salam()+','"></div><div class="b" style="font-size:1.3rem" x-text="b.pengguna.nama"></div></div>
-                <div class="sm mono" style="opacity:.85" x-text="jamServer"></div>
-              </div>
-              <div class="row wrap" x-show="b.jadwal">
-                <span class="pill" style="background:rgba(255,255,255,.18);color:#fff"><svg class="i"><use href="#i-shield"/></svg><span x-text="'Shift '+namaShift(b.jadwal?.kode)"></span></span>
-                <span class="pill" style="background:rgba(255,255,255,.18);color:#fff"><svg class="i"><use href="#i-pin"/></svg><span x-text="b.jadwal?.pos?.nama"></span></span>
-                <span class="pill" style="background:rgba(255,255,255,.18);color:#fff"><svg class="i"><use href="#i-clock"/></svg><span x-text="b.jadwal ? UG.clock.jam(b.jadwal.mulai_at)+'–'+UG.clock.jam(b.jadwal.selesai_at) : ''"></span></span>
-              </div>
-              <div class="row"><span class="status" :class="b.status_diri||'none'" x-text="statusDiri"></span></div>
-            </div>
-          </template>
-        </section>
+      <div class="banner bad" x-show="!online" role="alert"><svg class="i"><use href="#i-wifi-off"/></svg><div>Tidak ada sinyal. Foto patroli tetap bisa diambil — tersimpan di HP dan dikirim otomatis. Absen butuh sinyal.</div></div>
+      <div class="banner info" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
+      <div class="banner bad" x-show="antreGagal.length" role="alert"><svg class="i"><use href="#i-alert"/></svg><div class="grow"><b>Data tertunda ditolak server</b><template x-for="g in antreGagal.slice(0,3)"><div class="xs" style="font-weight:500" x-text="g.label+' ('+g.dibuat.substring(11,16)+'): '+g.galat"></div></template></div><button class="icon-btn plain" @click="UG.antre.gagal=[];antreGagal=[]" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
 
-        <!-- nilai periode ini (PRD §13) -->
-        <template x-if="b && b.nilai"><button class="card nilai-kartu o5" @click="bukaNilai()" aria-label="Lihat nilai saya">
-          <div class="row between top"><div class="grow" style="text-align:left"><div class="xs muted b" style="text-transform:uppercase;letter-spacing:.4px">Nilai saya</div><div class="xs muted" x-text="'Periode '+b.nilai.label"></div></div>
-            <span class="pill" :class="warnaKat(b.nilai.kategori)" x-text="b.nilai.kategori+' · '+b.nilai.kategori_nama"></span></div>
-          <div class="row" style="align-items:flex-end;gap:6px;margin-top:6px"><span class="nilai-besar" x-text="angka(b.nilai.total)"></span><span class="muted b" style="padding-bottom:8px">/ 100</span>
-            <span class="grow"></span><span class="sm" style="padding-bottom:8px" :class="b.nilai.jumlah_temuan?'t-warn b':'muted'" x-text="b.nilai.jumlah_temuan ? b.nilai.jumlah_temuan+' temuan' : 'Belum ada temuan'"></span><svg class="i faint" style="margin-bottom:10px"><use href="#i-chev-r"/></svg></div>
-          <div class="sm t-info b" style="text-align:left" x-show="b.nilai.bisa_klarifikasi" x-text="b.nilai.bisa_klarifikasi+' temuan masih bisa Anda klarifikasi'"></div>
-        </button></template>
+      <template x-if="!b"><div class="skel" style="height:260px;border-radius:20px"></div></template>
 
-        <!-- rekan -->
-        <section class="card o6" x-show="b && b.status_diri">
-          <div class="card-title"><svg class="i"><use href="#i-users"/></svg>Rekan bertugas</div>
-          <div class="stack-s">
-            <template x-for="r in (b?.rekan||[])"><div class="row"><span class="avatar" x-text="UG.inisial(r.nama)"></span>
-              <div class="grow"><div class="b sm" x-text="r.nama"></div><div class="xs muted" x-text="posLabel(r.pos)"></div></div>
-              <span class="pill" :class="r.status==='PATROLI'?'info':'ok'" x-text="labelStatus(r.status)"></span></div></template>
-            <div class="sm muted" x-show="b && !b.rekan.length">Belum ada rekan yang bertugas.</div>
-          </div>
-        </section>
+      <!-- cek kehadiran (menimpa semua) -->
+      <template x-if="b && b.cek_kehadiran"><button class="btn-giant gb-bad" :disabled="busy" @click="cekRespons()"><span class="row"><svg class="i" style="width:28px;height:28px"><use href="#i-pin"/></svg><span>CEK KEHADIRAN – AMBIL SWAFOTO</span></span><span class="sub">Swafoto sekarang, sebelum waktu habis</span></button></template>
+
+      <!-- SEKARANG: hanya tugas yang bisa dikerjakan saat ini -->
+      <section class="card sb-now" x-show="b && (b.tugas||[]).length" aria-live="polite">
+        <template x-if="tugasAktifSemua.length"><div class="stack">
+          <div class="sb-label">SEKARANG</div>
+          <template x-for="(t,i) in tugasAktifSemua" :key="t.kode+(t.data?.slot_id||'')+i"><div class="stack-s">
+            <button class="btn-giant" :class="warna(t.kode)" :disabled="busy" @click="aksi(t)">
+              <span class="row"><svg class="i" style="width:28px;height:28px"><use :href="ikon(t.kode)"/></svg><span x-text="labelTombol(t)"></span></span>
+              <span class="sub" x-text="subAksi(t)"></span></button>
+            <div class="sm t-warn b center" x-show="ketTugas(t)" x-text="ketTugas(t)"></div>
+          </div></template>
+        </div></template>
+        <template x-if="!tugasAktifSemua.length && tugasBerikut"><div class="sb-tunggu">
+          <span class="ikon"><svg class="i"><use :href="b?.status_diri ? '#i-shield' : '#i-clock'"/></svg></span>
+          <div class="grow"><div class="b" style="font-size:1.15rem" x-text="b?.status_diri ? 'Jaga pos' : 'Belum waktunya'"></div><div class="sm muted" x-text="'Berikutnya: '+tugasBerikut.label+((tugasBerikut.label||'').includes(tugasBerikut.jam)?'':' pukul '+tugasBerikut.jam)"></div></div>
+          <span class="mono b" style="font-size:1.25rem" x-text="UG.hms(sisaTugas(tugasBerikut))"></span></div></template>
+        <template x-if="!tugasAktifSemua.length && !tugasBerikut"><div class="sb-tunggu">
+          <span class="ikon"><svg class="i"><use href="#i-check"/></svg></span>
+          <div class="grow"><div class="b" style="font-size:1.15rem" x-text="tugasSelesai===(b?.tugas||[]).length ? 'Semua tugas selesai' : 'Jaga pos'"></div><div class="sm muted" x-text="tugasSelesai===(b?.tugas||[]).length ? 'Terima kasih. Selamat beristirahat.' : 'Tidak ada tugas yang perlu dikerjakan sekarang.'"></div></div></div></template>
+      </section>
+
+      <!-- daftar tugas: baris ringkas, tanpa tombol -->
+      <section class="card sb-tugas" x-show="b && (b.tugas||[]).length" aria-label="Tugas shift ini">
+        <div class="row between"><b>Tugas shift ini</b><span class="sm muted b" x-text="tugasSelesai+' / '+(b?.tugas||[]).length"></span></div>
+        <div class="tugas-progres" aria-hidden="true"><i :style="'width:'+((b?.tugas||[]).length ? 100*tugasSelesai/b.tugas.length : 0)+'%'"></i></div>
+        <ol>
+          <template x-for="(t,i) in (b?.tugas||[])" :key="t.kode+(t.data?.slot_id||'')+i"><li :class="t.status.toLowerCase()">
+            <span class="tnd"><svg class="i" x-show="t.status==='SELESAI'"><use href="#i-check"/></svg><svg class="i" x-show="t.status==='AKTIF'"><use href="#i-play"/></svg><svg class="i" x-show="t.status==='TERLEWAT'"><use href="#i-alert"/></svg><svg class="i" x-show="t.status==='NANTI'||t.status==='TERKUNCI'"><use href="#i-lock"/></svg></span>
+            <div class="grow" style="min-width:0"><div class="nm" x-text="t.label"></div><div class="xs muted" x-show="t.status!=='AKTIF' && ketTugas(t)" x-text="ketTugas(t)"></div></div>
+            <span class="jm" x-text="ketKanan(t)"></span>
+          </li></template>
+        </ol>
+      </section>
+
+      <div class="card center stack-s" x-show="b && !(b.tugas||[]).length && !b.cek_kehadiran">
+        <svg class="i" style="width:30px;height:30px;color:var(--info);margin:0 auto"><use href="#i-calendar"/></svg>
+        <div class="b">Belum ada jadwal</div>
+        <div class="sm muted" x-text="b?.info || 'Tidak ada jadwal saat ini. Hubungi Superadmin.'"></div>
       </div>
 
-      <div class="col-r">
-        <div class="banner bad o2" x-show="!online" role="alert"><svg class="i"><use href="#i-wifi-off"/></svg><div>Tidak ada sinyal. Foto patroli, laporan patroli, dan kendala tetap bisa diisi — tersimpan di HP dan dikirim otomatis. Absen & cek kehadiran butuh sinyal.</div></div>
-        <!-- FR-49: isian yang menunggu sinyal -->
-        <div class="banner info o2" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal dan ditandai "tertunda" beserta selisih waktunya. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
-        <div class="banner bad o2" x-show="antreGagal.length" role="alert"><svg class="i"><use href="#i-alert"/></svg><div class="grow"><b>Data tertunda ditolak server</b><template x-for="g in antreGagal.slice(0,3)"><div class="xs" style="font-weight:500" x-text="g.label+' ('+g.dibuat.substring(11,16)+'): '+g.galat"></div></template><div class="xs" style="font-weight:500">Ulangi bila perlu, atau laporkan lewat Lapor Kendala.</div></div><button class="icon-btn plain" @click="UG.antre.gagal=[];antreGagal=[]" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+      <!-- rekan bertugas -->
+      <section class="card stack-s" x-show="b && b.status_diri && (b.rekan||[]).length">
+        <b>Rekan bertugas</b>
+        <template x-for="r in (b?.rekan||[])"><div class="row"><span class="avatar" x-data="ava" x-effect="set(r.id, r.foto, r.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
+          <div class="grow"><div class="b sm" x-text="r.nama"></div><div class="xs muted" x-text="posLabel(r.pos)"></div></div>
+          <span class="pill" :class="r.status==='PATROLI'?'info':'ok'" x-text="labelStatus(r.status)"></span></div></template>
+      </section>
 
-        <!-- cek kehadiran (menimpa semua) -->
-        <template x-if="b && b.cek_kehadiran"><section class="o3"><button class="btn-giant gb-bad" :disabled="busy" @click="cekRespons()"><span class="row"><svg class="i" style="width:28px;height:28px"><use href="#i-pin"/></svg><span>CEK KEHADIRAN – AMBIL SWAFOTO</span></span><span class="sub">Swafoto sekarang, sebelum waktu habis</span></button></section></template>
-        <template x-if="!b"><section class="o3"><div class="skel" style="height:320px;border-radius:20px"></div></section></template>
+      <!-- siapkan HP (sekali saja) -->
+      <section class="card" x-show="!onbSelesai">
+        <div class="card-title"><svg class="i"><use href="#i-sliders"/></svg>Siapkan HP Anda</div>
+        <div class="sm muted" style="margin-bottom:6px">Sekali saja, agar absen dan patroli lancar:</div>
+        <template x-for="o in onb" :key="o.k">
+          <div class="chk"><span class="dot" :class="o.ok?'ok':'warn'"></span><div class="grow"><div class="b sm" x-text="o.t"></div><div class="xs muted" x-text="o.d"></div></div>
+            <button class="btn btn-sm btn-primary" x-show="!o.ok && o.a" @click="o.a()">Izinkan</button><svg class="i t-ok" x-show="o.ok"><use href="#i-check"/></svg></div>
+        </template>
+      </section>
+    </main>
 
-        <!-- TUGAS SHIFT: semua tombol selalu tampil; yang belum waktunya terkunci (tidak bisa ditekan) -->
-        <section class="card tugas o3" x-show="b && b.tugas && b.tugas.length" aria-label="Tugas shift ini">
-          <div class="tugas-h">
-            <div class="grow"><div class="xs muted b up">Tugas shift ini</div><div class="b" x-text="b?.jadwal ? 'Shift '+namaShift(b.jadwal.kode)+' · '+UG.clock.jam(b.jadwal.mulai_at)+'–'+UG.clock.jam(b.jadwal.selesai_at) : ''"></div></div>
-            <span class="pill" :class="tugasSelesai===(b?.tugas||[]).length?'ok':''" x-text="tugasSelesai+'/'+(b?.tugas||[]).length+' selesai'"></span>
-          </div>
-          <div class="tugas-progres" aria-hidden="true"><i :style="'width:'+((b?.tugas||[]).length ? 100*tugasSelesai/b.tugas.length : 0)+'%'"></i></div>
-          <div class="tugas-jaga" x-show="b && !tugasAktif && tugasBerikut">
-            <span class="ikon"><svg class="i"><use :href="b?.status_diri ? '#i-shield' : '#i-clock'"/></svg></span>
-            <div class="grow"><div class="b" x-text="b?.status_diri ? 'Jaga pos' : 'Belum waktunya'"></div><div class="xs muted" x-text="tugasBerikut ? 'Berikutnya: '+tugasBerikut.label+' pukul '+tugasBerikut.jam : ''"></div></div>
-            <span class="count mono" x-text="tugasBerikut ? UG.hms(sisaTugas(tugasBerikut)) : ''"></span>
-          </div>
-          <ol class="tugas-list">
-            <template x-for="(t,i) in (b?.tugas||[])" :key="t.kode+(t.data?.slot_id||'')+i"><li :class="t.status.toLowerCase()">
-              <span class="no"><svg class="i" x-show="t.status==='SELESAI'"><use href="#i-check"/></svg><svg class="i" x-show="t.status==='NANTI'||t.status==='TERKUNCI'"><use href="#i-lock"/></svg><span x-show="t.status==='AKTIF'||t.status==='TERLEWAT'" x-text="i+1"></span></span>
-              <div class="isi">
-                <div class="judul"><b x-text="t.label"></b><span class="jam" x-text="ketKanan(t)"></span></div>
-                <template x-if="t.status==='AKTIF'"><button class="btn-giant" :class="warna(t.kode)" :disabled="busy" @click="aksi(t)">
-                  <span class="row"><svg class="i" style="width:26px;height:26px"><use :href="ikon(t.kode)"/></svg><span x-text="labelTombol(t)"></span></span>
-                  <span class="sub" x-text="subAksi(t)"></span></button></template>
-                <template x-if="t.status==='NANTI'||t.status==='TERKUNCI'"><button type="button" class="tugas-kunci" disabled aria-disabled="true" :title="t.alasan">
-                  <svg class="i"><use href="#i-lock"/></svg><span x-text="labelTombol(t)"></span></button></template>
-                <div class="ket" x-show="ketTugas(t)" x-text="ketTugas(t)"></div>
-              </div>
-            </li></template>
-          </ol>
-        </section>
-        <div class="card center stack-s o3" x-show="b && !(b.tugas||[]).length && !b.cek_kehadiran">
-          <svg class="i" style="width:30px;height:30px;color:var(--info);margin:0 auto"><use href="#i-calendar"/></svg>
-          <div class="b">Belum ada jadwal</div>
-          <div class="sm muted" x-text="b?.info || 'Tidak ada jadwal saat ini. Hubungi Superadmin.'"></div>
-        </div>
-
-        <!-- panduan awal -->
-        <section class="card o4" x-show="!onbSelesai">
-          <div class="card-title"><svg class="i"><use href="#i-sliders"/></svg>Siapkan HP Anda</div>
-          <div class="sm muted" style="margin-bottom:6px">Sekali saja, agar absen dan patroli lancar:</div>
-          <template x-for="o in onb" :key="o.k">
-            <div class="chk"><span class="dot" :class="o.ok?'ok':'warn'"></span><div class="grow"><div class="b sm" x-text="o.t"></div><div class="xs muted" x-text="o.d"></div></div>
-              <button class="btn btn-sm btn-primary" x-show="!o.ok && o.a" @click="o.a()">Izinkan</button><svg class="i t-ok" x-show="o.ok"><use href="#i-check"/></svg></div>
-          </template>
-        </section>
-      </div>
+    <!-- SAYA: profil + menu lain (kendala, notifikasi, tampilan, panduan, keluar) -->
+    <main class="page stack" x-show="view==='saya'">
+      <section class="center stack-s" style="align-items:center;padding:8px 0 4px">
+        <span class="avatar" style="width:112px;height:112px;font-size:2.2rem;border:3px solid var(--ok)" x-data="ava" x-effect="set(me.id, me.foto, me.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
+        <div class="b" style="font-size:1.4rem" x-text="me.nama"></div>
+        <div class="muted" x-text="'Satpam · @'+(UG.store.user?.username||'')"></div>
+        <div class="xs muted row" style="gap:6px;justify-content:center"><svg class="i" style="width:14px;height:14px"><use href="#i-lock"/></svg>Foto diatur oleh Superadmin</div>
+      </section>
+      <button class="card sb-nilai" x-show="b && b.nilai" @click="bukaNilai()">
+        <div class="grow" style="text-align:left"><div class="sm muted">Nilai saya</div><div class="xs muted" x-text="'Periode '+(b?.nilai?.label||'')"></div></div>
+        <span class="nilai-besar" style="font-size:2rem" x-text="angka(b?.nilai?.total)"></span><svg class="i faint"><use href="#i-chev-r"/></svg>
+      </button>
+      <section class="card" style="padding-top:4px;padding-bottom:4px">
+        <button class="set-row" @click="bukaKendala()"><svg class="i t-warn"><use href="#i-alert"/></svg><span class="grow"><b>Laporkan kendala</b><div class="xs muted">HP mati, sinyal, sakit, dll.</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <button class="set-row" @click="bukaNotif()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi</b></span><span class="badge" style="position:static" x-show="notifBaru>0" x-text="notifBaru"></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <button class="set-row" @click="UG.ui.tema.putar()"><svg class="i"><use href="#i-moon"/></svg><span class="grow"><b>Tampilan</b><div class="xs muted" x-text="UG.ui.tema.label()"></div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <button class="set-row" @click="bunyi=!bunyi;UG.ui.bunyi.aktif=bunyi;bunyi&&UG.ui.bunyi.peringatan('izin')" role="switch" :aria-checked="bunyi"><svg class="i"><use href="#i-vol"/></svg><span class="grow"><b>Suara & getar peringatan</b><div class="xs muted">Saat ada cek kehadiran</div></span><span class="sw" :class="bunyi?'on':''"></span></button>
+        <button class="set-row" x-show="push==='default'" @click="aktifkanPush()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Aktifkan notifikasi</b><div class="xs muted">Agar peringatan masuk walau aplikasi tertutup</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <div class="set-row" x-show="push==='denied'"><svg class="i t-bad"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi diblokir</b><div class="xs muted">Izinkan lewat ikon gembok di samping alamat, lalu muat ulang.</div></span></div>
+        <div class="set-row" x-show="push==='unsupported'"><svg class="i t-warn"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi belum bisa di peramban ini</b><div class="xs muted" x-text="UG.push.saran()"></div></span></div>
+        <button class="set-row" x-show="installEvt" @click="pasang()"><svg class="i"><use href="#i-download"/></svg><span class="grow"><b>Pasang di layar utama</b><div class="xs muted">Buka seperti aplikasi biasa</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <a class="set-row" href="/panduan" style="text-decoration:none;color:inherit;border-bottom:0"><svg class="i"><use href="#i-file"/></svg><span class="grow"><b>Panduan penggunaan</b></span><svg class="i faint"><use href="#i-chev-r"/></svg></a>
+      </section>
+      <button class="btn btn-block" style="min-height:54px;color:var(--bad)" @click="keluar()"><svg class="i"><use href="#i-logout"/></svg>Keluar akun</button>
+      <div class="xs muted center">Urban Guard · Casa Nawasena · RBK Land</div>
     </main>
 
     <!-- NILAI SAYA -->
@@ -220,10 +227,9 @@
 
     <nav class="nav-b keep" aria-label="Menu utama"><div>
       <button :class="view==='beranda'?'on':''" @click="view='beranda';refresh()"><svg class="i"><use href="#i-home"/></svg>Beranda</button>
-      <button :class="view==='nilai'?'on':''" @click="bukaNilai()"><svg class="i"><use href="#i-award"/></svg>Nilai</button>
-      <button :class="view==='kendala'?'on':''" @click="bukaKendala()"><svg class="i"><use href="#i-alert"/></svg>Kendala</button>
       <button :class="view==='jadwal'?'on':''" @click="bukaJadwal()"><svg class="i"><use href="#i-calendar"/></svg>Jadwal</button>
-      <button :class="view==='notif'?'on':''" @click="bukaNotif()"><svg class="i"><use href="#i-bell"/></svg>Notifikasi<span class="badge" x-show="notifBaru>0" x-text="notifBaru"></span></button>
+      <button :class="view==='nilai'?'on':''" @click="bukaNilai()"><svg class="i"><use href="#i-award"/></svg>Nilai</button>
+      <button :class="['saya','kendala','notif'].includes(view)?'on':''" @click="view='saya'"><svg class="i"><use href="#i-user"/></svg>Saya</button>
     </div></nav>
   </div>
 </template>
@@ -349,26 +355,6 @@
     </div></div>
   </div>
 </template>
-
-<!-- ================= LEMBAR PENGATURAN ================= -->
-<div class="scrim" x-show="sheet" x-cloak @click.self="sheet=false" @keydown.escape.window="sheet=false">
-  <div class="sheet stack" role="dialog" aria-modal="true" aria-label="Pengaturan">
-    <div class="row between"><h2>Pengaturan</h2><button class="icon-btn plain" @click="sheet=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="row" x-show="UG.store.user"><span class="avatar" x-text="UG.inisial(UG.store.user?.nama)"></span><div><div class="b" x-text="UG.store.user?.nama"></div><div class="xs muted" x-text="'@'+UG.store.user?.username"></div></div></div>
-    <div>
-      <button class="set-row" @click="UG.ui.tema.putar()"><svg class="i"><use href="#i-moon"/></svg><span class="grow"><b>Tampilan</b><div class="xs muted" x-text="UG.ui.tema.label()"></div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
-      <button class="set-row" @click="bunyi=!bunyi;UG.ui.bunyi.aktif=bunyi;bunyi&&UG.ui.bunyi.peringatan('izin')" role="switch" :aria-checked="bunyi"><svg class="i"><use href="#i-vol"/></svg><span class="grow"><b>Suara & getar peringatan</b><div class="xs muted">Saat ada cek kehadiran</div></span><span class="sw" :class="bunyi?'on':''"></span></button>
-      <button class="set-row" x-show="push==='default'" @click="aktifkanPush()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Aktifkan notifikasi</b><div class="xs muted">Agar peringatan masuk walau aplikasi tertutup</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
-      <div class="set-row" x-show="push==='granted'"><svg class="i t-ok"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi aktif</b><div class="xs muted">Peringatan tetap masuk walau aplikasi tertutup</div></span></div>
-      <div class="set-row" x-show="push==='denied'"><svg class="i t-bad"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi diblokir</b><div class="xs muted">Izinkan lewat ikon gembok di samping alamat, lalu muat ulang.</div></span></div>
-      <div class="set-row" x-show="push==='unsupported'"><svg class="i t-warn"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi belum bisa di peramban ini</b><div class="xs muted" x-text="UG.push.saran()"></div></span></div>
-      <button class="set-row" x-show="installEvt" @click="pasang()"><svg class="i"><use href="#i-download"/></svg><span class="grow"><b>Pasang di layar utama</b><div class="xs muted">Buka seperti aplikasi biasa</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
-      <a class="set-row" href="/panduan" style="text-decoration:none;color:inherit"><svg class="i"><use href="#i-file"/></svg><span class="grow"><b>Panduan penggunaan</b><div class="xs muted">Cara memakai aplikasi, langkah demi langkah</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></a>
-      <button class="set-row" @click="sheet=false;keluar()" style="color:var(--bad)"><svg class="i"><use href="#i-logout"/></svg><span class="grow"><b>Keluar</b></span></button>
-    </div>
-    <div class="xs muted center">Urban Guard · Casa Nawasena · RBK Land</div>
-  </div>
-</div>
 
 <!-- ================= OVERLAY CEK KEHADIRAN (menimpa semua layar) ================= -->
 <div class="overlay-cek" x-show="cek" x-cloak role="alertdialog" aria-live="assertive">

@@ -232,12 +232,13 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <tr><td>&lt; 60</td><td>D – Buruk</td><td>Surat Peringatan naik satu tingkat dari SP yang berlaku; bila SP 2 masih berlaku → SP 3 (PHK).</td></tr></table></div>
 </div></div>
 
-<h3 id="s-lain">3.10 Kendala, jadwal, notifikasi, pengaturan</h3>
+<h3 id="s-lain">3.10 Menu bawah: Beranda, Jadwal, Nilai, Saya</h3>
+<p>Beranda hanya menampilkan <b>satu tombol besar</b> untuk tugas yang harus dikerjakan sekarang; tugas lain tampil sebagai daftar singkat beserta jamnya. <b>Notifikasi</b> dibuka lewat <b>ikon lonceng</b> di kanan atas. Ketuk <b>foto Anda</b> (atau menu <b>Saya</b>) untuk profil, lapor kendala, tampilan, panduan, dan keluar. Foto profil dipasang oleh Superadmin.</p>
 <div class="two">
-<div class="card stack"><b>Kendala</b><p class="sm">HP mati, sinyal bermasalah, sedang menangani kejadian, sakit. Tulis singkat; Superadmin akan membacanya. Laporan tetap dikirim secepatnya.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/kendala.jpg" alt="Kendala"></figure></div>
+<div class="card stack"><b>Kendala (menu Saya → Laporkan kendala)</b><p class="sm">HP mati, sinyal bermasalah, sedang menangani kejadian, sakit. Tulis singkat; Superadmin akan membacanya. Laporan tetap dikirim secepatnya.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/kendala.jpg" alt="Kendala"></figure></div>
 <div class="card stack"><b>Jadwal saya</b><p class="sm">Daftar shift Anda beberapa hari ke depan (Pagi/Malam/Long/Libur). Jadwal diatur Superadmin; Anda diberi tahu bila berubah.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/jadwal-saya.jpg" alt="Jadwal"></figure></div>
-<div class="card stack"><b>Notifikasi</b><p class="sm">Riwayat pemberitahuan: rekan sedang patroli, serah terima, cek kehadiran, dll. Yang baru ditandai warna.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/notifikasi.jpg" alt="Notifikasi"></figure></div>
-<div class="card stack"><b>Pengaturan (ikon slider)</b><p class="sm"><b>Tampilan</b> (otomatis gelap pukul 18.00–06.00), <b>Suara &amp; getar</b>, aktifkan notifikasi, pasang di layar utama, <b>Keluar</b>.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/pengaturan-satpam.jpg" alt="Pengaturan"></figure></div>
+<div class="card stack"><b>Notifikasi (ikon lonceng)</b><p class="sm">Riwayat pemberitahuan: rekan sedang patroli, serah terima, cek kehadiran, dll. Yang baru ditandai warna.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/notifikasi.jpg" alt="Notifikasi"></figure></div>
+<div class="card stack"><b>Saya</b><p class="sm">Foto &amp; nama Anda, nilai periode ini, <b>Laporkan kendala</b>, notifikasi, <b>Tampilan</b> (otomatis gelap pukul 18.00–06.00), <b>Suara &amp; getar</b>, aktifkan notifikasi, pasang di layar utama, <b>Keluar</b>.</p><figure class="shot phone"><img loading="lazy" src="/assets/panduan/pengaturan-satpam.jpg" alt="Saya"></figure></div>
 </div>
 </section>
 
@@ -337,7 +338,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <ul><li><b>Cari</b> berdasarkan nama/username/nomor HP; saring menurut peran dan status.</li>
 <li><b>Tambah pengguna</b>: nama, username (huruf kecil/angka/titik), HP (opsional), peran (<b>Satpam</b> atau <b>Superadmin</b>), password (satpam min. 6 karakter, Superadmin min. 8).</li>
 <li>Klik <b>Kelola</b> pada baris untuk melihat detail dan semua aksi:
- <ul><li><b>Ubah data</b> — nama, username, HP, peran. Mengubah peran/username mencabut sesi pengguna itu.</li>
+ <ul><li><b>Pasang / Ganti foto</b> (di bawah inisial) — foto profil dari galeri atau kamera (JPG/PNG/WebP, maks. 8 MB), otomatis dipotong persegi. Tampil di HP satpam dan panel admin. <b>Hapus foto</b> mengembalikan ke inisial nama. Hanya Superadmin yang bisa mengatur foto.</li>
+ <li><b>Ubah data</b> — nama, username, HP, peran. Mengubah peran/username mencabut sesi pengguna itu.</li>
  <li><b>Ubah password</b> — mencabut sesi aktif. Berikan password baru langsung ke orangnya.</li>
  <li><b>Reset HP</b> — khusus satpam yang ganti/rusak HP; wajib alasan. Sesi di HP lama langsung berakhir.</li>
  <li><b>Buka kunci login</b> — bila terkunci karena salah password berkali-kali.</li>

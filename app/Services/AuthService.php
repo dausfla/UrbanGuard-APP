@@ -170,7 +170,7 @@ class AuthService
 
     public static function publik(array $u): array
     {
-        return ['id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'peran' => $u['peran']];
+        return ['id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'peran' => $u['peran'], 'foto' => $u['foto_profil'] ?? null];
     }
 
     private static function gagal(array $user, ?string $ip): never

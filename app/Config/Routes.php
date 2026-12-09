@@ -28,6 +28,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
     // Semua peran
     $routes->group('', ['filter' => 'auth'], static function ($routes) {
         $routes->get('berkas/(:num)', 'BerkasController::show/$1');
+        $routes->get('pengguna/(:num)/foto', 'BerkasController::fotoProfil/$1');
     });
 
     // ---- SATPAM: tanpa gerbang cek kehadiran ----
@@ -112,6 +113,8 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('pengguna', 'SuperadminController::penggunaBuat');
         $routes->get('pengguna/(:num)', 'SuperadminController::penggunaDetail/$1');
         $routes->delete('pengguna/(:num)', 'SuperadminController::penggunaHapus/$1');
+        $routes->post('pengguna/(:num)/foto', 'SuperadminController::fotoSimpan/$1');
+        $routes->delete('pengguna/(:num)/foto', 'SuperadminController::fotoHapus/$1');
         $routes->put('pengguna/(:num)', 'SuperadminController::penggunaUbah/$1');
         $routes->post('pengguna/(:num)/reset-perangkat', 'SuperadminController::perangkatReset/$1');
         $routes->post('pengguna/(:num)/notifikasi/bersihkan', 'SuperadminController::notifikasiBersihkan/$1');

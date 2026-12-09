@@ -602,6 +602,22 @@ ok(lg('satpam2', t($D1, '11:03'), 'baru12345')['s'] === 200, 'Login dengan passw
 section('CRUD PENGGUNA (Superadmin)');
 $T = t($D1, '11:10');
 $sup = static fn (string $m, string $path, array $o = []) => api('superadmin', $m, 'superadmin/' . $path, $o, $T);
+// --- foto profil: hanya Superadmin yang mengatur ---
+$s2 = $IDS['satpam2'];
+$txt = tempnam(sys_get_temp_dir(), 'ug'); file_put_contents($txt, 'bukan gambar');
+ok($sup('POST', "pengguna/$s2/foto", ['form' => ['foto' => new CURLFile($txt, 'image/jpeg', 'x.jpg')]])['kode'] === 'FOTO_FORMAT' && $sup('POST', "pengguna/$s2/foto", ['form' => []])['kode'] === 'FOTO_WAJIB', 'Foto profil: file bukan gambar / kosong ditolak');
+$r = $sup('POST', "pengguna/$s2/foto", ['form' => ['foto' => foto()]]); $fp = $r['d']['foto'] ?? '';
+ok($r['s'] === 200 && preg_match('/^[a-f0-9]{24}\.jpg$/', $fp) && q1("SELECT foto_profil FROM pengguna WHERE id=$s2")['foto_profil'] === $fp, 'Superadmin memasang foto profil satpam', $r['j']);
+$g = api('satpam2', 'GET', "pengguna/$s2/foto", [], $T); $dim = @getimagesizefromstring($g['raw']);
+ok($g['s'] === 200 && $dim && $dim[0] === $dim[1] && $dim[0] <= 400, 'Satpam melihat foto profilnya (dipotong persegi ≤ 400 px)', $dim);
+ok(api('satpam2', 'GET', 'satpam/beranda', [], $T)['d']['pengguna']['foto'] === $fp && api('satpam2', 'GET', 'auth/me', [], $T)['d']['pengguna']['foto'] === $fp, 'Beranda & profil satpam menyertakan foto');
+ok(array_values(array_filter($sup('GET', 'pengguna')['d'], fn ($u) => (int) $u['id'] === $s2))[0]['foto'] === $fp && $sup('GET', "pengguna/$s2")['d']['foto'] === $fp, 'Daftar & detail pengguna admin menyertakan foto');
+ok(api('satpam2', 'POST', "superadmin/pengguna/$s2/foto", ['form' => ['foto' => foto()]], $T)['s'] === 403 && api('satpam2', 'DELETE', "superadmin/pengguna/$s2/foto", [], $T)['s'] === 403, 'Satpam tidak bisa mengganti/menghapus foto profil (403)');
+$r = $sup('POST', "pengguna/$s2/foto", ['form' => ['foto' => foto()]]); $fp2 = $r['d']['foto'] ?? '';
+ok($fp2 && $fp2 !== $fp && api('satpam2', 'GET', "pengguna/$s2/foto", [], $T)['s'] === 200, 'Ganti foto: nama file baru (cache HP ikut berganti)');
+ok($sup('DELETE', "pengguna/$s2/foto")['s'] === 200 && q1("SELECT foto_profil FROM pengguna WHERE id=$s2")['foto_profil'] === null && api('satpam2', 'GET', "pengguna/$s2/foto", [], $T)['s'] === 404, 'Hapus foto profil → kembali ke inisial (404)');
+ok((int) q1("SELECT COUNT(*) c FROM audit_log WHERE aksi LIKE 'PENGGUNA_FOTO_%' AND entitas_id=$s2")['c'] === 3, 'Perubahan foto profil tercatat di audit_log');
+$sup('POST', "pengguna/$s2/foto", ['form' => ['foto' => foto()]]); // biarkan terpasang untuk uji tampilan
 $r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'peran' => 'SATPAM', 'password' => 'rahasia1']]);
 ok($r['s'] === 422 && $r['kode'] === 'NAMA', 'Buat: nama wajib');
 $r = $sup('POST', 'pengguna', ['json' => ['username' => 'crud.satu', 'nama' => 'Budi Santoso', 'peran' => 'SATPAM', 'password' => 'rahasia1', 'no_hp' => 'abc']]);

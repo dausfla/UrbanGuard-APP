@@ -126,10 +126,10 @@ try {
   await segarkan(S1, '10:05'); await sleep(600); await shot(S1, 'beranda-jaga');
 
   // --- menu lain ---
-  await tap(S1, 'Kendala'); await ada(S1, 'Jenis kendala'); await S1.type('#kn', 'Sinyal XL hilang sejak siang, laporan tetap dikirim lewat wifi pos.'); await sleep(300); await shot(S1, 'kendala');
+  await tap(S1, 'Saya', { exact: true }); await sleep(700); await shot(S1, 'pengaturan-satpam');
+  await tap(S1, 'Laporkan kendala'); await ada(S1, 'Jenis kendala'); await S1.type('#kn', 'Sinyal XL hilang sejak siang, laporan tetap dikirim lewat wifi pos.'); await sleep(300); await shot(S1, 'kendala');
   await tap(S1, 'Jadwal'); await sleep(900); await shot(S1, 'jadwal-saya');
-  await tap(S1, 'Notifikasi'); await sleep(900); await shot(S1, 'notifikasi');
-  await tap(S1, 'Pengaturan'); await sleep(500); await shot(S1, 'pengaturan-satpam');
+  await tap(S1, 'Beranda', { exact: true }); await sleep(500); await tapSel(S1, '.sb-lonceng'); await sleep(900); await shot(S1, 'notifikasi');
 
   }
 

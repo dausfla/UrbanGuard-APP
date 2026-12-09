@@ -367,6 +367,18 @@ document.addEventListener('alpine:init', () => {
     muatPengguna() { const q = new URLSearchParams(Object.entries(this.pf).filter(([, v]) => v)).toString(); return this.c(async () => { this.pengguna = await UG.api('GET', 'superadmin/pengguna' + (q ? '?' + q : '')); }); },
     async bukaDetail(id) { return this.c(async () => { this.pd = await UG.api('GET', 'superadmin/pengguna/' + id); }); },
     async segarkanPengguna(id) { await this.muatPengguna(); if (this.pd && (id ?? this.pd.id)) { try { this.pd = await UG.api('GET', 'superadmin/pengguna/' + (id ?? this.pd.id)); } catch { this.pd = null; } } },
+    /** Foto profil (hanya Superadmin yang mengatur). */
+    unggahFoto(pd, ev) {
+      const f = ev.target.files?.[0]; ev.target.value = ''; if (!f) return;
+      if (f.size > 8e6) { UG.toast('Ukuran foto maksimal 8 MB.', 'bad'); return; }
+      const fd = new FormData(); fd.append('foto', f);
+      return this.c(async () => { const r = await UG.api('POST', 'superadmin/pengguna/' + pd.id + '/foto', { form: fd }); pd.foto = r.foto; this.fotoKeDaftar(pd.id, r.foto); this.ok('Foto profil disimpan.'); });
+    },
+    async hapusFoto(pd) {
+      if (!(await UG.konfirmasi({ judul: 'Hapus foto profil?', pesan: pd.nama + ' akan tampil dengan inisial nama.', ya: 'Hapus', bahaya: true }))) return;
+      return this.c(async () => { await UG.api('DELETE', 'superadmin/pengguna/' + pd.id + '/foto'); pd.foto = null; this.fotoKeDaftar(pd.id, null); this.ok('Foto profil dihapus.'); });
+    },
+    fotoKeDaftar(id, foto) { (this.pengguna || []).forEach((u) => { if (u.id == id) u.foto = foto; }); if (this.user?.id == id) { this.user.foto = foto; UG.store.user = { ...UG.store.user, foto }; } },
     bukaForm(u) { this.pg = u ? { buka: true, id: u.id, nama: u.nama, username: u.username, no_hp: u.no_hp || '', peran: u.peran, peranAsli: u.peran, password: '', err: '' } : { buka: true, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }; },
     async simpanForm() {
       const g = this.pg; g.err = ''; this.memuat = true;

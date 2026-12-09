@@ -223,7 +223,7 @@ class BerandaResolver
         $rekan = [];
         foreach (PresenceService::bertugas($pid) as $b) {
             if ((int) $b['pengguna_id'] !== $uid) {
-                $rekan[] = ['nama' => $b['nama'], 'pos' => $b['pos_kode'], 'status' => $b['status']];
+                $rekan[] = ['id' => (int) $b['pengguna_id'], 'nama' => $b['nama'], 'foto' => $b['foto'] ?? null, 'pos' => $b['pos_kode'], 'status' => $b['status']];
             }
         }
 
@@ -238,7 +238,7 @@ class BerandaResolver
 
         return [
             'waktu_server' => $now,
-            'pengguna'     => ['id' => $uid, 'nama' => $user['nama_lengkap']],
+            'pengguna'     => ['id' => $uid, 'nama' => $user['nama_lengkap'], 'foto' => $user['foto_profil'] ?? null],
             'jadwal'       => $jd ? ['id' => (int) $jd['id'], 'kode' => $jd['kode_shift'], 'status' => $jd['status'], 'mulai_at' => $jd['mulai_at'], 'selesai_at' => $jd['selesai_at'], 'pos' => $pos ? ['kode' => $pos['kode'], 'nama' => $pos['nama']] : null] : null,
             'status_diri'  => $sp['status'] ?? null,
             'rekan'        => $rekan,

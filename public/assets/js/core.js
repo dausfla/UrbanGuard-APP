@@ -126,6 +126,15 @@
     const u = URL.createObjectURL(await r.blob()); cacheBlob.set(id, u); return u;
   };
 
+  /** Foto profil (versi = nama file, berubah tiap diganti → cache aman). */
+  UG.fotoUrl = async (id, v) => {
+    const k = 'p' + id + ':' + v;
+    if (cacheBlob.has(k)) return cacheBlob.get(k);
+    const r = await fetch(API + '/pengguna/' + id + '/foto?v=' + encodeURIComponent(v), { headers: headers() }).catch(() => null);
+    if (!r || !r.ok) return null;
+    const u = URL.createObjectURL(await r.blob()); cacheBlob.set(k, u); return u;
+  };
+
   /* ---------- push ---------- */
   UG.push = {
     didukung: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,

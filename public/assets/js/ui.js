@@ -48,6 +48,15 @@
       tampil(m, t = 'ok', ms = 4500, aksi = null) { this.pesan = m; this.tipe = t; this.aksi = aksi; clearTimeout(this._t); this._t = setTimeout(() => { this.pesan = ''; this.aksi = null; }, ms); },
       jalankan() { const a = this.aksi; this.pesan = ''; this.aksi = null; clearTimeout(this._t); a && a.fn(); },
     });
+    /** Avatar: foto profil bila ada, selain itu inisial. Pakai: x-data="ava" x-effect="set(id, foto, nama)". */
+    Alpine.data('ava', () => ({
+      src: null, ini: '?', _k: '',
+      set(id, foto, nama) {
+        this.ini = UG.inisial(nama); const k = id + ':' + (foto || '');
+        if (k === this._k) return; this._k = k; this.src = null;
+        if (id && foto) UG.fotoUrl(id, foto).then((u) => { if (this._k === k) this.src = u; });
+      },
+    }));
     UG.toast = (m, t, ms, aksi) => Alpine.store('toast').tampil(m, t, ms, aksi);
     UG.konfirmasi = (o) => Alpine.store('dlg').konfirmasi(o);
     UG.isian = (o) => Alpine.store('dlg').isian(o);

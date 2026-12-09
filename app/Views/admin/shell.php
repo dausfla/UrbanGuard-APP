@@ -375,7 +375,7 @@
         <div class="chips" style="padding:0"><template x-for="j in [['','Semua'],['SUPERADMIN','Superadmin'],['SATPAM','Satpam']]"><button class="chip" style="min-width:auto" :class="pf.peran===j[0]?'cur':''" @click="pf.peran=j[0];muatPengguna()" x-text="j[1]"></button></template></div>
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Pengguna</th><th>Peran</th><th>Status</th><th>HP terdaftar</th><th>Login terakhir</th><th></th></tr></thead><tbody>
           <template x-for="u in pengguna" :key="u.id"><tr style="cursor:pointer" @click="bukaDetail(u.id)">
-            <td data-l="Pengguna"><div class="row"><span class="avatar" x-text="UG.inisial(u.nama)"></span><div style="text-align:left"><div class="b" x-text="u.nama"></div><div class="xs muted" x-text="'@'+u.username+(u.no_hp?' · '+u.no_hp:'')"></div></div></div></td>
+            <td data-l="Pengguna"><div class="row"><span class="avatar" x-data="ava" x-effect="set(u.id, u.foto, u.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><div style="text-align:left"><div class="b" x-text="u.nama"></div><div class="xs muted" x-text="'@'+u.username+(u.no_hp?' · '+u.no_hp:'')"></div></div></div></td>
             <td data-l="Peran"><span class="pill info" x-text="u.peran"></span></td>
             <td data-l="Status"><span class="pill" :class="u.aktif==1?'ok':'bad'" x-text="u.aktif==1?'aktif':'nonaktif'"></span> <span class="pill bad" x-show="u.terkunci_sampai && u.terkunci_sampai>jam">terkunci</span></td>
             <td data-l="HP terdaftar" class="sm" x-text="u.peran==='SATPAM' ? (u.perangkat ? ((u.perangkat||'').substring(0,34)+' · sejak '+(u.perangkat_sejak||'').substring(0,10)) : 'belum terdaftar') : '—'"></td>
@@ -497,7 +497,7 @@
   <!-- detail pengguna -->
   <div class="scrim" x-show="pd" x-cloak @click.self="pd=null" @keydown.escape.window="pd=null"><div class="sheet stack" style="max-width:620px" role="dialog" aria-label="Detail pengguna">
     <template x-if="pd"><div class="stack">
-      <div class="row top"><span class="avatar" style="width:52px;height:52px;font-size:1.1rem" x-text="UG.inisial(pd.nama)"></span>
+      <div class="row top"><div class="stack-s" style="align-items:center;gap:6px"><span class="avatar" style="width:72px;height:72px;font-size:1.4rem" x-data="ava" x-effect="set(pd.id, pd.foto, pd.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><label class="btn btn-sm" style="cursor:pointer"><svg class="i"><use href="#i-camera"/></svg><span x-text="pd.foto?'Ganti foto':'Pasang foto'"></span><input type="file" accept="image/jpeg,image/png,image/webp" hidden @change="unggahFoto(pd,$event)" aria-label="Pilih foto profil"></label><button class="btn btn-sm btn-ghost" style="color:var(--bad)" x-show="pd.foto" @click="hapusFoto(pd)">Hapus foto</button></div>
         <div class="grow"><h2 x-text="pd.nama"></h2><div class="sm muted" x-text="'@'+pd.username+(pd.no_hp?' · '+pd.no_hp:'')"></div>
           <div class="row wrap" style="margin-top:6px"><span class="pill info" x-text="pd.peran"></span><span class="pill" :class="pd.aktif?'ok':'bad'" x-text="pd.aktif?'aktif':'nonaktif'"></span><span class="pill bad" x-show="pd.terkunci_sampai && pd.terkunci_sampai>jam">terkunci</span></div></div>
         <button class="icon-btn plain" @click="pd=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>

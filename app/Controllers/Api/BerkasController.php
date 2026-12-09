@@ -34,4 +34,16 @@ class BerkasController extends ApiController
 
         return $this->response->setHeader('Content-Type', $b['mime'])->setHeader('Cache-Control', 'private, max-age=86400')->setBody(file_get_contents($path));
     }
+
+    /** Foto profil: satpam hanya foto sendiri & rekan satu proyek; Superadmin semua pengguna di proyeknya. */
+    public function fotoProfil(int $id)
+    {
+        $u = db_connect()->query('SELECT p.foto_profil FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.id=? AND p.deleted_at IS NULL', [$this->proyek(), $id])->getRowArray();
+        $path = FotoService::pathProfil($u['foto_profil'] ?? null);
+        if (! $path) {
+            return Api::fail('FOTO_TIDAK_ADA', 'Foto profil tidak ada.', 404);
+        }
+
+        return $this->response->setHeader('Content-Type', 'image/jpeg')->setHeader('Cache-Control', 'private, max-age=604800')->setBody(file_get_contents($path));
+    }
 }

@@ -114,6 +114,7 @@ document.addEventListener('alpine:init', () => {
       if (!UG.store.token || !u) { location.replace('/'); return; }          // belum login → pintu utama
       if (u.peran === 'SATPAM') { location.replace('/'); return; }           // satpam punya aplikasinya sendiri
       this.user = u; this.view = 'app'; this.buka('dashboard');
+      UG.api('GET', 'auth/me').then((r) => { if (r?.pengguna) { this.user = { ...this.user, ...r.pengguna }; UG.store.user = this.user; } }).catch(() => {}); // segarkan nama/foto
       UG.ui.navigasi({ diAkar: () => this.view !== 'app' || this.tab === 'dashboard', keAkar: () => this.buka('dashboard') });
       UG.ui.tarikSegarkan({ aktif: () => this.view === 'app', segarkan: () => this.muatTab() });
     },
@@ -132,7 +133,7 @@ document.addEventListener('alpine:init', () => {
     muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), inventaris: () => this.muatInv(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
 
     /* dashboard */
-    muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; }); },
+    muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; const f = this.d.foto || {}; if (JSON.stringify(f) !== JSON.stringify(this.fotoMap)) this.fotoMap = f; }); },
     cekManual() {
       return this.c(async () => {
         const r = await UG.api('POST', 'admin/cek-kehadiran', { json: {} });
@@ -364,7 +365,7 @@ document.addEventListener('alpine:init', () => {
     },
 
     /* superadmin */
-    muatPengguna() { const q = new URLSearchParams(Object.entries(this.pf).filter(([, v]) => v)).toString(); return this.c(async () => { this.pengguna = await UG.api('GET', 'superadmin/pengguna' + (q ? '?' + q : '')); }); },
+    muatPengguna() { const q = new URLSearchParams(Object.entries(this.pf).filter(([, v]) => v)).toString(); return this.c(async () => { this.pengguna = await UG.api('GET', 'superadmin/pengguna' + (q ? '?' + q : '')); this.pengguna.forEach((u) => { if ((this.fotoMap[u.id] || null) !== (u.foto || null)) this.fotoMap = { ...this.fotoMap, [u.id]: u.foto }; }); }); },
     async bukaDetail(id) { return this.c(async () => { this.pd = await UG.api('GET', 'superadmin/pengguna/' + id); }); },
     async segarkanPengguna(id) { await this.muatPengguna(); if (this.pd && (id ?? this.pd.id)) { try { this.pd = await UG.api('GET', 'superadmin/pengguna/' + (id ?? this.pd.id)); } catch { this.pd = null; } } },
     /** Foto profil (hanya Superadmin yang mengatur). */
@@ -378,7 +379,10 @@ document.addEventListener('alpine:init', () => {
       if (!(await UG.konfirmasi({ judul: 'Hapus foto profil?', pesan: pd.nama + ' akan tampil dengan inisial nama.', ya: 'Hapus', bahaya: true }))) return;
       return this.c(async () => { await UG.api('DELETE', 'superadmin/pengguna/' + pd.id + '/foto'); pd.foto = null; this.fotoKeDaftar(pd.id, null); this.ok('Foto profil dihapus.'); });
     },
-    fotoKeDaftar(id, foto) { (this.pengguna || []).forEach((u) => { if (u.id == id) u.foto = foto; }); if (this.user?.id == id) { this.user.foto = foto; UG.store.user = { ...UG.store.user, foto }; } },
+    fotoMap: {},
+    /** Foto profil pengguna lain menurut id (dari data beranda/daftar pengguna). */
+    fp(id) { return id ? this.fotoMap[id] || null : null; },
+    fotoKeDaftar(id, foto) { this.fotoMap = { ...this.fotoMap, [id]: foto }; (this.pengguna || []).forEach((u) => { if (u.id == id) u.foto = foto; }); if (this.user?.id == id) { this.user.foto = foto; UG.store.user = { ...UG.store.user, foto }; } },
     bukaForm(u) { this.pg = u ? { buka: true, id: u.id, nama: u.nama, username: u.username, no_hp: u.no_hp || '', peran: u.peran, peranAsli: u.peran, password: '', err: '' } : { buka: true, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }; },
     async simpanForm() {
       const g = this.pg; g.err = ''; this.memuat = true;

@@ -29,7 +29,7 @@
 <div class="a2">
   <!-- sidebar (desktop) -->
   <aside class="a2-side" aria-label="Navigasi">
-    <div class="a2-me"><span class="a2-av" x-text="UG.inisial(user.nama)"></span><div class="grow" style="min-width:0"><b class="ell" x-text="user.nama"></b><small>Casa Nawasena</small></div></div>
+    <div class="a2-me"><span class="a2-av" x-data="ava" x-effect="set(user.id, user.foto, user.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><div class="grow" style="min-width:0"><b class="ell" x-text="user.nama"></b><small>Casa Nawasena</small></div></div>
     <div class="a2-lbl">Menu</div>
     <nav class="a2-nav">
       <template x-for="g in GRUP_MENU.slice(0,4)" :key="g.k"><button :class="grupAktif.k===g.k?'on':''" @click="buka(g.tabs[0])"><svg class="i"><use :href="'#i-'+g.i"/></svg><span x-text="g.t"></span><span class="n" x-show="jmlGrup(g)>0" x-text="jmlGrup(g)||''"></span></button></template>
@@ -60,7 +60,7 @@
         <button class="a2-ic" @click="muatTab()" aria-label="Muat ulang" title="Muat ulang" :class="memuat?'putar':''"><svg class="i"><use href="#i-refresh"/></svg></button>
         <button class="a2-ic" @click="UG.ui.tema.putar(); tema = UG.ui.tema.label()" :aria-label="'Tampilan: '+tema" :title="'Tampilan: '+tema"><svg class="i"><use :href="tema && (UG.ui.tema.mode==='auto' ? '#i-clock' : (document.documentElement.dataset.theme==='dark'?'#i-moon':'#i-sun'))"/></svg></button>
         <button class="btn btn-primary a2-cta" @click="cekManual()" title="Picu cek kehadiran"><svg class="i"><use href="#i-pin"/></svg><span>Picu cek kehadiran</span></button>
-        <button class="a2-ic a2-akun" @click="menu=true" aria-label="Akun & menu"><span x-text="UG.inisial(user.nama)"></span></button>
+        <button class="a2-ic a2-akun" @click="menu=true" aria-label="Akun & menu"><span class="a2-akun-av" x-data="ava" x-effect="set(user.id, user.foto, user.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span></button>
       </div>
     </header>
     <div class="a2-subnav" x-show="grupAktif.tabs.length>1"><div class="a2-seg" role="tablist">
@@ -111,11 +111,11 @@
             <div class="stack-s">
               <template x-for="p in d.pos" :key="p.kode"><div class="stack-s">
                 <template x-for="o in p.petugas" :key="o.jadwal_id"><div class="a2-person klik" role="button" tabindex="0" @click="bukaDetailAbsen(o.jadwal_id)" @keydown.enter="bukaDetailAbsen(o.jadwal_id)" :title="'Detail absensi '+o.nama">
-                  <span class="a2-av" x-text="UG.inisial(o.nama)"></span>
+                  <span class="a2-av" x-data="ava" x-effect="set(o.pengguna_id, fp(o.pengguna_id), o.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
                   <div class="t"><b x-text="o.nama"></b><small x-text="p.nama+' · masuk '+jamHM(o.masuk_at)+(o.di_luar_area?' · di luar area':'')"></small></div>
                   <span class="a2-st" :class="{STANDBY:'jaga',PATROLI:'patroli',DI_LUAR_POS:'luar'}[o.status]" x-text="{STANDBY:'Jaga pos',PATROLI:'Patroli',DI_LUAR_POS:'Di luar pos'}[o.status]||o.status"></span></div></template>
                 <template x-for="m in (p.menunggu_masuk||[])" :key="m.jadwal_id"><div class="a2-person tunggu">
-                  <span class="a2-av" x-text="UG.inisial(m.nama)"></span><div class="t"><b x-text="m.nama"></b><small x-text="p.nama+' · shift '+m.shift+' '+jamHM(m.mulai_at)"></small></div>
+                  <span class="a2-av" x-data="ava" x-effect="set(m.pengguna_id, fp(m.pengguna_id), m.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><div class="t"><b x-text="m.nama"></b><small x-text="p.nama+' · shift '+m.shift+' '+jamHM(m.mulai_at)"></small></div>
                   <span class="a2-st" :class="m.terlambat?'telat':''" x-text="m.terlambat?'Belum masuk':'Segera masuk'"></span></div></template>
                 <div class="a2-person kosong" x-show="!p.petugas.length && !(p.menunggu_masuk||[]).length"><span class="a2-av">—</span><div class="t"><b x-text="p.nama"></b><small>Tidak ada petugas</small></div><span class="a2-st telat">Kosong</span></div>
               </div></template>
@@ -145,7 +145,7 @@
 
           <!-- Terbaik periode ini -->
           <section class="card a2-card a2-best" aria-label="Terbaik periode ini" x-show="terbaik">
-            <div class="top"><span class="av" x-text="UG.inisial(terbaik?.nama)"></span><span class="a2-delta">Peringkat 1</span></div>
+            <div class="top"><span class="av" x-data="ava" x-effect="set(terbaik?.pengguna_id, fp(terbaik?.pengguna_id), terbaik?.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><span class="a2-delta">Peringkat 1</span></div>
             <div><h3 x-text="terbaik?.nama"></h3><div class="sub">Terbaik periode ini</div></div>
             <div class="kv"><span>Nilai</span><b x-text="angka(terbaik?.total||0)"></b></div>
             <div class="kv"><span>Laporan tepat waktu</span><b x-text="(terbaik?.laporan_tepat||0)+' / '+(terbaik?.laporan_total||0)"></b></div>
@@ -158,7 +158,7 @@
             <div class="tbl-wrap"><table class="a2-tbl">
               <thead><tr><th>Satpam</th><th>Nilai</th><th class="hide-m">Kategori</th><th class="hide-m">Aspek A–E</th><th class="hide-m">Temuan</th><th class="hide-m">Laporan tepat</th><th></th></tr></thead>
               <tbody><template x-for="n in (d.nilai?.satpam||[])" :key="n.pengguna_id"><tr>
-                <td><div class="a2-who"><span class="a2-av" x-text="UG.inisial(n.nama)"></span><b x-text="n.nama"></b></div></td>
+                <td><div class="a2-who"><span class="a2-av" x-data="ava" x-effect="set(n.pengguna_id, fp(n.pengguna_id), n.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><b x-text="n.nama"></b></div></td>
                 <td class="nowrap"><span class="a2-score" :class="n.total>=100?'full':''" x-text="angka(n.total)"></span> <span class="kat show-m" :class="n.kategori" x-text="n.kategori"></span></td>
                 <td class="hide-m"><span class="kat" :class="n.kategori" x-text="n.kategori"></span></td>
                 <td class="hide-m"><div class="a2-asp"><template x-for="a in n.aspek" :key="a.kode"><i :title="a.kode+': '+angka(a.skor)+' / '+angka(a.bobot)" :style="'--v:'+(a.bobot?Math.round(100*a.skor/a.bobot):0)"></i></template></div></td>
@@ -204,7 +204,7 @@
         <template x-if="!nl.data"><div class="skel" style="height:220px"></div></template>
         <template x-if="nl.data"><div class="stack rekap-hp">
           <template x-for="r in nl.data.rekap" :key="r.pengguna_id"><button class="card nilai-hp" @click="bukaNilai(r.pengguna_id)">
-            <div class="row"><span class="avatar" x-text="UG.inisial(r.nama)"></span>
+            <div class="row"><span class="avatar" x-data="ava" x-effect="set(r.pengguna_id, fp(r.pengguna_id), r.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
               <div class="grow" style="text-align:left;min-width:0"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="(r.jumlah_temuan?r.jumlah_temuan+' temuan':'Tanpa temuan')+(r.klarifikasi_menunggu?' · '+r.klarifikasi_menunggu+' klarifikasi':'')"></div></div>
               <b class="mono" style="font-size:1.5rem" x-text="angka(r.total)"></b><span class="kat" :class="r.kategori" x-text="r.kategori"></span></div>
             <div class="aspek-chip"><template x-for="a in r.aspek" :key="a.kode"><span :class="a.skor<a.bobot?'kurang':''"><b x-text="a.kode"></b> <span x-text="angka(a.skor)"></span></span></template></div>
@@ -318,7 +318,7 @@
             <div class="grow"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="r.jenis+' · '+r.waktu_server"></div><div class="sm" x-text="r.jarak_m!=null?(r.jarak_m+' m dari titik pusat'):'GPS tidak tersedia'"></div>
               <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm btn-ok" @click="putus('absensi',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('absensi',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
         <div class="stack" x-show="tj && tj.patroli.length"><h2>Patroli perlu ditinjau <span class="pill warn" x-text="tj?.patroli.length"></span></h2>
-          <template x-for="r in (tj?.patroli||[])" :key="r.id"><div class="card row top"><span class="avatar" x-text="UG.inisial(r.nama)"></span>
+          <template x-for="r in (tj?.patroli||[])" :key="r.id"><div class="card row top"><span class="avatar" x-data="ava" x-effect="set(r.pengguna_id, fp(r.pengguna_id), r.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
             <div class="grow"><div class="b" x-text="r.nama+' · '+r.pos"></div><div class="xs muted" x-text="r.mulai_at"></div><div class="sm" x-show="+r.terlalu_singkat" x-text="'Di bawah 10 menit: durasi '+(Math.round(r.durasi_detik/6)/10)+' menit'"></div>
               <div class="sm" x-show="+r.tertunda && !+r.terlalu_singkat" x-text="'Laporan tanpa sinyal: dibuat '+jamHM(r.dikirim_at)+' di HP, diterima server '+jamHM(r.diterima_server_at)+' (batas kirim '+jamHM(r.batas_kirim_at)+'). Pastikan memang tidak ada sinyal.'"></div>
               <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" @click="lihatPatroli(r)">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('patroli',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('patroli',r.id,'TEMUAN',+r.terlalu_singkat?null:'T-05')">Jadikan temuan</button></div></div></div></template></div>
@@ -488,7 +488,7 @@
   <!-- akun & menu (HP) -->
   <div class="scrim" x-show="menu" x-cloak @click.self="menu=false" @keydown.escape.window="menu=false"><div class="sheet stack" role="dialog" aria-label="Akun">
     <div class="row between"><h2>Akun</h2><button class="icon-btn plain" @click="menu=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
-    <div class="row"><span class="a2-av" x-text="UG.inisial(user.nama)"></span><div><div class="b" x-text="user.nama"></div><div class="xs muted">Superadmin · Casa Nawasena</div></div></div>
+    <div class="row"><span class="a2-av" x-data="ava" x-effect="set(user.id, user.foto, user.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span><div><div class="b" x-text="user.nama"></div><div class="xs muted">Superadmin · Casa Nawasena</div></div></div>
     <div><button class="set-row" @click="menu=false;cekManual()"><svg class="i"><use href="#i-pin"/></svg><span class="grow b">Picu cek kehadiran</span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
       <a class="set-row" href="/panduan" style="text-decoration:none;color:inherit"><svg class="i"><use href="#i-file"/></svg><span class="grow b">Panduan penggunaan</span><svg class="i faint"><use href="#i-chev-r"/></svg></a>
       <button class="set-row" style="color:var(--bad)" @click="menu=false;keluar()"><svg class="i"><use href="#i-logout"/></svg><span class="grow b">Keluar</span></button></div>

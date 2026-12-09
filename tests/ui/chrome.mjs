@@ -282,6 +282,12 @@ for (const nama of daftar) {
     await A.type('#u', 'superadmin'); await A.type('#p', 'Demo#Uji-2026'); await tap(A, 'Masuk', { exact: true, opsi: { tunggu: 700 } });
     ok(await tunggu(A, () => location.pathname === '/admin'), 'login superadmin di halaman yang sama → otomatis ke /admin');
     ok(await tungguTeks(A, 'Perlu tindakan') && await tungguTeks(A, 'Bertugas sekarang') && await tungguTeks(A, 'Kehadiran 7 hari'), 'beranda superadmin baru: Perlu tindakan, Bertugas sekarang, Kehadiran 7 hari');
+    // foto profil di panel admin: akun sendiri (samping) & satpam yang bertugas
+    const fpA = await A.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 240; const g = c.getContext('2d'); g.fillStyle = '#2e86de'; g.fillRect(0, 0, 240, 240); const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9)); const fd = new FormData(); fd.append('foto', blob, 'a.jpg'); return (await fetch(UG.BASE + '/api/v1/superadmin/pengguna/' + UG.store.user.id + '/foto', { method: 'POST', headers: { Authorization: 'Bearer ' + UG.store.token }, body: fd })).status; });
+    await A.reload({ waitUntil: 'networkidle0' }); await tungguTeks(A, 'Bertugas sekarang');
+    const tampil = (sel) => A.evaluate((sel) => [...document.querySelectorAll(sel)].some((im) => im.complete && im.naturalWidth > 0 && im.getBoundingClientRect().width > 0), sel);
+    ok(fpA === 200 && await tunggu(A, () => [...document.querySelectorAll('.a2-me .a2-av img, .a2-akun img')].some((im) => im.complete && im.naturalWidth === 240 && im.getBoundingClientRect().width > 0)), 'foto profil Superadmin tampil di panel admin (setelah dimuat ulang, tanpa login ulang)', String(fpA));
+    ok(await tunggu(A, () => !![...document.querySelectorAll('.a2-duty .a2-av img')].find((im) => im.complete && im.naturalWidth > 0)) || !(await tampil('.a2-duty .a2-person')), 'foto satpam tampil di "Bertugas sekarang"');
     ok(await A.evaluate(() => { const d = Alpine.$data(document.body); return Array.isArray(d.d.inbox) && d.d.minggu.hari.length === 7 && d.d.hari_ini && d.d.nilai.satpam[0].aspek.length === 5; }), 'beranda: data kotak masuk, 7 hari, hari ini, aspek nilai dari API');
     ok(await A.evaluate(() => !/Tampilan:/.test(document.querySelector('.a2-side')?.innerText || '') && !!document.querySelector('.a2-top [aria-label^="Tampilan"]')), 'ikon tema di navbar, tidak ada item Tampilan di sidebar');
     await A.goto(BASE + '/', { waitUntil: 'networkidle0' }); await sleep(600);

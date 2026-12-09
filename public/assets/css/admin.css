@@ -245,3 +245,9 @@ html[data-theme=dark] .a2-seg button.on{background:var(--line-2)}
 .ad-mini{width:48px;height:48px;border-radius:10px;overflow:hidden;background:var(--surface);flex:0 0 auto}
 .ad-mini img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
 .a2-person.klik{cursor:pointer;transition:border-color .15s,transform .12s}.a2-person.klik:hover{border-color:var(--line-2)}.a2-person.klik:active{transform:scale(.99)}
+/* foto profil di avatar panel admin */
+.a2-av,.a2-best .av,.a2-akun-av{overflow:hidden;position:relative}
+.a2-av img,.a2-best .av img,.a2-akun-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.a2-akun-av{display:grid;place-items:center;width:100%;height:100%;border-radius:inherit}
+
+.a2-akun{overflow:hidden;padding:0}

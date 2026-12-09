@@ -35,8 +35,8 @@ class AdminController extends ApiController
                 $abs = $db->table('absensi')->select('waktu_server,di_luar_area,status_waktu')->where(['jadwal_id' => $b['jadwal_id'], 'jenis' => 'MASUK'])->get()->getRowArray();
                 $pos[$b['pos_id']]['petugas'][] = ['jadwal_id' => (int) $b['jadwal_id'], 'pengguna_id' => (int) $b['pengguna_id'], 'nama' => $b['nama'], 'shift' => $b['kode_shift'], 'status' => $b['status'], 'selesai_at' => $b['selesai_at'], 'masuk_at' => $abs['waktu_server'] ?? null, 'di_luar_area' => (bool) ($abs['di_luar_area'] ?? 0), 'status_waktu' => $abs['status_waktu'] ?? null];
             }
-            foreach ($db->query("SELECT j.id, j.pos_id, j.kode_shift, j.mulai_at, u.nama_lengkap AS nama FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id WHERE j.proyek_id=? AND j.status='TERJADWAL' AND j.kode_shift<>'OFF' AND ? >= j.mulai_at - INTERVAL 60 MINUTE AND ? < j.selesai_at", [$pid, $now, $now])->getResultArray() as $m) {
-                $pos[$m['pos_id']]['menunggu_masuk'][] = ['jadwal_id' => (int) $m['id'], 'nama' => $m['nama'], 'shift' => $m['kode_shift'], 'mulai_at' => $m['mulai_at'], 'terlambat' => $now > $m['mulai_at']];
+            foreach ($db->query("SELECT j.id, j.pos_id, j.pengguna_id, j.kode_shift, j.mulai_at, u.nama_lengkap AS nama FROM jadwal j JOIN pengguna u ON u.id=j.pengguna_id WHERE j.proyek_id=? AND j.status='TERJADWAL' AND j.kode_shift<>'OFF' AND ? >= j.mulai_at - INTERVAL 60 MINUTE AND ? < j.selesai_at", [$pid, $now, $now])->getResultArray() as $m) {
+                $pos[$m['pos_id']]['menunggu_masuk'][] = ['jadwal_id' => (int) $m['id'], 'pengguna_id' => (int) $m['pengguna_id'], 'nama' => $m['nama'], 'shift' => $m['kode_shift'], 'mulai_at' => $m['mulai_at'], 'terlambat' => $now > $m['mulai_at']];
             }
             $slot = $db->query(
                 "SELECT s.id, s.jenis, s.jam_lapor, s.batas_kirim_at, s.status, s.dikirim_at, p.kode AS pos, u.nama_lengkap AS nama, l.kondisi, l.status_waktu
@@ -66,7 +66,12 @@ class AdminController extends ApiController
                 && ! $db->table('penilaian_bulanan')->where(['proyek_id' => $pid, 'periode' => $perLalu, 'status' => 'DITUTUP'])->countAllResults()
                 ? ['periode' => $perLalu, 'label' => PenilaianService::label($perLalu)] : null;
 
-            return $this->ok(['waktu_server' => $now, 'nilai' => ['periode' => $per, 'label' => PenilaianService::label($per), 'berakhir' => substr($pAkhir, 0, 10), 'periode_lalu_terbuka' => $lalu, 'satpam' => $nilai],
+            $foto = [];
+            foreach ($db->query('SELECT p.id, p.foto_profil FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.foto_profil IS NOT NULL AND p.deleted_at IS NULL', [$pid])->getResultArray() as $f) {
+                $foto[(int) $f['id']] = $f['foto_profil'];
+            }
+
+            return $this->ok(['waktu_server' => $now, 'foto' => (object) $foto, 'nilai' => ['periode' => $per, 'label' => PenilaianService::label($per), 'berakhir' => substr($pAkhir, 0, 10), 'periode_lalu_terbuka' => $lalu, 'satpam' => $nilai],
                 'pos' => array_values($pos), 'slot' => $slot, 'cek_berjalan' => $cek, 'antrean' => $antrean,
                 'inbox' => $this->inbox($pid, $now), 'minggu' => $this->kehadiranMinggu($pid, $now), 'hari_ini' => $this->hariIni($pid, $now)]);
         });
@@ -85,7 +90,7 @@ class AdminController extends ApiController
             $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
                 'detail' => 'Respons ' . substr((string) $r['respons_at'], 11, 5), 'waktu' => $r['respons_at'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
         }
-        foreach ($db->query("SELECT pa.id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,l.tertunda,l.dikirim_at,l.diterima_server_at FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
+        foreach ($db->query("SELECT pa.id,pa.pengguna_id,pa.mulai_at,pa.durasi_detik,pa.terlalu_singkat,u.nama_lengkap AS nama,p.kode AS pos,l.tertunda,l.dikirim_at,l.diterima_server_at FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
                              LEFT JOIN laporan l ON l.patroli_id=pa.id WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray() as $r) {
             $singkat = (bool) $r['terlalu_singkat'];
             $out[] = ['kunci' => 'patroli:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'patroli', 'id' => (int) $r['id'], 'nama' => $r['nama'], 'mulai_at' => $r['mulai_at'],

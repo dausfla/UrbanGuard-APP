@@ -1034,4 +1034,13 @@ CREATE TABLE inventaris_pos (
   CONSTRAINT fk_inv_pos    FOREIGN KEY (pos_id)    REFERENCES pos(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Pengingat yang sudah dikirim ke HP satpam (1 kali per kunci; 9 Des 2026). Dibersihkan otomatis setelah 14 hari.
+CREATE TABLE pengingat_terkirim (
+  kunci       VARCHAR(80) NOT NULL,                  -- mis. patroli:123, akhir-telat:45
+  pengguna_id BIGINT UNSIGNED NOT NULL,
+  dibuat_at   DATETIME NOT NULL,
+  PRIMARY KEY (kunci),
+  KEY ix_pengingat_waktu (dibuat_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

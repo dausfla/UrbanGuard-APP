@@ -62,13 +62,8 @@ class TickService
         $db->query("UPDATE slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id SET s.status='TIDAK_DIKIRIM' WHERE s.status='MENUNGGU' AND s.batas_kirim_at<=? AND j.status IN ('BERTUGAS','SELESAI')", [$now]);
         $r['slot_tidak_dikirim'] = $db->affectedRows();
 
-        // FR-19: pengingat 15 menit sebelum jam lapor
-        $r['pengingat'] = 0;
-        foreach ($db->query("SELECT s.* FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id AND j.status='BERTUGAS' WHERE s.status='MENUNGGU' AND s.patroli=1 AND s.pengingat_at IS NULL AND s.jam_lapor - INTERVAL 15 MINUTE <= ? AND s.jam_lapor > ?", [$now, $now])->getResultArray() as $s) {
-            $db->table('slot_laporan')->where('id', $s['id'])->update(['pengingat_at' => $now]);
-            NotifikasiService::kirim((int) $s['proyek_id'], (int) $s['pengguna_id'], 'PENGINGAT_LAPOR', 'Patroli ' . NotifikasiService::jam($s['jam_lapor']) . ' sebentar lagi', 'Tombol MULAI PATROLI aktif 15 menit lagi.', ['url' => '/']);
-            $r['pengingat']++;
-        }
+        // FR-19+: pengingat ke HP satpam (absen, patroli, laporan akhir, cek kehadiran)
+        $r['pengingat'] = PengingatService::tick();
         $r['push_terkirim'] = PushService::kirimAntrean();
         foreach ($db->query('SELECT id FROM proyek')->getResultArray() as $pr) { // notifikasi > 14 hari dihapus
             $r['notifikasi_dihapus'] = ($r['notifikasi_dihapus'] ?? 0) + NotifikasiService::bersihkanLama((int) $pr['id']);

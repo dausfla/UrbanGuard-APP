@@ -127,7 +127,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Saat pertama masuk, kartu <b>"Siapkan HP Anda"</b> muncul di Beranda. Tekan <b>Izinkan</b> untuk tiga hal:</p>
 <ul><li><b>Kamera</b> — untuk absen, patroli, cek kehadiran. Foto hanya dari kamera aplikasi; tidak bisa memilih dari galeri.</li>
 <li><b>Lokasi (GPS)</b> — untuk memastikan Anda di area.</li>
-<li><b>Notifikasi</b> — supaya cek kehadiran tidak terlewat walau aplikasi tertutup.</li></ul>
+<li><b>Notifikasi</b> — supaya cek kehadiran tidak terlewat walau aplikasi tertutup. HP juga mendapat <b>pengingat</b>: 10 menit sebelum absen masuk, patroli, dan laporan akhir dibuka; saat patroli belum dimulai 15 menit setelah jamnya; 10 menit sebelum batas patroli atau shift selesai; dan saat waktu cek kehadiran tinggal separuh.</li></ul>
 <div class="callout warn"><b class="k">Hemat baterai</b><span>Di Android: Setelan → Baterai → Chrome/Urban Guard → <b>Tanpa pembatasan</b>. Kalau tidak, notifikasi bisa tertahan.</span></div>
 </div>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-onboarding.jpg" alt="Kartu siapkan HP"><figcaption>Kartu "Siapkan HP Anda"</figcaption></figure></div>

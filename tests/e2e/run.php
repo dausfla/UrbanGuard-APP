@@ -1144,6 +1144,54 @@ $nl = api('satpam1', 'GET', 'satpam/notifikasi', [], $TS)['d']['daftar'];
 ok(count($nl) === 1 && $nl[0]['judul'] === 'baru', 'Notifikasi lebih dari 14 hari terhapus otomatis');
 ok(api('satpam1', 'POST', 'superadmin/notifikasi/bersihkan', ['json' => []], $TS)['s'] === 403, 'Bersihkan notifikasi satpam lain hanya Superadmin');
 
+section('PENGINGAT SEBELUM TUGAS & HAMPIR TERLAMBAT');
+$DZ = date('Y-m-d', strtotime('+40 day')); $S1 = $IDS['satpam1'];
+$posZ = (int) q1("SELECT id FROM pos WHERE kode='POS1'")['id'];
+$db->query("INSERT INTO jadwal (proyek_id,pengguna_id,tanggal,kode_shift,pos_id,mulai_at,selesai_at,status) VALUES (1,$S1,'$DZ','P',$posZ,'$DZ 08:00:00','$DZ 20:00:00','TERJADWAL')");
+$jz = (int) $db->insert_id;
+$ing = fn (string $k) => q("SELECT judul, prioritas FROM notifikasi WHERE pengguna_id=$S1 AND tipe='PENGINGAT' AND kunci_ganti='ingat:$k'");
+tick(t($DZ, '07:49'));
+ok($ing("masuk:$jz") === [], 'Belum 10 menit sebelum shift: belum ada pengingat absen');
+$tk = tick(t($DZ, '07:51')); tick(t($DZ, '07:55'));
+$x = $ing("masuk:$jz");
+ok(count($x) === 1 && $x[0]['judul'] === 'Segera absen masuk' && $x[0]['prioritas'] === 'TINGGI' && $tk['pengingat'] === 1, '10 menit sebelum shift: pengingat absen masuk dikirim SEKALI', [$x, $tk]);
+$db->query("UPDATE jadwal SET status='BERTUGAS' WHERE id=$jz");
+$sz = (int) (q1("SELECT id FROM slot_laporan WHERE jadwal_id=$jz AND patroli=1 AND jam_lapor='$DZ 14:00:00'")['id'] ?? 0);
+ok($sz > 0, 'Slot patroli 14.00 shift uji tersedia');
+$db->query("UPDATE slot_laporan SET status='TEPAT_WAKTU' WHERE jadwal_id=$jz AND id<>$sz"); // hanya slot 14.00 yang diuji
+$cz = (int) q1("SELECT id FROM cek_kehadiran ORDER BY id LIMIT 1")['id'];
+$db->query("INSERT INTO cek_kehadiran_target (proyek_id,cek_id,pengguna_id,jadwal_id,pos_id,dikirim_at,batas_at) VALUES (1,$cz,$S1,$jz,$posZ,'$DZ 10:00:00','$DZ 10:10:00')");
+$tz = (int) $db->insert_id;
+tick(t($DZ, '10:04'));
+ok($ing("cek:$tz") === [], 'Cek kehadiran: belum separuh waktu, belum diingatkan');
+tick(t($DZ, '10:05'));
+$x = $ing("cek:$tz");
+ok(count($x) === 1 && $x[0]['judul'] === 'Cek kehadiran: sisa 5 menit', 'Cek kehadiran: separuh waktu lewat -> pengingat "sisa 5 menit"', $x);
+$db->query("UPDATE cek_kehadiran_target SET status='DIRESPONS' WHERE id=$tz");
+tick(t($DZ, '13:51'));
+$x = $ing("patroli:$sz");
+ok(count($x) === 1 && $x[0]['judul'] === 'Patroli 14.00 sebentar lagi' && q1("SELECT pengingat_at FROM slot_laporan WHERE id=$sz")['pengingat_at'] !== null, '10 menit sebelum patroli: pengingat dikirim', $x);
+tick(t($DZ, '14:14'));
+ok($ing("patroli-mulai:$sz") === [], 'Patroli baru lewat 14 menit: belum diingatkan "belum dimulai"');
+tick(t($DZ, '14:15'));
+ok(count($ing("patroli-mulai:$sz")) === 1, '15 menit lewat jam patroli & belum dimulai: pengingat TINGGI');
+tick(t($DZ, '14:51')); tick(t($DZ, '14:52'));
+$x = $ing("patroli-telat:$sz");
+ok(count($x) === 1 && $x[0]['judul'] === 'Patroli 14.00 hampir terlambat', '10 menit sebelum batas kirim: pengingat hampir terlambat (sekali)', $x);
+$bkZ = (int) q1("SELECT nilai FROM pengaturan WHERE kunci='laporan.akhir_buka_menit_sebelum'")['nilai'];
+$bukaZ = date('Y-m-d H:i:s', strtotime("$DZ 20:00:00") - $bkZ * 60);
+tick(date('Y-m-d H:i:s', strtotime($bukaZ) - 11 * 60));
+ok($ing("akhir:$jz") === [], 'Laporan akhir: belum 10 menit sebelum dibuka');
+tick(date('Y-m-d H:i:s', strtotime($bukaZ) - 10 * 60));
+$x = $ing("akhir:$jz");
+ok(count($x) === 1 && $x[0]['judul'] === 'Laporan akhir dibuka pukul ' . date('H.i', strtotime($bukaZ)), '10 menit sebelum laporan akhir dibuka: pengingat dikirim', $x);
+tick(t($DZ, '19:50'));
+ok(count($ing("akhir-telat:$jz")) === 1, '10 menit sebelum shift selesai & laporan akhir belum dikirim: pengingat TINGGI');
+$db->query("UPDATE pengaturan SET nilai='0' WHERE kunci IN ('pengingat.sebelum_menit','pengingat.hampir_telat_menit','pengingat.patroli_belum_mulai_menit')");
+$db->query("UPDATE jadwal SET status='TERJADWAL' WHERE id=$jz"); $db->query("DELETE FROM pengingat_terkirim");
+ok(tick(t($DZ, '07:51'))['pengingat'] === 0, 'Pengaturan 0 = pengingat mati');
+$db->query("UPDATE pengaturan SET nilai=CASE kunci WHEN 'pengingat.patroli_belum_mulai_menit' THEN '15' ELSE '10' END WHERE kunci LIKE 'pengingat.%'");
+
 // ===================================================================
 echo "\n\033[1mHASIL: $pass lulus, $fail gagal\033[0m\n";
 if ($fail) { echo "Gagal:\n - " . implode("\n - ", $gagal) . "\n"; }

@@ -58,6 +58,9 @@ class TickService
             $r['pulang_otomatis']++;
         }
 
+        // Giliran patroli: yang menunggu giliran digeser batas kirimnya (sebelum FR-23), yang mendapat giliran diberi tahu
+        $r['giliran'] = GiliranService::tick();
+
         // FR-23: slot tak dikirim (hanya bagi shift yang benar-benar bertugas; mangkir ditangani T-03)
         $db->query("UPDATE slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id SET s.status='TIDAK_DIKIRIM' WHERE s.status='MENUNGGU' AND s.batas_kirim_at<=? AND j.status IN ('BERTUGAS','SELESAI')", [$now]);
         $r['slot_tidak_dikirim'] = $db->affectedRows();

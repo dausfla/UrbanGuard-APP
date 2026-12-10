@@ -40,6 +40,11 @@ class PatroliService
             if ($db->table('patroli')->where('slot_laporan_id', $slot['id'])->where('status !=', 'DIBATALKAN')->countAllResults()) {
                 throw new BusinessException('PATROLI_ADA', 'Patroli untuk jam ini sudah dikerjakan.', 409);
             }
+            // Giliran patroli: satu per satu, Pos 1 duluan (kunci baris proyek agar dua satpam tidak mulai bersamaan)
+            $db->query('SELECT id FROM proyek WHERE id=? FOR UPDATE', [$pid]);
+            if ($g = GiliranService::cek($slot, $now)) {
+                throw new BusinessException($g['kode'], $g['pesan'], 409, ['buka_at' => $g['buka_at']]);
+            }
             $titik = $db->table('titik_foto')->where(['pos_id' => $j['pos_id'], 'aktif' => 1])->orderBy('urutan_rute')->get()->getResultArray();
             if (! $titik) {
                 throw new BusinessException('TITIK_KOSONG', 'Titik foto patroli belum diatur untuk pos ini.', 500);
@@ -182,7 +187,7 @@ class PatroliService
         }
         $narasi = trim((string) ($in['narasi'] ?? ''));
 
-        return Tx::run(function ($db) use ($patroliId, $uid, $pid, $kondisi, $narasi, $in) {
+        $hasil = Tx::run(function ($db) use ($patroliId, $uid, $pid, $kondisi, $narasi, $in) {
             PresenceService::bertugas($pid, true);
             $p = $db->query('SELECT * FROM patroli WHERE id=? AND pengguna_id=? FOR UPDATE', [$patroliId, $uid])->getRowArray();
             if (! $p) {
@@ -270,6 +275,9 @@ class PatroliService
 
             return self::hasil($db->table('laporan')->where('id', $lid)->get()->getRowArray());
         });
+        GiliranService::beritahu($pid); // yang menunggu giliran langsung diberi tahu
+
+        return $hasil;
     }
 
     private static function hasil(array $l): array

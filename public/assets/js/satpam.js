@@ -90,14 +90,17 @@ document.addEventListener('alpine:init', () => {
     get me() { const u = UG.store.user || {}, p = this.b?.pengguna; return { id: p?.id ?? u.id, nama: p?.nama || u.nama || '', foto: p ? p.foto : u.foto }; },
     get tugasAktifSemua() { return (this.b?.tugas || []).filter((t) => t.status === 'AKTIF'); },
     get tugasAktif() { return (this.b?.tugas || []).find((t) => t.status === 'AKTIF') || null; },
+    get tugasTunggu() { return (this.b?.tugas || []).find((t) => t.status === 'TUNGGU') || null; },
     get tugasBerikut() { const n = this.now; return (this.b?.tugas || []).find((t) => t.status === 'NANTI' && t.buka_at && UG.clock.parse(t.buka_at) > n) || null; },
     get tugasSelesai() { return (this.b?.tugas || []).filter((t) => t.status === 'SELESAI').length; },
     sisaTugas(t) { this.now; return Math.max(0, UG.clock.detikKe(t.buka_at)); },
+    sisaBuka(t) { this.now; return Math.max(0, UG.clock.detikKe(t.data?.buka_otomatis_at)); },
     labelTombol: (t) => ({ ABSEN_MASUK: 'ABSEN MASUK', MULAI_PATROLI: 'MULAI PATROLI', LANJUT_PATROLI: 'LANJUTKAN PATROLI', TERIMA_SERAH_TERIMA: 'CEK & TERIMA SERAH TERIMA', KIRIM_LAPORAN_AKHIR: 'KIRIM LAPORAN AKHIR', ABSEN_PULANG: 'ABSEN PULANG' }[t.kode] || t.label),
-    ketKanan(t) { return { SELESAI: t.selesai_at ? UG.clock.jam(t.selesai_at) : 'Selesai', AKTIF: 'Sekarang', NANTI: t.jam ? 'Pukul ' + t.jam : '', TERKUNCI: 'Terkunci', TERLEWAT: 'Terlewat' }[t.status] || ''; },
+    ketKanan(t) { return { SELESAI: t.selesai_at ? UG.clock.jam(t.selesai_at) : 'Selesai', AKTIF: 'Sekarang', NANTI: t.jam ? 'Pukul ' + t.jam : '', TERKUNCI: 'Terkunci', TUNGGU: 'Tunggu giliran', TERLEWAT: 'Terlewat' }[t.status] || ''; },
     ketTugas(t) {
       if (t.status === 'AKTIF') return t.kode === 'ABSEN_PULANG' && t.data?.tanpa_laporan_akhir ? 'Laporan akhir belum dikirim.' : '';
       if (t.status === 'SELESAI') return t.alasan || '';
+      if (t.status === 'TUNGGU') return ''; // rinciannya sudah di kartu SEKARANG
       const m = /^Terbuka pukul \d\d:\d\d(?: \((.*)\))?$/.exec(t.alasan || ''); // jam sudah tampil di kanan: cukup info tambahannya
       if (m) return m[1] ? m[1].charAt(0).toUpperCase() + m[1].slice(1) : '';
       return t.alasan || '';

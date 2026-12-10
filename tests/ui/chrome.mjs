@@ -215,8 +215,16 @@ for (const nama of daftar) {
     await page.evaluate(() => Alpine.$data(document.body).refresh()); ok(await tungguTeks(page, 'CEK KEHADIRAN'), 'overlay CEK KEHADIRAN tampil'); await shot(page, `${nama}-11-cek`); await audit(page, 'cek kehadiran');
     await tapSel(page, '.overlay-cek button'); await tunggu(page, () => document.getElementById('ugVideo')?.videoWidth > 0); await tapSel(page, '.shutter'); await tungguTeks(page, 'Pakai foto'); await tap(page, 'Pakai foto', { tunggu: 900 });
     ok(await tungguTeks(page, 'Kehadiran terverifikasi'), 'respons cek kehadiran terkirim');
+    // --- giliran patroli: slot Pos 1 sudah lewat batas → Pos 2 boleh; Pos 1 melihat kartu "Tunggu giliran" ---
+    execSync(`${process.env.UG_MYSQLQ} "UPDATE slot_laporan SET status='TIDAK_DIKIRIM' WHERE pengguna_id=${id.satpam1} AND jam_lapor='${at('14:00')}'"`, { shell: '/bin/zsh' });
+    const b3g = (await api('GET', 'satpam/beranda', { token: s3.token, device: s3.device_token, now: at('14:31') })).d;
+    const m3g = await api('POST', 'satpam/patroli/mulai', { token: s3.token, device: s3.device_token, now: at('14:32'), json: { slot_id: (b3g.aksi_utama || []).find((a) => a.kode === 'MULAI_PATROLI')?.data?.slot_id } });
+    await page.setExtraHTTPHeaders({ 'X-UG-Now': at('14:33') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
+    ok(m3g.s === 201 && await tunggu(page, () => { const k = document.querySelector('.sb-now'); return /Tunggu giliran patroli/.test(k?.innerText || '') && /sedang patroli sejak pukul 14\.32/.test(k.innerText) && !k.querySelector('.btn-giant') && /Tunggu giliran/.test(document.querySelector('.sb-tugas li.tunggu')?.innerText || ''); }), 'giliran: saat satpam Pos 2 patroli, Pos 1 melihat kartu "Tunggu giliran patroli" (tanpa tombol)');
+    await sleep(300); await shot(page, `${nama}-16a-tunggu-giliran`); await audit(page, 'beranda (tunggu giliran)');
+    execSync(`${process.env.UG_MYSQLQ} "UPDATE patroli SET status='DIBATALKAN', dibatalkan_at=NOW() WHERE id=${m3g.d?.id || 0}"`, { shell: '/bin/zsh' });
     // --- FR-20: patroli Pos 1 pukul 14.00 → pengingat tutup gerbang ---
-    await page.setExtraHTTPHeaders({ 'X-UG-Now': at('14:05') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
+    await page.setExtraHTTPHeaders({ 'X-UG-Now': at('14:35') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
     await tungguTeks(page, 'MULAI PATROLI'); await tap(page, 'MULAI PATROLI');
     ok(await tungguTeks(page, 'Tutup gerbang') && await teksAda(page, 'Patroli pukul 14.00'), 'FR-20: layar patroli 14.00 menampilkan pengingat tutup gerbang');
     await sleep(400); await shot(page, `${nama}-16-patroli-tutup-gerbang`); await audit(page, 'patroli (tutup gerbang)');

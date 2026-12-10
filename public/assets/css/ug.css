@@ -358,6 +358,8 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .sb-now .btn-giant{min-height:92px;font-size:1.3rem}
 .sb-tunggu{display:flex;align-items:center;gap:12px}
 .sb-tunggu .ikon{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);flex:0 0 auto}
+.sb-tunggu.giliran .ikon{background:var(--warn-bg);color:var(--warn)}
+.sb-tugas li.tunggu .nm{color:var(--warn)}
 .sb-tugas{display:flex;flex-direction:column;gap:10px}
 .sb-tugas ol{list-style:none;margin:0;padding:0}
 .sb-tugas li{display:flex;align-items:center;gap:12px;min-height:50px;border-top:1px solid var(--line);padding:6px 0}

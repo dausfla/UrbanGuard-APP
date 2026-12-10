@@ -338,16 +338,25 @@ $err = ''; try { $db->query("DELETE FROM laporan WHERE id=$lap1"); } catch (mysq
 ok(str_contains($err, 'LAPORAN_IMMUTABLE'), 'Laporan tidak bisa dihapus (trigger DB)');
 ok(api('satpam2', 'POST', "satpam/laporan/$lap1/catatan", ['json' => ['narasi' => 'bukan pemilik']], t($D0, '08:31'))['s'] === 404, 'Catatan tambahan hanya oleh pemilik laporan');
 
-section('PATROLI 14.00 — tanpa urutan Pos 1 dulu + terlambat (TC-07, TC-08)');
+section('PATROLI 14.00 — giliran Pos 1 dulu + terlambat (TC-07, TC-08)');
 lg('satpam3', t($D0, '14:00')); lg('satpam1', t($D0, '14:00'));
-$a = aksi(beranda('satpam3', t($D0, '14:10')), 'MULAI_PATROLI');
-ok($a && $a['aktif'] === true, 'Pos 2 pukul 14.10 boleh langsung patroli (tidak menunggu Pos 1)');
-$pp = patroliPenuh('satpam1', t($D0, '14:12'), t($D0, '14:30'), 'AMAN', 2);
+$b3 = beranda('satpam3', t($D0, '14:10')); $a = aksi($b3, 'MULAI_PATROLI');
+$tg3 = array_values(array_filter($b3['tugas'], fn ($x) => $x['label'] === 'Patroli 14:00'))[0] ?? [];
+ok($a && $a['aktif'] === false && str_contains((string) $a['alasan'], 'Pos 1 patroli dulu') && $tg3['status'] === 'TUNGGU' && $tg3['data']['giliran'] === 'TUNGGU_POS1' && $tg3['data']['buka_otomatis_at'] === null, 'Giliran: Pos 2 pukul 14.10 menunggu Pos 1 (tombol terkunci)', [$a, $tg3]);
+ok(api('satpam3', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $tg3['data']['slot_id'] ?? 0]], t($D0, '14:10'))['kode'] === 'TUNGGU_POS1', 'Giliran: server menolak Pos 2 mulai sebelum Pos 1');
+$a1 = aksi(beranda('satpam1', t($D0, '14:12')), 'MULAI_PATROLI');
+$m1 = api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $a1['data']['slot_id'] ?? 0]], t($D0, '14:12'));
+$tg3 = array_values(array_filter(beranda('satpam3', t($D0, '14:13'))['tugas'], fn ($x) => $x['label'] === 'Patroli 14:00'))[0] ?? [];
+ok($m1['s'] === 201 && $tg3['status'] === 'TUNGGU' && $tg3['data']['giliran'] === 'REKAN_PATROLI' && str_contains($tg3['alasan'], 'sedang patroli sejak pukul 14.12'), 'Giliran: saat Pos 1 patroli, Pos 2 melihat "sedang patroli, tunggu"', $tg3);
+ok(api('satpam3', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $tg3['data']['slot_id'] ?? 0]], t($D0, '14:13'))['kode'] === 'REKAN_PATROLI', 'Giliran: dua satpam tidak bisa patroli bersamaan');
+uploadTitik('satpam1', $m1['d']['id'], $m1['d']['titik'], t($D0, '14:12'));
+$pp = ['a' => $a1, 'm' => $m1, 'pid' => $m1['d']['id'], 'r' => api('satpam1', 'POST', "satpam/patroli/{$m1['d']['id']}/selesai", ['json' => ['kondisi' => 'AMAN', 'paket_belum_diambil' => 2, 'klien_uuid' => uuid()]], t($D0, '14:30'))];
+
 ok($pp['r']['s'] === 200 && $pp['r']['d']['status_waktu'] === 'TEPAT_WAKTU' && $pp['r']['d']['jenis'] === 'AREA', 'Pos 1 patroli 14.00 selesai (LAPORAN AREA)', $pp['r']['j']);
 ok(($pp['m']['d']['pengingat'][0]['kode'] ?? '') === 'TUTUP_GERBANG' && str_contains($pp['m']['d']['pengingat'][0]['isi'], '14.00'), 'FR-20: mulai patroli Pos 1 pukul 14.00 menampilkan pengingat tutup gerbang', $pp['m']['d']['pengingat'] ?? null);
 ok(($pp['m']['d']['jam_lapor'] ?? '') === t($D0, '14:00') && api('satpam1', 'GET', "satpam/patroli/{$pp['pid']}", [], t($D0, '14:31'))['d']['pengingat'][0]['kode'] === 'TUTUP_GERBANG', 'FR-20: pengingat juga ada saat membuka ulang patroli');
-$a = aksi(beranda('satpam3', t($D0, '14:13')), 'MULAI_PATROLI');
-ok($a && $a['aktif'] === true, 'Saat rekan sedang patroli, tombol patroli sendiri tetap aktif (tidak terkunci)');
+$a = aksi(beranda('satpam3', t($D0, '14:31')), 'MULAI_PATROLI');
+ok($a && $a['aktif'] === true, 'Giliran: setelah Pos 1 selesai, tombol patroli Pos 2 aktif');
 $tk = tick(t($D0, '14:46'));
 ok(q1("SELECT s.status FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id WHERE j.pengguna_id={$IDS['satpam3']} AND j.tanggal='$D0' AND s.jenis='AWAL'")['status'] === 'TIDAK_DIKIRIM', 'Slot AWAL 08.00 Pos 2 yang lewat 60 menit = TIDAK_DIKIRIM (TC-08)');
 $l3 = beranda('satpam3', t($D0, '14:47'))['langkah'];
@@ -495,7 +504,7 @@ $tk = tick(t($D0, '21:31'));
 ok(($tk['cek']['dipicu'] ?? 0) === 1 && (int) q1("SELECT COUNT(*) c FROM cek_kehadiran_target WHERE cek_id={$ac['id']} AND status='MENUNGGU'")['c'] === 1, 'Cek ACAK jatuh tempo dipicu oleh tick', $tk);
 $rb2 = api('satpam2', 'GET', 'satpam/beranda', [], t($D0, '21:32')); $b2 = $rb2['d'] ?? [];
 $r = api('satpam2', 'POST', 'satpam/cek-kehadiran/' . ($b2['cek_kehadiran']['target_id'] ?? 0) . '/respons', ['form' => FAR + ['foto' => foto()]], t($D0, '21:33'));
-ok($r['s'] === 200 && $r['d']['di_luar_area'] === true, 'Respons di luar radius ditandai untuk ditinjau');
+ok($r['s'] === 200 && $r['d']['di_luar_area'] === true, 'Respons di luar radius ditandai untuk ditinjau', $r['j'] ?? $b2);
 $cr = api('superadmin', 'GET', 'admin/cek-kehadiran', [], t($D0, '21:34'))['d'];
 ok(count($cr) === 3 && !empty(array_filter($cr, fn ($c) => $c['status'] === 'TERLEWAT')), 'Riwayat cek kehadiran (Superadmin)');
 $cu = api('superadmin', 'POST', 'admin/cek-kehadiran', ['json' => []], t($D0, '21:40'));
@@ -1191,6 +1200,53 @@ $db->query("UPDATE pengaturan SET nilai='0' WHERE kunci IN ('pengingat.sebelum_m
 $db->query("UPDATE jadwal SET status='TERJADWAL' WHERE id=$jz"); $db->query("DELETE FROM pengingat_terkirim");
 ok(tick(t($DZ, '07:51'))['pengingat'] === 0, 'Pengaturan 0 = pengingat mati');
 $db->query("UPDATE pengaturan SET nilai=CASE kunci WHEN 'pengingat.patroli_belum_mulai_menit' THEN '15' ELSE '10' END WHERE kunci LIKE 'pengingat.%'");
+
+section('GILIRAN PATROLI: Pos 2 menunggu sampai Pos 1 selesai, batas digeser, pemberitahuan giliran');
+$DY = date('Y-m-d', strtotime('+45 day')); $DY1 = date('Y-m-d', strtotime('+46 day')); $S3 = $IDS['satpam3'];
+$pos2Z = (int) q1("SELECT id FROM pos WHERE kode='POS2'")['id'];
+$db->query("UPDATE jadwal SET status='SELESAI' WHERE pengguna_id IN ($S1,$S3) AND status='BERTUGAS'");
+$db->query("INSERT INTO jadwal (proyek_id,pengguna_id,tanggal,kode_shift,pos_id,mulai_at,selesai_at,status) VALUES (1,$S1,'$DY','P',$posZ,'$DY 08:00:00','$DY 20:00:00','BERTUGAS')"); $jy1 = (int) $db->insert_id;
+$db->query("INSERT INTO jadwal (proyek_id,pengguna_id,tanggal,kode_shift,pos_id,mulai_at,selesai_at,status) VALUES (1,$S3,'$DY','L',$pos2Z,'$DY 08:00:00','$DY1 08:00:00','BERTUGAS')"); $jy3 = (int) $db->insert_id;
+tick(t($DY, '07:00'));
+$db->query("INSERT INTO status_petugas (jadwal_id,proyek_id,pengguna_id,pos_id) VALUES ($jy1,1,$S1,$posZ),($jy3,1,$S3,$pos2Z)");
+$sy1 = (int) q1("SELECT id FROM slot_laporan WHERE jadwal_id=$jy1 AND jam_lapor='$DY 14:00:00'")['id'];
+$sy3 = (int) q1("SELECT id FROM slot_laporan WHERE jadwal_id=$jy3 AND jam_lapor='$DY 14:00:00'")['id'];
+$db->query("UPDATE slot_laporan SET status='TEPAT_WAKTU' WHERE jadwal_id IN ($jy1,$jy3) AND id NOT IN ($sy1,$sy3)");
+lg('satpam1', t($DY, '13:55')); lg('satpam3', t($DY, '13:55'));
+$ingG = fn (int $u, string $k) => q("SELECT judul FROM notifikasi WHERE pengguna_id=$u AND kunci_ganti='ingat:$k'");
+$bY = api('satpam3', 'GET', 'satpam/beranda', [], t($DY, '14:05'));
+ok($sy1 > 0 && $sy3 > 0 && (aksi($bY['d'] ?? [], 'MULAI_PATROLI')['aktif'] ?? null) === false, 'Pos 2 menunggu Pos 1 (14.05)', $bY['d']['aksi_utama'] ?? $bY['j']);
+$tk = tick(t($DY, '14:05'));
+ok(($tk['giliran']['menunggu'] ?? 0) === 1 && q1("SELECT batas_kirim_at b FROM slot_laporan WHERE id=$sy3")['b'] === t($DY, '15:05'), 'Selama menunggu giliran, batas kirim Pos 2 digeser (tidak dinilai terlambat)', $tk);
+ok($ingG($S3, "patroli-mulai:$sy3") === [] && tick(t($DY, '14:20')) && $ingG($S3, "patroli-mulai:$sy3") === [], 'Pos 2 yang menunggu giliran tidak diingatkan "belum dimulai"');
+ok(str_contains($ingG($S1, "patroli-mulai:$sy1")[0]['judul'] ?? '', 'belum dimulai') && (int) q1("SELECT COUNT(*) c FROM notifikasi WHERE pengguna_id=$S1 AND kunci_ganti='ingat:patroli-mulai:$sy1' AND isi LIKE '%Pos 2 menunggu%'")['c'] === 1, 'Pos 1 diingatkan bahwa Pos 2 menunggu giliran');
+tick(t($DY, '14:45'));
+ok(aksi(beranda('satpam3', t($DY, '14:46')), 'MULAI_PATROLI')['aktif'] === false && $ingG($S3, "giliran:$sy3") === [], 'Tanpa batas waktu: Pos 1 belum patroli 45 menit, Pos 2 tetap menunggu');
+$m1 = api('satpam1', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $sy1]], t($DY, '14:47'));
+tick(t($DY, '14:48'));
+ok($m1['s'] === 201 && q1("SELECT batas_kirim_at b FROM slot_laporan WHERE id=$sy3")['b'] === t($DY, '15:48') && q1("SELECT batas_kirim_at b FROM slot_laporan WHERE id=$sy1")['b'] === t($DY, '15:00'), 'Batas kirim Pos 2 terus digeser selama menunggu; batas Pos 1 tetap');
+uploadTitik('satpam1', $m1['d']['id'], $m1['d']['titik'], t($DY, '14:47'));
+$r1 = api('satpam1', 'POST', "satpam/patroli/{$m1['d']['id']}/selesai", ['json' => ['kondisi' => 'AMAN', 'paket_belum_diambil' => 0, 'klien_uuid' => uuid()]], t($DY, '14:59'));
+ok($r1['s'] === 200 && count($ingG($S3, "giliran:$sy3")) === 1 && $ingG($S3, "giliran:$sy3")[0]['judul'] === 'Sekarang giliran Anda patroli', 'Pos 1 selesai: HP Pos 2 langsung diberi tahu "Sekarang giliran Anda"', $r1['j']);
+tick(t($DY, '15:00')); tick(t($DY, '15:01'));
+ok(count($ingG($S3, "giliran:$sy3")) === 1 && aksi(beranda('satpam3', t($DY, '15:01')), 'MULAI_PATROLI')['aktif'] === true, 'Pemberitahuan giliran hanya sekali; tombol Pos 2 aktif');
+$m3 = api('satpam3', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => $sy3]], t($DY, '15:02'));
+uploadTitik('satpam3', $m3['d']['id'], $m3['d']['titik'], t($DY, '15:02'));
+$r3 = api('satpam3', 'POST', "satpam/patroli/{$m3['d']['id']}/selesai", ['json' => ['kondisi' => 'AMAN', 'paket_belum_diambil' => 0, 'klien_uuid' => uuid()]], t($DY, '15:30'));
+ok($r3['s'] === 200 && $r3['d']['status_waktu'] === 'TEPAT_WAKTU', 'Pos 2 patroli 15.02–15.30 tetap TEPAT WAKTU (waktu menunggu tidak dihitung)', $r3['j']);
+// Pengaman: Pos 1 tidak bertugas -> Pos 2 tidak terkunci
+$db->query("UPDATE slot_laporan SET status='MENUNGGU' WHERE jadwal_id IN ($jy1,$jy3) AND jam_lapor='$DY 20:00:00'");
+$db->query("UPDATE jadwal SET status='SELESAI' WHERE id=$jy1");
+ok(aksi(beranda('satpam3', t($DY, '20:05')), 'MULAI_PATROLI')['aktif'] === true, 'Pengaman: petugas Pos 1 tidak bertugas -> Pos 2 langsung boleh patroli');
+$db->query("UPDATE jadwal SET status='BERTUGAS' WHERE id=$jy1");
+$sy1a = (int) q1("SELECT id FROM slot_laporan WHERE jadwal_id=$jy1 AND jam_lapor='$DY 08:00:00'")['id'];
+$db->query("INSERT INTO patroli (proyek_id,slot_laporan_id,jadwal_id,pengguna_id,pos_id,status,mulai_at,batas_selesai_at) VALUES (1,$sy1a,$jy1,$S1,$posZ,'BERJALAN','$DY 20:00:00','$DY 20:30:00')"); // anggap Pos 1 sedang patroli pukul 20.00
+$m1 = ['s' => 201];
+$aOn = aksi(beranda('satpam3', t($DY, '20:05')), 'MULAI_PATROLI');
+$db->query("UPDATE pengaturan SET nilai='0' WHERE kunci='patroli.giliran_aktif'");
+$aOff = aksi(beranda('satpam3', t($DY, '20:05')), 'MULAI_PATROLI');
+ok($m1['s'] === 201 && $aOn['aktif'] === false && $aOff['aktif'] === true, 'Pengaturan patroli.giliran_aktif = 0: aturan giliran mati', [$aOn, $aOff]);
+$db->query("UPDATE pengaturan SET nilai='1' WHERE kunci='patroli.giliran_aktif'");
 
 // ===================================================================
 echo "\n\033[1mHASIL: $pass lulus, $fail gagal\033[0m\n";

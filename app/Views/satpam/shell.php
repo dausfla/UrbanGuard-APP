@@ -81,11 +81,15 @@
             <div class="sm t-warn b center" x-show="ketTugas(t)" x-text="ketTugas(t)"></div>
           </div></template>
         </div></template>
-        <template x-if="!tugasAktifSemua.length && tugasBerikut"><div class="sb-tunggu">
+        <template x-if="!tugasAktifSemua.length && tugasTunggu"><div class="sb-tunggu giliran" data-uji="tunggu-giliran">
+          <span class="ikon"><svg class="i"><use href="#i-clock"/></svg></span>
+          <div class="grow"><div class="b" style="font-size:1.15rem">Tunggu giliran patroli</div><div class="sm" x-text="tugasTunggu.alasan"></div></div>
+          <span class="mono b" style="font-size:1.25rem" x-show="tugasTunggu.data?.buka_otomatis_at" x-text="UG.hms(sisaBuka(tugasTunggu))"></span></div></template>
+        <template x-if="!tugasAktifSemua.length && tugasBerikut && !tugasTunggu"><div class="sb-tunggu">
           <span class="ikon"><svg class="i"><use :href="b?.status_diri ? '#i-shield' : '#i-clock'"/></svg></span>
           <div class="grow"><div class="b" style="font-size:1.15rem" x-text="b?.status_diri ? 'Jaga pos' : 'Belum waktunya'"></div><div class="sm muted" x-text="'Berikutnya: '+tugasBerikut.label+((tugasBerikut.label||'').includes(tugasBerikut.jam)?'':' pukul '+tugasBerikut.jam)"></div></div>
           <span class="mono b" style="font-size:1.25rem" x-text="UG.hms(sisaTugas(tugasBerikut))"></span></div></template>
-        <template x-if="!tugasAktifSemua.length && !tugasBerikut"><div class="sb-tunggu">
+        <template x-if="!tugasAktifSemua.length && !tugasBerikut && !tugasTunggu"><div class="sb-tunggu">
           <span class="ikon"><svg class="i"><use href="#i-check"/></svg></span>
           <div class="grow"><div class="b" style="font-size:1.15rem" x-text="tugasSelesai===(b?.tugas||[]).length ? 'Semua tugas selesai' : 'Jaga pos'"></div><div class="sm muted" x-text="tugasSelesai===(b?.tugas||[]).length ? 'Terima kasih. Selamat beristirahat.' : 'Tidak ada tugas yang perlu dikerjakan sekarang.'"></div></div></div></template>
       </section>
@@ -96,7 +100,7 @@
         <div class="tugas-progres" aria-hidden="true"><i :style="'width:'+((b?.tugas||[]).length ? 100*tugasSelesai/b.tugas.length : 0)+'%'"></i></div>
         <ol>
           <template x-for="(t,i) in (b?.tugas||[])" :key="t.kode+(t.data?.slot_id||'')+i"><li :class="t.status.toLowerCase()">
-            <span class="tnd"><svg class="i" x-show="t.status==='SELESAI'"><use href="#i-check"/></svg><svg class="i" x-show="t.status==='AKTIF'"><use href="#i-play"/></svg><svg class="i" x-show="t.status==='TERLEWAT'"><use href="#i-alert"/></svg><svg class="i" x-show="t.status==='NANTI'||t.status==='TERKUNCI'"><use href="#i-lock"/></svg></span>
+            <span class="tnd"><svg class="i" x-show="t.status==='SELESAI'"><use href="#i-check"/></svg><svg class="i" x-show="t.status==='AKTIF'"><use href="#i-play"/></svg><svg class="i" x-show="t.status==='TERLEWAT'"><use href="#i-alert"/></svg><svg class="i" x-show="t.status==='NANTI'||t.status==='TERKUNCI'"><use href="#i-lock"/></svg><svg class="i" x-show="t.status==='TUNGGU'"><use href="#i-clock"/></svg></span>
             <div class="grow" style="min-width:0"><div class="nm" x-text="t.label"></div><div class="xs muted" x-show="t.status!=='AKTIF' && ketTugas(t)" x-text="ketTugas(t)"></div></div>
             <span class="jm" x-text="ketKanan(t)"></span>
           </li></template>

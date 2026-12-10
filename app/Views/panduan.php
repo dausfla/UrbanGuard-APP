@@ -128,6 +128,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <ul><li><b>Kamera</b> — untuk absen, patroli, cek kehadiran. Foto hanya dari kamera aplikasi; tidak bisa memilih dari galeri.</li>
 <li><b>Lokasi (GPS)</b> — untuk memastikan Anda di area.</li>
 <li><b>Notifikasi</b> — supaya cek kehadiran tidak terlewat walau aplikasi tertutup. HP juga mendapat <b>pengingat</b>: 10 menit sebelum absen masuk, patroli, dan laporan akhir dibuka; saat patroli belum dimulai 15 menit setelah jamnya; 10 menit sebelum batas patroli atau shift selesai; dan saat waktu cek kehadiran tinggal separuh.</li></ul>
+<div class="callout"><b class="k">Giliran patroli</b><span>Patroli dilakukan <b>satu per satu</b> dan <b>Pos 1 duluan</b>. Bila tombol berganti menjadi <b>Tunggu giliran patroli</b>, tetap jaga pos: HP akan berbunyi <i>"Sekarang giliran Anda patroli"</i>. Tidak perlu saling menelepon. Pos 2 baru bisa patroli setelah Pos 1 selesai. Waktu menunggu tidak dihitung terlambat.</span></div>
 <div class="callout warn"><b class="k">Hemat baterai</b><span>Di Android: Setelan → Baterai → Chrome/Urban Guard → <b>Tanpa pembatasan</b>. Kalau tidak, notifikasi bisa tertahan.</span></div>
 </div>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-onboarding.jpg" alt="Kartu siapkan HP"><figcaption>Kartu "Siapkan HP Anda"</figcaption></figure></div>

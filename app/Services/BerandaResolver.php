@@ -28,7 +28,7 @@ class BerandaResolver
         }
         $db = db_connect();
         $hm = static fn (?string $dt) => $dt ? substr($dt, 11, 5) : null;
-        $slots ??= $db->query('SELECT id,proyek_id,jenis,patroli,jam_lapor,batas_kirim_at,status,dikirim_at FROM slot_laporan WHERE jadwal_id=? ORDER BY jam_lapor', [$jd['id']])->getResultArray();
+        $slots ??= $db->query('SELECT id,proyek_id,pengguna_id,pos_id,jenis,patroli,jam_lapor,batas_kirim_at,status,dikirim_at FROM slot_laporan WHERE jadwal_id=? ORDER BY jam_lapor', [$jd['id']])->getResultArray();
         $t = [];
         $item = static fn (string $kode, string $label, string $status, ?string $bukaAt, array $data = [], ?string $alasan = null, ?string $selesai = null) => [
             'kode' => $kode, 'label' => $label, 'status' => $status, 'buka_at' => $bukaAt, 'jam' => $bukaAt ? substr($bukaAt, 11, 5) : null,
@@ -70,8 +70,10 @@ class BerandaResolver
             } elseif ($s['jam_lapor'] > $now) {
                 $t[] = $item('MULAI_PATROLI', $label, 'NANTI', $s['jam_lapor'], $data, 'Terbuka pukul ' . $hm($s['jam_lapor']));
             } elseif (! isset($sudahPatroli[(int) $s['id']]) && SlotGenerator::bisaDikerjakan($s, $now)) {
+                $g = $patroli ? null : GiliranService::cek($s, $now);
                 $t[] = $patroli ? $item('MULAI_PATROLI', $label, 'TERKUNCI', $s['jam_lapor'], $data, 'Selesaikan patroli yang sedang berjalan dulu.')
-                    : $item('MULAI_PATROLI', $label, 'AKTIF', $s['jam_lapor'], $data);
+                    : ($g ? $item('MULAI_PATROLI', $label, 'TUNGGU', $s['jam_lapor'], $data + ['giliran' => $g['kode'], 'buka_otomatis_at' => $g['buka_at']], $g['pesan'])
+                        : $item('MULAI_PATROLI', $label, 'AKTIF', $s['jam_lapor'], $data));
             } else {
                 $t[] = $item('MULAI_PATROLI', $label, 'TERLEWAT', $s['jam_lapor'], $data, 'Tidak dikerjakan');
             }
@@ -146,7 +148,7 @@ class BerandaResolver
         if ($j && $sp) {
             $patroli  = $db->table('patroli')->where(['pengguna_id' => $uid, 'status' => 'BERJALAN'])->get()->getRowArray() ?: null;
             $st       = SerahTerimaService::untuk($uid);
-            $slotsSaya = $db->query('SELECT id,proyek_id,jenis,patroli,jam_lapor,batas_kirim_at,status,dikirim_at FROM slot_laporan WHERE jadwal_id=? ORDER BY jam_lapor', [$j['id']])->getResultArray();
+            $slotsSaya = $db->query('SELECT id,proyek_id,pengguna_id,pos_id,jenis,patroli,jam_lapor,batas_kirim_at,status,dikirim_at FROM slot_laporan WHERE jadwal_id=? ORDER BY jam_lapor', [$j['id']])->getResultArray();
             foreach ($slotsSaya as $s) {
                 if ($s['status'] === 'MENUNGGU') {
                     $slotBerikut = $s + ['sisa_detik' => ClockService::diffSeconds($s['jam_lapor'], $now)];
@@ -171,7 +173,8 @@ class BerandaResolver
             if (! $patroli) {
                 foreach ($slotsSaya as $s) {
                     if ((int) $s['patroli'] && ! isset($sudahPatroli[(int) $s['id']]) && $s['jam_lapor'] <= $now && SlotGenerator::bisaDikerjakan($s, $now)) {
-                        $aksi[] = self::a('MULAI_PATROLI', 'MULAI PATROLI', ['slot_id' => (int) $s['id'], 'jenis_slot' => $s['jenis'], 'jam' => substr($s['jam_lapor'], 11, 5)]);
+                        $g = GiliranService::cek($s, $now);
+                        $aksi[] = self::a('MULAI_PATROLI', 'MULAI PATROLI', ['slot_id' => (int) $s['id'], 'jenis_slot' => $s['jenis'], 'jam' => substr($s['jam_lapor'], 11, 5)], $g === null, $g['pesan'] ?? null);
                         break;
                     }
                 }

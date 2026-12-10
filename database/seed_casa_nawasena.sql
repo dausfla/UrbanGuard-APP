@@ -99,6 +99,7 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'absen.pulang_otomatis_jam',      '2',   'Shift yang lupa absen pulang ditutup otomatis sekian jam setelah jam selesai (tercatat "tidak absen pulang")'),
  (@p,'patroli.maks_menit',              '30',  'Batas timer patroli (BR-09)'),
  (@p,'patroli.min_menit_tinjau',        '10',  'Di bawah ini ditandai tinjauan (usulan)'),
+ (@p,'patroli.giliran_aktif',          '1',   '1 = giliran patroli aktif: hanya satu satpam patroli dalam satu waktu dan Pos 1 duluan (0 = mati)'),
  (@p,'patroli.pengingat_tutup_gerbang','["14:00","02:00"]', 'FR-20: jam patroli Pos 1 yang menampilkan pengingat tutup gerbang'),
  (@p,'offline.maks_tertunda_menit',     '240', 'FR-49: isian dari HP tanpa sinyal diterima bila waktu di HP paling lama sekian menit sebelum terkirim'),
  (@p,'laporan.batas_kirim_menit',       '60',  'BR-10'),

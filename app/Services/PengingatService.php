@@ -37,23 +37,29 @@ class PengingatService
             }
 
             // 2) PATROLI
-            $slot = "FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id AND j.status='BERTUGAS' WHERE s.proyek_id=? AND s.status='MENUNGGU' AND s.patroli=1";
+            $slot = "FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id AND j.status='BERTUGAS' JOIN pos ps ON ps.id=s.pos_id WHERE s.proyek_id=? AND s.status='MENUNGGU' AND s.patroli=1";
+            $giliran = GiliranService::aktif($pid);
             if ($sebelum > 0) { // sebelum jam patroli
-                foreach ($db->query("SELECT s.id, s.pengguna_id, s.jam_lapor $slot AND s.jam_lapor - INTERVAL ? MINUTE <= ? AND s.jam_lapor > ?", [$pid, $sebelum, $now, $now])->getResultArray() as $s) {
+                foreach ($db->query("SELECT s.id, s.pengguna_id, s.jam_lapor, ps.urutan_patroli $slot AND s.jam_lapor - INTERVAL ? MINUTE <= ? AND s.jam_lapor > ?", [$pid, $sebelum, $now, $now])->getResultArray() as $s) {
                     $db->table('slot_laporan')->where('id', $s['id'])->update(['pengingat_at' => $now]);
                     $n += self::kirim($pid, 'patroli:' . $s['id'], (int) $s['pengguna_id'], 'Patroli ' . NotifikasiService::jam($s['jam_lapor']) . ' sebentar lagi',
-                        'Tombol MULAI PATROLI aktif pukul ' . NotifikasiService::jam($s['jam_lapor']) . '. Siapkan diri.');
+                        $giliran && (int) $s['urutan_patroli'] > 1 ? 'Pos 1 patroli dulu. HP Anda akan berbunyi saat giliran Anda.'
+                            : 'Tombol MULAI PATROLI aktif pukul ' . NotifikasiService::jam($s['jam_lapor']) . '. Siapkan diri.');
                 }
             }
-            if ($belumMulai > 0) { // sudah lewat jam patroli, belum dimulai
-                foreach ($db->query("SELECT s.id, s.pengguna_id, s.jam_lapor, s.batas_kirim_at $slot AND s.jam_lapor + INTERVAL ? MINUTE <= ? AND s.batas_kirim_at > ?
-                                     AND NOT EXISTS (SELECT 1 FROM patroli pa WHERE pa.slot_laporan_id=s.id AND pa.status<>'DIBATALKAN')", [$pid, $belumMulai, $now, $now])->getResultArray() as $s) {
+            if ($belumMulai > 0) { // sudah lewat jam patroli, belum dimulai (yang sedang/pernah menunggu giliran diberi tahu GiliranService)
+                foreach ($db->query("SELECT s.*, ps.urutan_patroli $slot AND s.jam_lapor + INTERVAL ? MINUTE <= ? AND s.batas_kirim_at > ?
+                                     AND NOT EXISTS (SELECT 1 FROM patroli pa WHERE pa.slot_laporan_id=s.id AND pa.status<>'DIBATALKAN')
+                                     AND NOT EXISTS (SELECT 1 FROM pengingat_terkirim pt WHERE pt.kunci=CONCAT('tunggu:', s.id))", [$pid, $belumMulai, $now, $now])->getResultArray() as $s) {
+                    if ($giliran && GiliranService::cek($s, $now)) {
+                        continue;
+                    }
                     $n += self::kirim($pid, 'patroli-mulai:' . $s['id'], (int) $s['pengguna_id'], 'Patroli ' . NotifikasiService::jam($s['jam_lapor']) . ' belum dimulai',
-                        'Tekan MULAI PATROLI sekarang. Batas kirim pukul ' . NotifikasiService::jam($s['batas_kirim_at']) . '.', 'TINGGI');
+                        'Tekan MULAI PATROLI sekarang. Batas kirim pukul ' . NotifikasiService::jam($s['batas_kirim_at']) . '.' . ($giliran && (int) $s['urutan_patroli'] === 1 ? ' Pos 2 menunggu giliran Anda.' : ''), 'TINGGI');
                 }
             }
             if ($hampir > 0) { // hampir lewat batas kirim
-                foreach ($db->query("SELECT s.id, s.pengguna_id, s.jam_lapor, s.batas_kirim_at $slot AND s.batas_kirim_at - INTERVAL ? MINUTE <= ? AND s.batas_kirim_at > ?", [$pid, $hampir, $now, $now])->getResultArray() as $s) {
+                foreach ($db->query("SELECT s.*, ps.urutan_patroli $slot AND s.batas_kirim_at - INTERVAL ? MINUTE <= ? AND s.batas_kirim_at > ?", [$pid, $hampir, $now, $now])->getResultArray() as $s) {
                     $n += self::kirim($pid, 'patroli-telat:' . $s['id'], (int) $s['pengguna_id'], 'Patroli ' . NotifikasiService::jam($s['jam_lapor']) . ' hampir terlambat',
                         'Kirim laporan patroli sebelum pukul ' . NotifikasiService::jam($s['batas_kirim_at']) . ' agar tidak tercatat terlambat.', 'TINGGI');
                 }
@@ -89,12 +95,19 @@ class PengingatService
         return $n;
     }
 
-    /** Kirim sekali per kunci. */
-    private static function kirim(int $pid, string $kunci, int $uid, string $judul, string $isi, string $prioritas = 'NORMAL'): int
+    /** Catat kunci sekali; true bila baru tercatat. */
+    public static function catat(string $kunci, int $uid): bool
     {
         $db = db_connect();
         $db->query('INSERT IGNORE INTO pengingat_terkirim (kunci, pengguna_id, dibuat_at) VALUES (?, ?, ?)', [$kunci, $uid, ClockService::fmt()]);
-        if (! $db->affectedRows()) {
+
+        return $db->affectedRows() > 0;
+    }
+
+    /** Kirim sekali per kunci. */
+    public static function kirim(int $pid, string $kunci, int $uid, string $judul, string $isi, string $prioritas = 'NORMAL'): int
+    {
+        if (! self::catat($kunci, $uid)) {
             return 0;
         }
         NotifikasiService::kirim($pid, $uid, 'PENGINGAT', $judul, $isi, ['url' => '/'], $prioritas, 'ingat:' . $kunci);

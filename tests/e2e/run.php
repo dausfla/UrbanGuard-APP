@@ -417,8 +417,8 @@ $r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 
 ok($r['s'] === 422 && $r['kode'] === 'INVENTARIS_WAJIB', 'Cek inventaris pos wajib di Laporan Akhir', $r['j']);
 $r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'inventaris' => inv('POS1', ['Kursi' => ['HILANG', 1, 'x']])]], t($D0, '19:47'));
 ok($r['s'] === 422 && $r['kode'] === 'INVENTARIS_KONDISI', 'Kondisi inventaris tak dikenal ditolak', $r['j']);
-$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'inventaris' => inv('POS1', ['Keranjang paket' => ['KURANG', 4, 'kurang satu']])]], t($D0, '19:47'));
-ok($r['s'] === 422 && $r['kode'] === 'INVENTARIS_JUMLAH', 'KURANG: jumlah ada harus di bawah standar', $r['j']);
+$r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'inventaris' => inv('POS1', ['Keranjang paket' => ['KURANG', 4, '']])]], t($D0, '19:47'));
+ok($r['s'] === 422 && $r['kode'] === 'INVENTARIS_CATATAN', 'KURANG: satpam tidak mengisi jumlah (ditentukan Superadmin), cukup catatan', $r['j']);
 $r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'inventaris' => inv('POS1', ['Kipas' => ['RUSAK', 1, '']])]], t($D0, '19:47'));
 ok($r['s'] === 422 && $r['kode'] === 'INVENTARIS_CATATAN', 'Barang rusak/kurang wajib catatan', $r['j']);
 $r = api('satpam1', 'POST', 'satpam/serah-terima', ['form' => ['paket_masuk' => 5, 'paket_diambil' => 3, 'paket_sisa' => 4, 'pintu_kamar_dibukakan' => 1, 'jumlah_tamu' => 7, 'kejadian' => 'Tidak ada', 'pesan' => 'Lampu A3 mati', 'foto_rak' => foto(), 'klien_uuid' => uuid(), 'inventaris' => inv('POS1', ['Keranjang paket' => ['KURANG', 3, 'Satu dipinjam warga A2'], 'Kipas' => ['RUSAK', 1, 'Baling-baling patah']])]], t($D0, '19:48'));
@@ -439,7 +439,7 @@ $info = api('satpam2', 'GET', 'satpam/serah-terima', [], t($D0, '19:52'))['d']['
 ok($info['paket_sisa'] === 4 && $info['pesan'] === 'Lampu A3 mati' && $info['foto_rak_berkas_id'] > 0, 'Ringkasan serah terima tampil utk penerima');
 $nInv = (int) q1("SELECT COUNT(*) c FROM inventaris_pos i JOIN pos p ON p.id=i.pos_id WHERE p.kode='POS1' AND i.aktif=1")['c'];
 $kr = array_values(array_filter($info['perlengkapan'] ?? [], fn ($b) => $b['nama'] === 'Keranjang paket'))[0] ?? [];
-ok(count($info['perlengkapan'] ?? []) === $nInv && ($kr['kondisi'] ?? '') === 'KURANG' && $kr['ada'] === 3 && $kr['standar'] === 4, 'Penerima melihat hasil cek inventaris (snapshot)', $info['perlengkapan'] ?? null);
+ok(count($info['perlengkapan'] ?? []) === $nInv && ($kr['kondisi'] ?? '') === 'KURANG' && $kr['ada'] === null && $kr['standar'] === 4, 'Penerima melihat hasil cek inventaris (snapshot)', $info['perlengkapan'] ?? null);
 $nt = q1("SELECT judul, isi FROM notifikasi WHERE tipe='INVENTARIS_BERMASALAH' AND pengguna_id={$IDS['superadmin']} ORDER BY id DESC LIMIT 1");
 ok($nt && str_contains($nt['judul'], '2 tidak sesuai') && str_contains($nt['isi'], 'Kipas'), 'Superadmin dinotifikasi inventaris kurang/rusak', $nt);
 ok((int) q1("SELECT COUNT(*) c FROM notifikasi WHERE tipe='INVENTARIS_BERMASALAH' AND pengguna_id={$IDS['satpam2']}")['c'] === 0, 'Notif inventaris hanya untuk Superadmin');

@@ -203,7 +203,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Menjelang shift selesai, tombol <b>KIRIM LAPORAN AKHIR</b> muncul.</p>
 <ol><li>Isi angka <b>paket masuk, diambil, sisa</b>, <b>pintu kamar dibukakan</b>, dan ambil <b>foto rak paket</b>.</li>
 <li>Isi jumlah tamu; tulis kejadian/pesan untuk pengganti bila ada (opsional).</li>
-<li><b>Cek inventaris pos</b>: tekan <b>Semua lengkap</b> bila semua ada, atau tandai barang <b>Kurang</b> (isi jumlah yang ada) / <b>Rusak</b> dengan catatan singkat. Barang kurang/rusak langsung dilaporkan ke Superadmin.</li>
+<li><b>Cek inventaris pos</b>: tiap barang menampilkan <b>jumlahnya</b> (mis. <i>4 buah</i>, ditentukan Superadmin). Cocokkan dengan barang di pos, lalu tekan <b>Semua lengkap</b> bila semua sesuai, atau tandai <b>Kurang</b> / <b>Rusak</b> dengan catatan singkat (mis. <i>tinggal 3, 1 dipinjam</i>). Barang kurang/rusak langsung dilaporkan ke Superadmin.</li>
 <li>Tekan <b>Kirim laporan akhir</b>.</li></ol></div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-akhir.jpg" alt="Tombol laporan akhir"><figcaption>Tombol laporan akhir</figcaption></figure>
 <figure class="shot phone"><img loading="lazy" src="/assets/panduan/akhir-form.jpg" alt="Form laporan akhir"><figcaption>Form (paket &amp; foto rak)</figcaption></figure></div></div>
@@ -366,7 +366,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 
 <h3 id="su-rute">5.4 Rute patroli &amp; daftar unit</h3>
 <div class="step"><div>
-<p>Menu <b>Inventaris Pos</b> berisi daftar barang tiap pos (nama + jumlah standar). Tambah, ubah, nonaktifkan, hapus, atau geser urutannya. Daftar ini yang dicek satpam di Laporan Akhir setiap pergantian shift.</p>
+<p>Menu <b>Inventaris Pos</b> berisi daftar barang tiap pos (nama + jumlah standar). <b>Jumlah hanya diatur di sini</b>; satpam tidak mengisi angka, cukup mencocokkan. Tambah, ubah, nonaktifkan, hapus, atau geser urutannya. Daftar ini yang dicek satpam di Laporan Akhir setiap pergantian shift.</p>
 <p>Menu <b>Rute &amp; Unit</b> berisi titik foto wajib tiap pos, <b>berurutan sesuai rute jalan kaki</b>. Setiap unit (A1, B12A, dst.) adalah satu titik "tampak depan".</p>
 <ul><li><b>Geser</b> (panah naik/turun) untuk menyusun ulang urutan. Satpam akan difoto mengikuti urutan ini.</li>
 <li><b>Tambah titik</b>: pilih jenis (tampak depan unit, area, perimeter luar, swafoto), isi kode unit atau nama. Titik baru masuk di akhir rute, lalu geser ke tempatnya.</li>

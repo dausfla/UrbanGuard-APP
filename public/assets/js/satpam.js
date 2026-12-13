@@ -133,7 +133,7 @@ document.addEventListener('alpine:init', () => {
           case 'MULAI_PATROLI': { const r = await UG.api('POST', 'satpam/patroli/mulai', { json: { slot_id: d.slot_id } }); this.bukaPatroli(r); return; }
           case 'LANJUT_PATROLI': this.bukaPatroli(await UG.api('GET', 'satpam/patroli/' + d.patroli_id)); return;
           case 'TERIMA_SERAH_TERIMA': await this.bukaTerima(); return;
-          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { inv: (d.inventaris || []).map((b) => ({ ...b, kondisi: null, ada: b.jumlah, catatan: '' })), pos1: true /* paket wajib di semua pos */, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
+          case 'KIRIM_LAPORAN_AKHIR': this.akhir = { inv: (d.inventaris || []).map((b) => ({ ...b, kondisi: null, catatan: '' })), pos1: true /* paket wajib di semua pos */, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null }; this.view = 'akhir'; return;
           case 'CEK_KEHADIRAN': await this._cekRespons(); return; // tanpa jalan() bersarang
         }
       });
@@ -230,7 +230,7 @@ document.addEventListener('alpine:init', () => {
     kirimAkhir() {
       return this.jalan(async () => {
         const a = this.akhir, extra = { jumlah_tamu: a.jumlah_tamu, kejadian: a.kejadian, pesan: a.pesan, klien_uuid: this.uuidUntuk('akhir') };
-        if (a.inv.length) extra.inventaris = JSON.stringify(a.inv.map((b) => ({ id: b.id, kondisi: b.kondisi, ada: b.ada, catatan: b.catatan })));
+        if (a.inv.length) extra.inventaris = JSON.stringify(a.inv.map((b) => ({ id: b.id, kondisi: b.kondisi, catatan: b.catatan })));
         if (a.pos1) Object.assign(extra, { paket_masuk: a.paket_masuk, paket_diambil: a.paket_diambil, paket_sisa: a.paket_sisa, pintu_kamar_dibukakan: a.pintu_kamar_dibukakan });
         const f = a.pos1 ? UG.formFoto(a.rak, 'foto_rak', extra) : Object.entries(extra).reduce((x, [k, v]) => (v != null && x.append(k, v), x), new FormData());
         await UG.api('POST', 'satpam/serah-terima', { form: f }); this.selesaiUuid('akhir'); this.view = 'beranda';

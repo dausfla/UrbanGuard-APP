@@ -242,11 +242,12 @@ for (const nama of daftar) {
       await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
     }
     // --- Laporan Akhir: cek inventaris pos ---
-    await page.evaluate(() => { const d = Alpine.$data(document.body); d.akhir = { ...d.akhir, pos1: true, rak: new Blob(['x']), rakUrl: null, inv: [{ id: 1, nama: 'Keranjang paket', jumlah: 4 }, { id: 2, nama: 'Kipas', jumlah: 1 }, { id: 3, nama: 'Senter besar', jumlah: 1 }].map((b) => ({ ...b, kondisi: null, ada: b.jumlah, catatan: '' })) }; d.view = 'akhir'; }); await sleep(500);
+    await page.evaluate(() => { const d = Alpine.$data(document.body); d.akhir = { ...d.akhir, pos1: true, rak: new Blob(['x']), rakUrl: null, inv: [{ id: 1, nama: 'Keranjang paket', jumlah: 4 }, { id: 2, nama: 'Kipas', jumlah: 1 }, { id: 3, nama: 'Senter besar', jumlah: 1 }].map((b) => ({ ...b, kondisi: null, catatan: '' })) }; d.view = 'akhir'; }); await sleep(500);
     const kirimMati = () => page.evaluate(() => [...document.querySelectorAll('.sticky-bar button')].find((b) => /Kirim laporan akhir/.test(b.textContent))?.disabled);
     ok(await kirimMati() === true && await teksAda(page, 'Lengkapi cek inventaris pos'), 'laporan akhir: tombol kirim terkunci sebelum inventaris dicek');
     await page.evaluate(() => document.querySelector('section .seg[aria-label="Kondisi Kipas"]').scrollIntoView({ block: 'center' })); await sleep(300);
     await tapSel(page, 'section .seg[aria-label="Kondisi Kipas"] button.bad', 300); await page.type('input[aria-label="Catatan Kipas"]', 'Patah');
+    ok(await page.evaluate(() => [...document.querySelectorAll('[data-uji=inv-qty]')].map((e) => e.textContent).join() + (document.querySelector('output[x-text="b.ada"]') ? '+stepper' : '')) === '4 buah,1 buah,1 buah', 'laporan akhir: jumlah barang dari Superadmin tampil, satpam tidak mengisi angka');
     await tap(page, 'Sisanya lengkap'); await sleep(300); await shot(page, `${nama}-11b-akhir-inventaris`); await audit(page, 'laporan akhir inventaris');
     ok(await kirimMati() === false && await page.evaluate(() => Alpine.$data(document.body).akhir.inv.map((b) => b.kondisi).join()) === 'LENGKAP,RUSAK,LENGKAP', 'laporan akhir: Rusak + catatan, sisanya Semua lengkap → tombol kirim aktif');
     await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);

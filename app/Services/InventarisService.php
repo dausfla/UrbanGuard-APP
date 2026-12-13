@@ -51,13 +51,8 @@ class InventarisService
                 throw new BusinessException('INVENTARIS_KONDISI', 'Pilih kondisi untuk ' . $b['nama'] . '.', 422);
             }
             $catatan = trim((string) ($x['catatan'] ?? ''));
-            $ada     = $b['jumlah'];
-            if ($kondisi === 'KURANG') {
-                $ada = isset($x['ada']) && $x['ada'] !== '' ? (int) $x['ada'] : -1;
-                if ($ada < 0 || $ada >= $b['jumlah']) {
-                    throw new BusinessException('INVENTARIS_JUMLAH', 'Isi jumlah ' . $b['nama'] . ' yang ada (0–' . ($b['jumlah'] - 1) . ').', 422);
-                }
-            }
+            // Jumlah ditentukan Superadmin (standar); satpam hanya mencocokkan & memilih kondisi.
+            $ada = $kondisi === 'KURANG' ? null : $b['jumlah'];
             if ($kondisi !== 'LENGKAP' && mb_strlen($catatan) < 3) {
                 throw new BusinessException('INVENTARIS_CATATAN', 'Tulis catatan singkat untuk ' . $b['nama'] . '.', 422);
             }
@@ -74,11 +69,11 @@ class InventarisService
         return array_values(array_filter($snap ?? [], static fn ($b) => ($b['kondisi'] ?? 'LENGKAP') !== 'LENGKAP'));
     }
 
-    /** "Kipas rusak (kabel putus); Kursi kurang 1 dari 2 (patah)" */
+    /** "Kipas rusak (kabel putus); Kursi kurang dari 2 (patah)" */
     public static function teks(array $masalah): string
     {
         return implode('; ', array_map(static fn ($b) => $b['kondisi'] === 'RUSAK'
             ? $b['nama'] . ' rusak (' . $b['catatan'] . ')'
-            : $b['nama'] . ' kurang ' . ($b['standar'] - $b['ada']) . ' dari ' . $b['standar'] . ' (' . $b['catatan'] . ')', $masalah));
+            : $b['nama'] . ' kurang' . (isset($b['ada']) ? ' ' . ($b['standar'] - $b['ada']) : '') . ' dari ' . $b['standar'] . ' (' . $b['catatan'] . ')', $masalah));
     }
 }

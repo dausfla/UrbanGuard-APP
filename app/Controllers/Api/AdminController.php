@@ -44,7 +44,7 @@ class AdminController extends ApiController
                  WHERE s.proyek_id=? AND s.jam_lapor BETWEEN ? - INTERVAL 18 HOUR AND ? + INTERVAL 8 HOUR ORDER BY s.jam_lapor, p.urutan_patroli",
                 [$pid, $now, $now]
             )->getResultArray();
-            $cek = $db->query("SELECT t.id,t.cek_id,t.dikirim_at,t.batas_at,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.status='MENUNGGU' AND t.batas_at>? ORDER BY t.batas_at", [$pid, $now])->getResultArray();
+            $cek = $db->query("SELECT t.id,t.cek_id,t.dikirim_at,t.batas_at,t.push_percobaan,(t.tampil_at IS NOT NULL OR t.dibuka_at IS NOT NULL OR t.layar_at IS NOT NULL) AS sampai,u.no_hp,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.status='MENUNGGU' AND t.batas_at>? ORDER BY t.batas_at", [$pid, $now])->getResultArray();
             $antrean = [
                 'absen_di_luar_area' => $db->table('absensi')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU', 'dibatalkan_at' => null])->countAllResults(),
                 'patroli_singkat'    => $db->table('patroli')->where(['proyek_id' => $pid, 'tinjauan_status' => 'MENUNGGU', 'dibatalkan_at' => null])->countAllResults(),
@@ -72,7 +72,7 @@ class AdminController extends ApiController
             }
 
             return $this->ok(['waktu_server' => $now, 'foto' => (object) $foto, 'nilai' => ['periode' => $per, 'label' => PenilaianService::label($per), 'berakhir' => substr($pAkhir, 0, 10), 'periode_lalu_terbuka' => $lalu, 'satpam' => $nilai],
-                'pos' => array_values($pos), 'slot' => $slot, 'cek_berjalan' => $cek, 'antrean' => $antrean,
+                'pos' => array_values($pos), 'slot' => $slot, 'cek_berjalan' => $cek, 'cek_siap' => CekKehadiranService::kesiapan($pid), 'antrean' => $antrean,
                 'inbox' => $this->inbox($pid, $now), 'minggu' => $this->kehadiranMinggu($pid, $now), 'hari_ini' => $this->hariIni($pid, $now)]);
         });
     }
@@ -86,7 +86,13 @@ class AdminController extends ApiController
             $out[] = ['kunci' => 'absensi:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'absensi', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'judul' => 'absen ' . strtolower($r['jenis']) . ' di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
                 'detail' => ($r['jarak_m'] === null ? 'GPS tidak tersedia · ' : '') . substr($r['waktu_server'], 11, 5), 'waktu' => $r['waktu_server'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
         }
-        foreach ($db->query("SELECT t.id,t.pengguna_id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray() as $r) {
+        foreach ($db->query("SELECT t.id,t.pengguna_id,t.status,t.dikirim_at,t.batas_at,t.push_percobaan,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama,u.no_hp FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray() as $r) {
+            if ($r['status'] === 'TERLEWAT') {
+                $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran tidak dijawab',
+                    'detail' => 'Dikirim ' . substr($r['dikirim_at'], 11, 5) . ', notifikasi tidak terbukti sampai di HP', 'waktu' => $r['batas_at'], 'jarak_m' => null, 'berkas_id' => null, 'kode' => 'T-20'];
+
+                continue;
+            }
             $out[] = ['kunci' => 'cek:' . $r['id'], 'tipe' => 'tinjau', 'sub' => 'cek', 'id' => (int) $r['id'], 'pengguna_id' => (int) $r['pengguna_id'], 'nama' => $r['nama'], 'judul' => 'cek kehadiran di luar area' . ($r['jarak_m'] !== null ? ' (' . $r['jarak_m'] . ' m)' : ''),
                 'detail' => 'Respons ' . substr((string) $r['respons_at'], 11, 5), 'waktu' => $r['respons_at'], 'jarak_m' => $r['jarak_m'] !== null ? (int) $r['jarak_m'] : null, 'berkas_id' => $r['berkas_id'] ? (int) $r['berkas_id'] : null];
         }
@@ -228,11 +234,33 @@ class AdminController extends ApiController
         });
     }
 
+    public function cekKesiapan()
+    {
+        return $this->run(fn () => $this->ok(CekKehadiranService::kesiapan($this->proyek())));
+    }
+
+    /** Kecualikan / wajibkan lagi notifikasi HP untuk satu satpam (HP bermasalah). */
+    public function cekKecualikan(int $uid)
+    {
+        return $this->run(function () use ($uid) {
+            $db = db_connect();
+            $pid = $this->proyek();
+            $u = $db->query("SELECT u.id, u.notif_dikecualikan FROM pengguna u JOIN akses_proyek a ON a.pengguna_id=u.id AND a.proyek_id=? WHERE u.id=? AND u.peran='SATPAM' AND u.deleted_at IS NULL", [$pid, $uid])->getRowArray()
+                ?? throw new BusinessException('SATPAM', 'Satpam tidak ditemukan.', 404);
+            $baru = empty($this->in()['dikecualikan']) ? 0 : 1;
+            $db->table('pengguna')->where('id', $uid)->update(['notif_dikecualikan' => $baru]);
+            AuditService::log('NOTIF_DIKECUALIKAN', 'pengguna', $uid, ['notif_dikecualikan' => (int) $u['notif_dikecualikan']], ['notif_dikecualikan' => $baru], null, $pid);
+
+            return $this->ok(['pengguna_id' => $uid, 'dikecualikan' => (bool) $baru]);
+        });
+    }
+
     public function cekRiwayat()
     {
         return $this->run(function () {
             $in = $this->in();
             $q = "SELECT t.id, c.pemicu, t.status, t.dikirim_at, t.batas_at, t.respons_at, t.lama_respons_detik, t.jarak_m, t.di_luar_area, t.tinjauan_status, t.berkas_id,
+                        t.push_terkirim_at, t.push_percobaan, t.tampil_at, t.dibuka_at, t.layar_at,
                         t.status_petugas_saat_respons AS status_saat_respons, u.nama_lengkap AS nama, t.pengguna_id
                  FROM cek_kehadiran_target t JOIN cek_kehadiran c ON c.id=t.cek_id JOIN pengguna u ON u.id=t.pengguna_id
                  WHERE t.proyek_id=?";
@@ -393,7 +421,7 @@ class AdminController extends ApiController
                                          FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id
                                          LEFT JOIN laporan l ON l.patroli_id=pa.id LEFT JOIN slot_laporan s ON s.id=pa.slot_laporan_id
                                          WHERE pa.proyek_id=? AND pa.tinjauan_status='MENUNGGU' AND pa.dibatalkan_at IS NULL ORDER BY pa.id", [$pid])->getResultArray(),
-                'cek' => $db->query("SELECT t.id,t.pengguna_id,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
+                'cek' => $db->query("SELECT t.id,t.pengguna_id,t.status,t.dikirim_at,t.batas_at,t.push_percobaan,t.respons_at,t.jarak_m,t.berkas_id,u.nama_lengkap AS nama,u.no_hp FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.tinjauan_status='MENUNGGU' ORDER BY t.id", [$pid])->getResultArray(),
             ]);
         });
     }
@@ -422,7 +450,7 @@ class AdminController extends ApiController
                 $db->table($tabel)->where('id', $id)->update($upd);
                 $temuanId = null;
                 if ($k === 'TEMUAN') { // PRD §13.3: menjadi temuan berpoin (jenis dipilih Superadmin; bawaan sesuai jenis tinjauan)
-                    $kode = (string) ($in['kode'] ?? ['absensi' => 'T-09', 'cek' => 'T-09', 'patroli' => 'T-06'][$tipe]);
+                    $kode = (string) ($in['kode'] ?? ['absensi' => 'T-09', 'cek' => ($r['status'] ?? '') === 'TERLEWAT' ? 'T-20' : 'T-09', 'patroli' => 'T-06'][$tipe]);
                     $waktu = $r['waktu_server'] ?? $r['mulai_at'] ?? $r['respons_at'] ?? $r['dikirim_at'] ?? ClockService::fmt();
                     $temuanId = PenilaianService::catat($this->proyek(), (int) $r['pengguna_id'], $kode, $waktu, [
                         'rujukan_tipe' => $tabel, 'rujukan_id' => $id, 'jadwal_id' => isset($r['jadwal_id']) ? (int) $r['jadwal_id'] : null,

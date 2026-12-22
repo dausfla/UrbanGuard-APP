@@ -91,6 +91,7 @@ CREATE TABLE pengguna (
   password_hash    VARCHAR(255) NOT NULL,             -- password_hash(); login = username + password (semua peran)
   no_hp            VARCHAR(20)  NULL,
   foto_profil      VARCHAR(40)  NULL,                 -- nama file di writable/uploads/profil (diatur Superadmin)
+  notif_dikecualikan TINYINT(1) NOT NULL DEFAULT 0,   -- 1 = boleh absen masuk walau notifikasi HP tidak aktif
   aktif            TINYINT(1) NOT NULL DEFAULT 1,
   gagal_login      TINYINT UNSIGNED NOT NULL DEFAULT 0,
   terkunci_sampai  DATETIME NULL,                     -- 5x salah = kunci 15 menit (NFR-05)
@@ -180,6 +181,8 @@ CREATE TABLE push_subscription (
   auth          VARCHAR(255) NOT NULL,
   aktif         TINYINT(1) NOT NULL DEFAULT 1,
   gagal_berturut TINYINT UNSIGNED NOT NULL DEFAULT 0, -- nonaktifkan bila 404/410
+  mati_at       DATETIME NULL,                        -- endpoint mati permanen: HP harus membuat langganan baru
+  terakhir_tampil_at DATETIME NULL,                   -- bukti terakhir notifikasi tampil di HP ini
   dibuat_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_push_endpoint (endpoint_hash),
@@ -703,7 +706,12 @@ CREATE TABLE cek_kehadiran_target (
   jarak_m          INT UNSIGNED NULL,
   di_luar_area     TINYINT(1) NOT NULL DEFAULT 0,
   tinjauan_status  ENUM('TIDAK_PERLU','MENUNGGU','DITERIMA','DIJADIKAN_TEMUAN') NOT NULL DEFAULT 'TIDAK_PERLU',
-  push_terkirim_at DATETIME NULL,
+  push_terkirim_at DATETIME NULL,                     -- diterima server push (Google/Apple), BELUM tentu sampai di HP
+  push_antre_at    DATETIME NULL,                     -- terakhir kali push diantrekan (jeda kirim ulang)
+  push_percobaan   SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  tampil_at        DATETIME NULL,                     -- bukti: notifikasi tampil di HP (laporan service worker)
+  dibuka_at        DATETIME NULL,                     -- bukti: notifikasi ditekan
+  layar_at         DATETIME NULL,                     -- bukti: layar cek kehadiran tampil di aplikasi
   klien_uuid       CHAR(36) NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_cekt (cek_id, pengguna_id),

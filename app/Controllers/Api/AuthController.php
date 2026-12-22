@@ -54,4 +54,15 @@ class AuthController extends ApiController
     {
         return $this->run(fn () => $this->ok(['pengguna' => AuthService::publik(Ctx::$user), 'proyek_id' => Ctx::$proyekId, 'vapid_public' => PushService::kunciPublik() ?: null]));
     }
+
+    /** Bukti notifikasi dari service worker. Selalu 200 agar tidak membocorkan token mana yang sah. */
+    public function pushBukti()
+    {
+        return $this->run(function () {
+            $in = $this->in();
+            PushService::catatBukti((string) ($in['t'] ?? ''), (string) ($in['j'] ?? ''));
+
+            return $this->ok(['ok' => true]);
+        });
+    }
 }

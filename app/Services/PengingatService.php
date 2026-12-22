@@ -83,11 +83,15 @@ class PengingatService
             }
 
             // 4) CEK KEHADIRAN: separuh waktu respons lewat, belum swafoto
-            foreach ($db->query("SELECT t.id, t.pengguna_id, t.batas_at FROM cek_kehadiran_target t WHERE t.proyek_id=? AND t.status='MENUNGGU' AND t.batas_at > ?
+            foreach ($db->query("SELECT t.*, u.nama_lengkap, u.no_hp FROM cek_kehadiran_target t JOIN pengguna u ON u.id=t.pengguna_id WHERE t.proyek_id=? AND t.status='MENUNGGU' AND t.batas_at > ?
                                  AND t.dikirim_at + INTERVAL (TIMESTAMPDIFF(SECOND, t.dikirim_at, t.batas_at) / 2) SECOND <= ?", [$pid, $now, $now])->getResultArray() as $t) {
                 $sisa = max(1, (int) ceil(ClockService::diffSeconds($t['batas_at'], $now) / 60));
                 $n += self::kirim($pid, 'cek:' . $t['id'], (int) $t['pengguna_id'], 'Cek kehadiran: sisa ' . $sisa . ' menit',
-                    'Buka aplikasi dan ambil swafoto sebelum pukul ' . NotifikasiService::jam($t['batas_at']) . '.', 'TINGGI');
+                    'Buka aplikasi dan ambil swafoto sebelum pukul ' . NotifikasiService::jam($t['batas_at']) . '.', 'TINGGI', ['cek_target' => (int) $t['id']]);
+                if (! CekKehadiranService::terbuktiSampai($t) && self::catat('cek-telepon:' . $t['id'], (int) $t['pengguna_id'])) {
+                    NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'CEK_BELUM_SAMPAI', 'Telepon ' . $t['nama_lengkap'],
+                        'Notifikasi cek kehadiran belum terbukti sampai di HP-nya. Sisa ' . $sisa . ' menit.' . ($t['no_hp'] ? ' Nomor: ' . $t['no_hp'] . '.' : ''), ['url' => '/admin#cek'], 'TINGGI', 'cek-telepon:' . $t['id']);
+                }
             }
         }
         $db->query('DELETE FROM pengingat_terkirim WHERE dibuat_at < ? - INTERVAL 14 DAY', [$now]);
@@ -105,12 +109,12 @@ class PengingatService
     }
 
     /** Kirim sekali per kunci. */
-    public static function kirim(int $pid, string $kunci, int $uid, string $judul, string $isi, string $prioritas = 'NORMAL'): int
+    public static function kirim(int $pid, string $kunci, int $uid, string $judul, string $isi, string $prioritas = 'NORMAL', array $data = []): int
     {
         if (! self::catat($kunci, $uid)) {
             return 0;
         }
-        NotifikasiService::kirim($pid, $uid, 'PENGINGAT', $judul, $isi, ['url' => '/'], $prioritas, 'ingat:' . $kunci);
+        NotifikasiService::kirim($pid, $uid, 'PENGINGAT', $judul, $isi, ['url' => '/'] + $data, $prioritas, 'ingat:' . $kunci);
 
         return 1;
     }

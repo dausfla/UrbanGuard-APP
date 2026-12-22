@@ -59,7 +59,7 @@
         <button class="a2-ic" @click="buka('dashboard')" aria-label="Perlu tindakan" title="Perlu tindakan"><svg class="i"><use href="#i-bell"/></svg><span class="dot" x-show="inboxAktif.length>0"></span></button>
         <button class="a2-ic" @click="muatTab()" aria-label="Muat ulang" title="Muat ulang" :class="memuat?'putar':''"><svg class="i"><use href="#i-refresh"/></svg></button>
         <button class="a2-ic" @click="UG.ui.tema.putar(); tema = UG.ui.tema.label()" :aria-label="'Tampilan: '+tema" :title="'Tampilan: '+tema"><svg class="i"><use :href="tema && (UG.ui.tema.mode==='auto' ? '#i-clock' : (document.documentElement.dataset.theme==='dark'?'#i-moon':'#i-sun'))"/></svg></button>
-        <button class="btn btn-primary a2-cta" @click="cekManual()" title="Picu cek kehadiran"><svg class="i"><use href="#i-pin"/></svg><span>Picu cek kehadiran</span></button>
+        <button class="btn btn-primary a2-cta" :disabled="cekTerkunci" @click="cekManual()" :title="cekTerkunci ? 'Semua petugas sedang patroli atau dicek' : 'Picu cek kehadiran'"><svg class="i"><use href="#i-pin"/></svg><span>Picu cek kehadiran</span></button>
         <button class="a2-ic a2-akun" @click="menu=true" aria-label="Akun & menu"><span class="a2-akun-av" x-data="ava" x-effect="set(user.id, user.foto, user.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span></button>
       </div>
     </header>
@@ -108,6 +108,7 @@
           <section class="card a2-card a2-duty" aria-label="Bertugas sekarang">
             <div class="a2-h"><h2>Bertugas sekarang</h2><div class="r"><span class="sub" x-text="bertugas+' petugas'"></span></div></div>
             <div class="stack-s">
+              <template x-for="k in (d.cek_berjalan||[])" :key="k.id"><div class="banner" :class="+k.sampai?'info':'bad'"><svg class="i"><use href="#i-pin"/></svg><div class="grow"><b x-text="'Cek '+k.nama+' s.d. '+jamHM(k.batas_at)"></b><div class="xs" x-text="+k.sampai ? 'Notifikasi sampai di HP, menunggu swafoto.' : 'Notifikasi belum terbukti sampai. Telepon bila perlu.'"></div></div><a class="btn btn-sm" x-show="!+k.sampai && k.no_hp" :href="'tel:'+k.no_hp">Telepon</a></div></template>
               <template x-for="p in d.pos" :key="p.kode"><div class="stack-s">
                 <template x-for="o in p.petugas" :key="o.jadwal_id"><div class="a2-person klik" role="button" tabindex="0" @click="bukaDetailAbsen(o.jadwal_id)" @keydown.enter="bukaDetailAbsen(o.jadwal_id)" :title="'Detail absensi '+o.nama">
                   <span class="a2-av" x-data="ava" x-effect="set(o.pengguna_id, fp(o.pengguna_id), o.nama)"><img x-show="src" :src="src" alt=""><span x-show="!src" x-text="ini"></span></span>
@@ -322,15 +323,27 @@
               <div class="sm" x-show="+r.tertunda && !+r.terlalu_singkat" x-text="'Laporan tanpa sinyal: dibuat '+jamHM(r.dikirim_at)+' di HP, diterima server '+jamHM(r.diterima_server_at)+' (batas kirim '+jamHM(r.batas_kirim_at)+'). Pastikan memang tidak ada sinyal.'"></div>
               <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" @click="bukaTinjau(antreTj, {sub:'patroli', id:r.id}, 'tinjauan')">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('patroli',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('patroli',r.id,'TEMUAN',+r.terlalu_singkat?null:'T-05')">Jadikan temuan</button></div></div></div></template></div>
         <div class="stack" x-show="tj && tj.cek.length"><h2>Cek kehadiran di luar area <span class="pill warn" x-text="tj?.cek.length"></span></h2>
-          <template x-for="r in (tj?.cek||[])" :key="r.id"><div class="card row top"><img width="72" height="72" style="border-radius:12px;object-fit:cover;cursor:zoom-in" alt="Lihat foto" x-init="foto(r.berkas_id,$el)" @click="bukaTinjau(antreTj, {sub:'cek', id:r.id}, 'tinjauan')">
-            <div class="grow"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="r.respons_at"></div><div class="sm" x-text="r.jarak_m!=null?(r.jarak_m+' m'):'GPS tidak tersedia'"></div>
-              <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" @click="bukaTinjau(antreTj, {sub:'cek', id:r.id}, 'tinjauan')">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('cek',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('cek',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
+          <template x-for="r in (tj?.cek||[])" :key="r.id"><div class="card row top"><img x-show="r.berkas_id" width="72" height="72" style="border-radius:12px;object-fit:cover;cursor:zoom-in" alt="Lihat foto" x-init="r.berkas_id && foto(r.berkas_id,$el)" @click="bukaTinjau(antreTj, {sub:'cek', id:r.id}, 'tinjauan')">
+            <div class="grow"><div class="b" x-text="r.nama"></div><div class="xs muted" x-text="r.respons_at||r.batas_at"></div><div class="sm" x-text="r.status==='TERLEWAT' ? 'Tidak dijawab. Notifikasi dikirim '+r.push_percobaan+'×, tidak terbukti sampai di HP' : (r.jarak_m!=null?(r.jarak_m+' m'):'GPS tidak tersedia')"></div>
+              <div class="row wrap" style="margin-top:8px"><button class="btn btn-sm" x-show="r.berkas_id" @click="bukaTinjau(antreTj, {sub:'cek', id:r.id}, 'tinjauan')">Lihat foto</button><button class="btn btn-sm btn-ok" @click="putus('cek',r.id,'TERIMA')">Terima</button><button class="btn btn-sm" @click="putus('cek',r.id,'TEMUAN')">Jadikan temuan</button></div></div></div></template></div>
         <div class="xs muted">"Jadikan temuan" langsung mencatat temuan berpoin (absen/cek di luar area: T-09 −5; patroli terlalu singkat: T-06 −5; laporan tertunda yang ternyata terlambat: T-05 −2) dan satpam diberi tahu. Satpam boleh klarifikasi 3 hari; keputusan akhir di menu <a href="#" @click.prevent="buka('penilaian')">Penilaian Kinerja</a>.</div>
       </section>
 
       <!-- ===== CEK KEHADIRAN ===== -->
       <section x-show="tab==='cek'" class="stack">
-        <div><button class="btn btn-bad" @click="cekManual()"><svg class="i"><use href="#i-pin"/></svg>Picu cek kehadiran untuk semua petugas bertugas</button></div>
+        <div class="stack-s"><div><button class="btn btn-bad" :disabled="cekTerkunci" @click="cekManual()"><svg class="i"><use href="#i-pin"/></svg>Picu cek kehadiran untuk petugas yang bisa dicek</button></div>
+          <div class="xs muted">Petugas yang sedang patroli atau masih dicek dilewati otomatis. Cek acak untuk mereka ditunda sampai selesai.</div></div>
+        <!-- kesiapan petugas & notifikasi HP -->
+        <div class="card stack" data-uji="kesiapan"><div class="card-title" style="margin:0"><svg class="i"><use href="#i-bell"/></svg>Kesiapan petugas</div>
+          <div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Satpam</th><th>Cek kehadiran</th><th>Notifikasi HP</th><th>Terakhir tampil di HP</th><th></th></tr></thead><tbody>
+            <template x-for="x in ck.siap" :key="x.pengguna_id"><tr>
+              <td data-l="Satpam"><b x-text="x.nama"></b></td>
+              <td data-l="Cek kehadiran"><span class="pill" :class="x.bisa_dicek?'ok':(x.sibuk?'info':'')" x-text="ketCek(x)"></span></td>
+              <td data-l="Notifikasi HP"><span class="pill" :class="x.notif_aktif?'ok':(x.dikecualikan?'warn':'bad')" x-text="x.notif_aktif?'Aktif':(x.dikecualikan?'Mati (dikecualikan)':'Mati')"></span></td>
+              <td data-l="Terakhir tampil" class="mono" x-text="x.terakhir_tampil_at ? x.terakhir_tampil_at.substring(0,16) : '—'"></td>
+              <td class="act"><button class="btn btn-sm" @click="kecualikan(x)" x-text="x.dikecualikan?'Wajibkan lagi':'Kecualikan'"></button></td></tr></template></tbody></table></div>
+          <div class="xs muted">Notifikasi HP wajib aktif sebelum absen masuk. <b>Kecualikan</b> hanya untuk HP yang bermasalah.</div>
+        </div>
         <!-- FR-55 statistik per satpam -->
         <div class="card stack">
           <div class="row wrap between"><div class="card-title" style="margin:0"><svg class="i"><use href="#i-award"/></svg>Statistik per satpam</div>
@@ -354,12 +367,13 @@
           <div class="xs muted">% respons dihitung dari cek yang sudah selesai (direspons + terlewat). Cek yang masih berjalan tidak dihitung.</div>
         </div>
         <div class="row between"><b x-text="'Riwayat cek'+(ck.pengguna_id ? ' · '+((ck.stat?.satpam||[]).find(x=>x.pengguna_id===+ck.pengguna_id)?.nama||'') : '')"></b><span class="xs muted" x-text="cekRiwayat.length+' baris'"></span></div>
-        <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Petugas</th><th>Pemicu</th><th>Dikirim</th><th>Status</th><th>Respons</th><th>Jarak</th><th>Saat respons</th><th>Foto</th></tr></thead><tbody>
+        <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Petugas</th><th>Pemicu</th><th>Dikirim</th><th>Status</th><th>Notifikasi</th><th>Respons</th><th>Jarak</th><th>Saat respons</th><th>Foto</th></tr></thead><tbody>
           <template x-for="c in cekRiwayat" :key="c.id"><tr><td data-l="Petugas" x-text="c.nama"></td><td data-l="Pemicu" x-text="c.pemicu"></td><td data-l="Dikirim" class="mono" x-text="c.dikirim_at"></td>
             <td data-l="Status"><span class="pill" :class="{DIRESPONS:'ok',TERLEWAT:'bad',MENUNGGU:'warn'}[c.status]" x-text="c.status"></span></td>
+            <td data-l="Notifikasi" class="sm" x-text="jejakCek(c)"></td>
             <td data-l="Respons" x-text="c.lama_respons_detik!=null?c.lama_respons_detik+' dtk':'—'"></td><td data-l="Jarak" x-text="c.jarak_m!=null?c.jarak_m+' m':'—'"></td><td data-l="Saat respons" x-text="c.status_saat_respons||'—'"></td>
             <td data-l="Foto"><img x-show="c.berkas_id" width="44" height="44" style="object-fit:cover;border-radius:8px;cursor:zoom-in" alt="" x-init="c.berkas_id && foto(c.berkas_id,$el)" @click="besar($el.src,c.nama)"></td></tr></template>
-          <tr x-show="!cekRiwayat.length"><td colspan="8" class="muted">Belum ada cek kehadiran.</td></tr></tbody></table></div></div>
+          <tr x-show="!cekRiwayat.length"><td colspan="9" class="muted">Belum ada cek kehadiran.</td></tr></tbody></table></div></div>
         <div class="xs muted">Jam cek acak dibangkitkan sistem saat petugas absen masuk (maks. 2×/shift) dan tidak terlihat oleh satpam.</div>
       </section>
 

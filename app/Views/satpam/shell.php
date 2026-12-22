@@ -70,6 +70,15 @@
       <!-- cek kehadiran (menimpa semua) -->
       <template x-if="b && b.cek_kehadiran"><button class="btn-giant gb-bad" :disabled="busy" @click="cekRespons()"><span class="row"><svg class="i" style="width:28px;height:28px"><use href="#i-pin"/></svg><span>CEK KEHADIRAN – AMBIL SWAFOTO</span></span><span class="sub">Swafoto sekarang, sebelum waktu habis</span></button></template>
 
+      <!-- notifikasi HP belum aktif: wajib sebelum absen masuk -->
+      <section class="card stack-s" x-show="notifMati" role="alert" data-uji="notif-mati">
+        <div class="row"><svg class="i t-bad"><use href="#i-bell"/></svg><div class="grow"><b>Notifikasi HP belum aktif</b><div class="xs muted" x-text="b?.notif_hp?.wajib && !b?.status_diri ? 'Wajib aktif sebelum absen masuk.' : 'Cek kehadiran tidak akan berbunyi di HP ini.'"></div></div></div>
+        <button class="btn btn-primary btn-block" x-show="push==='default' || push==='granted'" :disabled="busy" @click="aktifkanPush()">Aktifkan notifikasi</button>
+        <div class="sm" x-show="push==='denied'">Notifikasi diblokir. Izinkan lewat ikon gembok di samping alamat, lalu muat ulang.</div>
+        <div class="sm" x-show="push==='unsupported'" x-text="UG.push.saran()"></div>
+        <div class="xs muted">Tetap tidak bisa? Hubungi Superadmin.</div>
+      </section>
+
       <!-- SEKARANG: hanya tugas yang bisa dikerjakan saat ini -->
       <section class="card sb-now" x-show="b && (b.tugas||[]).length" aria-live="polite">
         <template x-if="tugasAktifSemua.length"><div class="stack">
@@ -150,6 +159,7 @@
         <button class="set-row" @click="UG.ui.tema.putar()"><svg class="i"><use href="#i-moon"/></svg><span class="grow"><b>Tampilan</b><div class="xs muted" x-text="UG.ui.tema.label()"></div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
         <button class="set-row" @click="bunyi=!bunyi;UG.ui.bunyi.aktif=bunyi;bunyi&&UG.ui.bunyi.peringatan('izin')" role="switch" :aria-checked="bunyi"><svg class="i"><use href="#i-vol"/></svg><span class="grow"><b>Suara & getar peringatan</b><div class="xs muted">Saat ada cek kehadiran</div></span><span class="sw" :class="bunyi?'on':''"></span></button>
         <button class="set-row" x-show="push==='default'" @click="aktifkanPush()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Aktifkan notifikasi</b><div class="xs muted">Agar peringatan masuk walau aplikasi tertutup</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
+        <button class="set-row" x-show="push==='granted' && b?.notif_hp?.aktif" :disabled="tes==='tunggu'" @click="tesNotif()"><svg class="i"><use href="#i-bell"/></svg><span class="grow"><b>Tes notifikasi</b><div class="xs" :class="{ok:'t-ok',gagal:'t-bad'}[tes]||'muted'" x-text="{tunggu:'Menunggu notifikasi tampil di HP ini…',ok:'Berhasil. Notifikasi tampil di HP ini.',gagal:'Belum tampil. Matikan mode hemat baterai untuk Chrome, periksa internet, lalu coba lagi.'}[tes]||'Pastikan cek kehadiran berbunyi di HP ini'"></div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>
         <div class="set-row" x-show="push==='denied'"><svg class="i t-bad"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi diblokir</b><div class="xs muted">Izinkan lewat ikon gembok di samping alamat, lalu muat ulang.</div></span></div>
         <div class="set-row" x-show="push==='unsupported'"><svg class="i t-warn"><use href="#i-bell"/></svg><span class="grow"><b>Notifikasi belum bisa di peramban ini</b><div class="xs muted" x-text="UG.push.saran()"></div></span></div>
         <button class="set-row" x-show="installEvt" @click="pasang()"><svg class="i"><use href="#i-download"/></svg><span class="grow"><b>Pasang di layar utama</b><div class="xs muted">Buka seperti aplikasi biasa</div></span><svg class="i faint"><use href="#i-chev-r"/></svg></button>

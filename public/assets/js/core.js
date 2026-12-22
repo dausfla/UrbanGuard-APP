@@ -149,11 +149,20 @@
       if (!vapid) throw { pesan: 'Notifikasi push sedang tidak tersedia. Hubungi Superadmin.' };
       const izin = await Notification.requestPermission();
       if (izin !== 'granted') throw { pesan: 'Izin notifikasi ditolak. Aktifkan lewat pengaturan Chrome.' };
+      await UG.push.daftar(vapid, subscribeUrl);
+    },
+    /** Pastikan HP ini punya langganan yang hidup & tercatat di server; yang mati atau berkunci lama diganti baru. */
+    async daftar(vapid, subscribeUrl) {
       const reg = await navigator.serviceWorker.ready;
       const pad = '='.repeat((4 - (vapid.length % 4)) % 4); const raw = atob((vapid + pad).replace(/-/g, '+').replace(/_/g, '/'));
       const key = Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
-      await UG.api('POST', subscribeUrl, { json: { subscription: sub.toJSON() } });
+      const baru = () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const kirim = (s) => UG.api('POST', subscribeUrl, { json: { subscription: s.toJSON() } });
+      let sub = await reg.pushManager.getSubscription();
+      const kunci = sub?.options?.applicationServerKey;
+      if (kunci && String(new Uint8Array(kunci)) !== String(key)) { await sub.unsubscribe(); sub = null; }
+      sub ||= await baru();
+      if ((await kirim(sub))?.perbarui) { await sub.unsubscribe(); await kirim(await baru()); }
     },
   };
 

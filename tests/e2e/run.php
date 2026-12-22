@@ -143,6 +143,8 @@ $antes = (int) q1('SELECT COUNT(*) c FROM percobaan_login')['c'];
 http('POST', 'auth/login', ['json' => ['username' => 'tidak.ada', 'password' => 'salahsalah']]);
 if ((int) q1('SELECT COUNT(*) c FROM percobaan_login')['c'] !== $antes + 1) { fwrite(STDERR, "ABORT: server TIDAK memakai urbanguard_test. Uji dihentikan agar DB asli aman.\n"); exit(2); }
 
+$db->query("UPDATE pengaturan SET nilai='0' WHERE kunci='notifikasi.wajib_absen'"); // aturan ini diuji di bagian tersendiri
+
 section('AUTH — login, lockout, device lock (FR-01..04, TC-14)');
 $r = lg('satpam1', t($D0, '06:00'), 'passwordsalah');
 ok($r['s'] === 401 && $r['kode'] === 'KREDENSIAL_SALAH', 'Password salah ditolak 401');
@@ -491,6 +493,7 @@ ok(beranda('satpam2', t($D0, '21:16'))['cek_kehadiran'] === null, 'Overlay hilan
 $r = api('satpam2', 'POST', "satpam/cek-kehadiran/$tid/respons", ['form' => NEAR + ['foto' => foto()]], t($D0, '21:16'));
 ok($r['s'] === 409, 'Respons ganda ditolak');
 $tid3 = beranda('satpam3', t($D0, '21:12'))['cek_kehadiran']['target_id'];
+api('satpam3', 'POST', "satpam/cek-kehadiran/$tid3/tampil", ['json' => []], t($D0, '21:12')); // bukti layar cek tampil -> T-20 otomatis
 $r = api('satpam3', 'POST', "satpam/cek-kehadiran/$tid3/respons", ['form' => NEAR + ['foto' => foto()]], t($D0, '21:21'));
 ok($r['s'] === 410, 'Respons setelah 10 menit ditolak (410)');
 ok(api('satpam3', 'POST', 'satpam/kendala', ['json' => ['jenis' => 'HP_MATI', 'narasi' => 'HP kehabisan baterai tadi']], t($D0, '21:22'))['s'] === 201, 'Setelah batas lewat, gerbang lepas; Lapor Kendala tercatat');
@@ -880,7 +883,7 @@ lg('satpam4', $T);
 ok($lamp && api('satpam4', 'GET', "berkas/$lamp", [], $T)['s'] === 200 && api('satpam3', 'GET', "berkas/$lamp", [], $T)['s'] === 403, 'Satpam bisa melihat bukti temuannya sendiri, satpam lain tidak');
 ok(api('satpam4', 'GET', 'admin/penilaian', [], $T)['s'] === 403, 'Satpam tidak bisa membuka rekap penilaian semua orang');
 // tinjauan → temuan
-$cekLuar = q1("SELECT id, pengguna_id FROM cek_kehadiran_target WHERE tinjauan_status='MENUNGGU' ORDER BY id LIMIT 1");
+$cekLuar = q1("SELECT id, pengguna_id FROM cek_kehadiran_target WHERE tinjauan_status='MENUNGGU' AND status='DIRESPONS' ORDER BY id LIMIT 1");
 $r = api('superadmin', 'POST', "admin/tinjauan/cek/{$cekLuar['id']}", ['json' => ['keputusan' => 'TEMUAN']], $T); // catatan opsional
 ok($r['s'] === 200 && $r['d']['temuan_id'] && q1("SELECT kode,poin_efektif FROM temuan WHERE id={$r['d']['temuan_id']}") === ['kode' => 'T-09', 'poin_efektif' => '5.00'], '"Jadikan temuan" dari antrean = temuan T-09 −5 berpoin', $r['j']);
 $t09 = $r['d']['temuan_id'];
@@ -1247,6 +1250,96 @@ $db->query("UPDATE pengaturan SET nilai='0' WHERE kunci='patroli.giliran_aktif'"
 $aOff = aksi(beranda('satpam3', t($DY, '20:05')), 'MULAI_PATROLI');
 ok($m1['s'] === 201 && $aOn['aktif'] === false && $aOff['aktif'] === true, 'Pengaturan patroli.giliran_aktif = 0: aturan giliran mati', [$aOn, $aOff]);
 $db->query("UPDATE pengaturan SET nilai='1' WHERE kunci='patroli.giliran_aktif'");
+
+// ===================================================================
+section('CEK KEHADIRAN: TIDAK BENTROK PATROLI + BUKTI NOTIFIKASI');
+// $S1 (Pos 1) & $S3 (Pos 2) bertugas pada $DY; semua patroli & cek lama ditutup dulu
+$bersih = static function () use ($db) {
+    $db->query("UPDATE patroli SET status='SELESAI' WHERE status='BERJALAN'");
+    $db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE status IN ('DIJADWALKAN','AKTIF')");
+    $db->query("UPDATE cek_kehadiran_target SET status='DIRESPONS' WHERE status='MENUNGGU'");
+};
+$bersih();
+foreach (['satpam1', 'satpam3', 'superadmin'] as $u) lg($u, t($DY, '16:00'));
+$sl = (int) q1("SELECT s.id FROM slot_laporan s WHERE s.jadwal_id=$jy1 AND NOT EXISTS (SELECT 1 FROM patroli p WHERE p.slot_laporan_id=s.id) ORDER BY s.jam_lapor LIMIT 1")['id'];
+$db->query("INSERT INTO patroli (proyek_id,slot_laporan_id,jadwal_id,pengguna_id,pos_id,status,mulai_at,batas_selesai_at) VALUES (1,$sl,$jy1,$S1,$posZ,'BERJALAN','$DY 16:00:00','$DY 16:30:00')");
+$pt = $db->insert_id;
+$db->query("UPDATE pengguna SET no_hp='081200000003' WHERE id=$S3");
+$picu = static fn (string $jam) => api('superadmin', 'POST', 'admin/cek-kehadiran', ['json' => []], t($DY, $jam));
+$c1 = $picu('16:05');
+ok($c1['s'] === 201 && $c1['d']['target'] === 1 && array_column($c1['d']['dilewati'], 'pengguna_id') == [$S1] && $c1['d']['dilewati'][0]['kode'] === 'PATROLI', 'Picu manual: yang sedang patroli dilewati, rekannya tetap dicek', $c1['j']);
+$c2 = $picu('16:06');
+ok($c2['s'] === 409 && $c2['kode'] === 'SEMUA_SIBUK' && str_contains($c2['j']['pesan'], 'sedang patroli') && str_contains($c2['j']['pesan'], 'masih berjalan'), 'Semua sibuk (patroli / dicek): picu ditolak dengan alasan', $c2['j']);
+$ks = array_column(api('superadmin', 'GET', 'admin/cek-kehadiran/kesiapan', [], t($DY, '16:06'))['d'], null, 'pengguna_id');
+ok($ks[$S1]['sibuk']['kode'] === 'PATROLI' && $ks[$S3]['sibuk']['kode'] === 'CEK_BERJALAN' && !$ks[$S1]['bisa_dicek'], 'Panel kesiapan: alasan tiap petugas', $ks);
+ok(api('satpam3', 'POST', 'satpam/patroli/mulai', ['json' => ['slot_id' => 1]], t($DY, '16:06'))['s'] === 423, 'Sebaliknya: patroli tidak bisa dimulai saat sedang dicek');
+// cek acak ditunda selama patroli, dipicu setelah selesai
+$db->query("INSERT INTO cek_kehadiran (proyek_id,pemicu,jadwal_id,status,waktu_dijadwalkan) VALUES (1,'ACAK',$jy1,'DIJADWALKAN','$DY 16:07:00')"); $ca = $db->insert_id;
+$tk = tick(t($DY, '16:08'));
+ok(($tk['cek']['ditunda'] ?? 0) === 1 && q1("SELECT status FROM cek_kehadiran WHERE id=$ca")['status'] === 'DIJADWALKAN', 'Cek acak saat patroli ditunda, bukan dibatalkan', $tk);
+$db->query("UPDATE patroli SET status='SELESAI' WHERE id=$pt");
+$tk = tick(t($DY, '16:09'));
+$ta = q1("SELECT * FROM cek_kehadiran_target WHERE cek_id=$ca");
+ok(($tk['cek']['dipicu'] ?? 0) === 1 && $ta && (int) $ta['pengguna_id'] === $S1, 'Patroli selesai: cek acak yang tertunda langsung dipicu', $tk);
+// push diulang tanpa menumpuk; berhenti setelah terbukti
+$jn = static fn () => (int) q1("SELECT COUNT(*) c FROM notifikasi WHERE kunci_ganti='cek:$ca'")['c'];
+$tk = tick(t($DY, '16:10'));
+ok(($tk['cek']['dikirim_ulang'] ?? 0) === 2 && $jn() === 1, 'Belum terbukti sampai: push diulang tiap menit, daftar notifikasi tidak menumpuk', $tk);
+api('satpam3', 'POST', "satpam/cek-kehadiran/{$ta['id']}/tampil", ['json' => []], t($DY, '16:10'));
+ok(q1("SELECT layar_at l FROM cek_kehadiran_target WHERE id={$ta['id']}")['l'] === null, 'Bukti layar tidak bisa dikirim atas nama satpam lain');
+api('satpam1', 'POST', "satpam/cek-kehadiran/{$ta['id']}/tampil", ['json' => []], t($DY, '16:10'));
+$tk = tick(t($DY, '16:11'));
+ok(($tk['cek']['dikirim_ulang'] ?? 0) === 1, 'Layar cek tampil di HP = terbukti sampai, kirim ulang berhenti', $tk);
+tick(t($DY, '16:12'));
+ok(str_contains(q1("SELECT isi FROM notifikasi WHERE tipe='CEK_BELUM_SAMPAI' ORDER BY id DESC LIMIT 1")['isi'] ?? '', '081200000003'), 'Separuh waktu tanpa bukti: Superadmin diminta menelepon');
+// terlewat: dengan bukti -> T-20 berjejak; tanpa bukti -> tinjauan
+$t3 = (int) q1("SELECT id FROM cek_kehadiran_target WHERE cek_id={$c1['d']['id']}")['id'];
+tick(t($DY, '16:25'));
+$n1 = q1("SELECT narasi FROM temuan WHERE dedupe_key='T-20:cek:{$ta['id']}'");
+ok($n1 && str_contains($n1['narasi'], 'layar cek tampil 16.10'), 'Terlewat DENGAN bukti: T-20 otomatis, narasi memuat jejak', $n1);
+ok(!q1("SELECT 1 FROM temuan WHERE dedupe_key='T-20:cek:$t3'") && q1("SELECT tinjauan_status s FROM cek_kehadiran_target WHERE id=$t3")['s'] === 'MENUNGGU', 'Terlewat TANPA bukti: tidak ada temuan otomatis, masuk Tinjauan');
+$ib = array_values(array_filter(api('superadmin', 'GET', 'admin/dashboard', [], t($DY, '16:26'))['d']['inbox'], fn ($x) => $x['kunci'] === "cek:$t3"));
+ok(($ib[0]['kode'] ?? '') === 'T-20' && str_contains($ib[0]['detail'], 'tidak terbukti'), 'Kotak masuk admin menjelaskan sebabnya', $ib);
+$r = api('superadmin', 'POST', "admin/tinjauan/cek/$t3", ['json' => ['keputusan' => 'TEMUAN']], t($DY, '16:26'));
+ok($r['s'] === 200 && q1("SELECT kode FROM temuan WHERE id=" . (int) $r['d']['temuan_id'])['kode'] === 'T-20', '"Jadikan temuan" untuk cek terlewat = T-20', $r['j']);
+// patroli dibiarkan terbuka lewat batas tidak menghindarkan cek
+$db->query("UPDATE patroli SET status='BERJALAN', batas_selesai_at='$DY 16:30:00' WHERE id=$pt");
+$c3 = $picu('16:31');
+ok($c3['s'] === 201 && $c3['d']['target'] === 2, 'Patroli lewat batas 30 menit: boleh dicek lagi', $c3['j']);
+$bersih();
+
+section('NOTIFIKASI HP WAJIB SEBELUM ABSEN MASUK');
+$siapPush = (bool) (api('satpam1', 'GET', 'auth/me', [], t($DY, '16:40'))['d']['vapid_public'] ?? null);
+if (!$siapPush) { echo "  (dilewati: VAPID belum diisi di .env)\n"; }
+else {
+    $db->query("UPDATE pengaturan SET nilai='1' WHERE kunci='notifikasi.wajib_absen'");
+    $db->query("UPDATE push_subscription SET aktif=0");
+    $u = 'satpam1'; $now = t($DY, '16:40');
+    ok(beranda($u, $now)['notif_hp'] === ['tersedia' => true, 'aktif' => false, 'dikecualikan' => false, 'wajib' => true], 'Beranda memberi tahu notifikasi wajib & belum aktif');
+    $masuk = static fn () => api($u, 'POST', 'satpam/absen/masuk', ['form' => NEAR + ['jadwal_id' => 0, 'foto' => foto(), 'klien_uuid' => uuid()]], $now)['kode'];
+    ok($masuk() === 'NOTIFIKASI_WAJIB', 'Absen masuk ditolak bila notifikasi HP mati');
+    $kc = api('superadmin', 'PUT', "admin/cek-kehadiran/kesiapan/$S1", ['json' => ['dikecualikan' => true]], $now);
+    ok($kc['s'] === 200 && $masuk() === 'JADWAL_TIDAK_ADA', 'Dikecualikan Superadmin: gerbang notifikasi terbuka', $kc['j']);
+    api('superadmin', 'PUT', "admin/cek-kehadiran/kesiapan/$S1", ['json' => ['dikecualikan' => false]], $now);
+    $ep = 'https://127.0.0.1:9/push/' . uuid();
+    $sb = ['json' => ['subscription' => ['endpoint' => $ep, 'keys' => ['p256dh' => 'uji', 'auth' => 'uji']]]];
+    ok(api($u, 'POST', 'satpam/push/subscribe', $sb, $now)['d']['tersimpan'] === true && $masuk() === 'JADWAL_TIDAK_ADA', 'Langganan tersimpan: gerbang notifikasi terbuka');
+    $sid = (int) q1("SELECT id FROM push_subscription WHERE endpoint='$ep'")['id'];
+    // bukti dari service worker
+    $db->query("INSERT INTO cek_kehadiran (proyek_id,pemicu,jadwal_id,status,dikirim_at) VALUES (1,'MANUAL',NULL,'AKTIF','$now')"); $cb = $db->insert_id;
+    $db->query("INSERT INTO cek_kehadiran_target (proyek_id,cek_id,pengguna_id,jadwal_id,pos_id,dikirim_at,batas_at,push_antre_at) VALUES (1,$cb,$S1,$jy1,$posZ,'$now','$DY 16:50:00','$now')"); $tb = $db->insert_id;
+    preg_match('/^ug\.vapidPrivate\s*=\s*[\'"]?([^\'"\s]+)/m', file_get_contents($ROOT . '/.env'), $mk);
+    $tok = "$sid.$tb." . substr(hash_hmac('sha256', "bukti:$sid:$tb", $mk[1]), 0, 32);
+    http('POST', 'push/bukti', ['json' => ['t' => "$sid.$tb." . str_repeat('0', 32), 'j' => 'TAMPIL'], 'now' => t($DY, '16:41')]);
+    ok(q1("SELECT tampil_at x FROM cek_kehadiran_target WHERE id=$tb")['x'] === null, 'Bukti palsu (tanda tangan salah) diabaikan');
+    http('POST', 'push/bukti', ['json' => ['t' => $tok, 'j' => 'TAMPIL'], 'now' => t($DY, '16:41')]);
+    http('POST', 'push/bukti', ['json' => ['t' => $tok, 'j' => 'DIBUKA'], 'now' => t($DY, '16:42')]);
+    $x = q1("SELECT tampil_at, dibuka_at FROM cek_kehadiran_target WHERE id=$tb");
+    ok($x === ['tampil_at' => t($DY, '16:41'), 'dibuka_at' => t($DY, '16:42')] && api($u, 'GET', 'satpam/push/status', [], $now)['d']['terakhir_tampil_at'] === t($DY, '16:42'), 'Bukti tampil & dibuka dari HP tercatat', $x);
+    $db->query("UPDATE push_subscription SET aktif=0, mati_at='$now' WHERE id=$sid");
+    ok(api($u, 'POST', 'satpam/push/subscribe', $sb, $now)['d']['perbarui'] === true, 'Langganan yang sudah mati tidak dihidupkan lagi: HP diminta membuat yang baru');
+    ok(api($u, 'POST', 'satpam/push/tes', ['json' => []], $now)['kode'] === 'NOTIFIKASI_MATI', 'Tes notifikasi ditolak bila HP belum aktif');
+}
 
 // ===================================================================
 echo "\n\033[1mHASIL: $pass lulus, $fail gagal\033[0m\n";

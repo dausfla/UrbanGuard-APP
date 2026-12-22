@@ -134,6 +134,11 @@ class SatpamController extends ApiController
         return $this->run(fn () => $this->ok(CekKehadiranService::respons($id, $this->request->getFile('foto'), $this->meta())));
     }
 
+    public function cekTampil(int $id)
+    {
+        return $this->run(fn () => $this->ok(CekKehadiranService::layarTampil($id)));
+    }
+
     // ---- Jadwal & notifikasi
     public function jadwalSaya()
     {
@@ -184,13 +189,50 @@ class SatpamController extends ApiController
             if (! $ep || empty($k['p256dh']) || empty($k['auth'])) {
                 throw new BusinessException('SUBSCRIPTION', 'Data langganan push tidak lengkap.', 422);
             }
+            // Endpoint yang sudah dinyatakan mati oleh server push tidak bisa dipakai lagi: HP diminta membuat langganan baru
+            if (db_connect()->table('push_subscription')->where('endpoint_hash', hash('sha256', $ep))->where('mati_at IS NOT NULL', null, false)->countAllResults()) {
+                return $this->ok(['tersimpan' => false, 'perbarui' => true]);
+            }
             db_connect()->query(
                 'INSERT INTO push_subscription (pengguna_id,perangkat_id,endpoint,endpoint_hash,p256dh,auth,aktif) VALUES (?,?,?,?,?,?,1)
                  ON DUPLICATE KEY UPDATE pengguna_id=VALUES(pengguna_id), perangkat_id=VALUES(perangkat_id), p256dh=VALUES(p256dh), auth=VALUES(auth), aktif=1, gagal_berturut=0',
                 [Ctx::uid(), Ctx::$sesi['perangkat_id'], $ep, hash('sha256', $ep), $k['p256dh'], $k['auth']]
             );
 
-            return $this->ok(['tersimpan' => true]);
+            return $this->ok(['tersimpan' => true, 'perbarui' => false]);
+        });
+    }
+
+    /** HP melapor: izin notifikasi dicabut / langganan hilang. */
+    public function pushLepas()
+    {
+        return $this->run(function () {
+            db_connect()->table('push_subscription')->where(['pengguna_id' => Ctx::uid(), 'perangkat_id' => Ctx::$sesi['perangkat_id']])->update(['aktif' => 0]);
+
+            return $this->ok(['ok' => true]);
+        });
+    }
+
+    /** Tes notifikasi: HP menunggu `terakhir_tampil_at` >= `sejak`. */
+    public function pushTes()
+    {
+        return $this->run(function () {
+            if (! \App\Services\PushService::aktif(Ctx::uid(), Ctx::$sesi['perangkat_id'] ? (int) Ctx::$sesi['perangkat_id'] : null)) {
+                throw new BusinessException('NOTIFIKASI_MATI', 'Notifikasi di HP ini belum aktif.', 409);
+            }
+            $now = ClockService::fmt();
+            \App\Services\NotifikasiService::kirim($this->proyek(), Ctx::uid(), 'TES', 'Tes notifikasi berhasil', 'HP Anda siap menerima cek kehadiran.', ['url' => '/'], 'TINGGI', 'tes:' . Ctx::uid());
+
+            return $this->ok(['sejak' => $now]);
+        });
+    }
+
+    public function pushStatus()
+    {
+        return $this->run(function () {
+            $r = db_connect()->table('push_subscription')->selectMax('terakhir_tampil_at')->where(['pengguna_id' => Ctx::uid(), 'perangkat_id' => Ctx::$sesi['perangkat_id'], 'aktif' => 1])->get()->getRowArray();
+
+            return $this->ok(['terakhir_tampil_at' => $r['terakhir_tampil_at'] ?? null]);
         });
     }
 }

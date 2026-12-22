@@ -110,6 +110,7 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'pengingat.patroli_belum_mulai_menit','15','Pengingat bila patroli belum dimulai sekian menit setelah jamnya (0 = mati)'),
  (@p,'serah_terima.pengingat_menit',    '15',  'FR-28'),
  (@p,'cek_kehadiran.batas_respons_menit','10', 'FR-53'),
+ (@p,'notifikasi.wajib_absen',          '1',   '1 = notifikasi HP wajib aktif sebelum absen masuk (0 = tidak wajib). Pengecualian per satpam diatur di menu Cek Kehadiran'),
  (@p,'keamanan.kunci_perangkat',     'true', 'FR-02: 1 akun satpam = 1 HP. Matikan (false) HANYA selama pengembangan/uji coba.'),
  (@p,'sesi.masa_hari',                  '30',  'FR-01'),
  (@p,'sesi.idle_jam_minta_password',         '12',  'FR-01: hanya Superadmin (satpam tidak diminta password ulang); 0 = mati'),

@@ -26,6 +26,10 @@ class PatroliService
             if ($jalan) { // idempoten: lanjutkan patroli yang sedang berjalan
                 return self::detail((int) $jalan['id']);
             }
+            // Diperiksa ulang di dalam kunci: cek kehadiran yang dipicu bersamaan tidak boleh bertabrakan dengan patroli baru
+            if ($cek = CekKehadiranService::targetAktif($uid)) {
+                throw new BusinessException('CEK_KEHADIRAN_AKTIF', 'Cek kehadiran sedang berlangsung. Ambil swafoto sekarang.', 423, ['target_id' => (int) $cek['id'], 'batas_at' => $cek['batas_at']]);
+            }
             $slot = $slotId ? $db->query('SELECT * FROM slot_laporan WHERE id=? FOR UPDATE', [$slotId])->getRowArray() : null;
             if (! $slot || (int) $slot['jadwal_id'] !== (int) $j['id'] || ! (int) $slot['patroli']) {
                 throw new BusinessException('SLOT_TIDAK_VALID', 'Jadwal patroli tidak ditemukan.', 422);

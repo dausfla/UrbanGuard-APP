@@ -148,7 +148,7 @@ for (const nama of daftar) {
   LEBAR = VIEWPORTS[nama].width; resetDb(); const { sa, s3, id } = await siapkanData();
   const ctx = await browser.createBrowserContext(); await ctx.overridePermissions(BASE, ['geolocation', 'camera', 'notifications']);
   const page = await ctx.newPage(); await page.setViewport(VIEWPORTS[nama]); await page.setGeolocation({ latitude: -6.2005, longitude: 106.816666, accuracy: 10 });
-  const galat = []; page.on('pageerror', (e) => galat.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('console: ' + m.text().substring(0, 200)); });
+  const galat = []; page.on('pageerror', (e) => galat.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Push API in incognito|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('console: ' + m.text().substring(0, 200)); });
   await page.setExtraHTTPHeaders({ 'X-UG-Now': at('07:40') });
   try {
     await page.goto(BASE + '/', { waitUntil: 'networkidle0' }); await sleep(400);
@@ -284,7 +284,7 @@ for (const nama of daftar) {
     console.log('  — admin —');
     ctxA = await browser.createBrowserContext(); await ctxA.overridePermissions(BASE, ['geolocation', 'camera', 'notifications']);
     const A = await ctxA.newPage(); await A.setViewport(VIEWPORTS[nama]); await A.setExtraHTTPHeaders({ 'X-UG-Now': at('09:00') });
-    A.on('pageerror', (e) => galat.push('admin pageerror: ' + e.message)); A.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('admin console: ' + m.text().substring(0, 200)); });
+    A.on('pageerror', (e) => galat.push('admin pageerror: ' + e.message)); A.on('console', (m) => { if (m.type() === 'error' && !/favicon|debugbar|Push API in incognito|Failed to load resource.*(401|423|409|422)|ERR_INTERNET_DISCONNECTED/.test(m.text())) galat.push('admin console: ' + m.text().substring(0, 200)); });
     await A.goto(BASE + '/admin', { waitUntil: 'networkidle0' }); await sleep(600);
     ok(new URL(A.url()).pathname === '/', '/admin tanpa login → dikembalikan ke pintu utama (/)');
     await shot(A, `${nama}-20-login-umum`); await audit(A, 'login umum');
@@ -390,7 +390,10 @@ for (const nama of daftar) {
     await A.evaluate(() => { Alpine.$data(document.body).ek.buka = false; }); await sleep(200);
     await buka('cek'); ok(await tunggu(A, () => Alpine.$data(document.body).ck.stat?.satpam?.some((r) => r.nama === 'Satpam Satu' && r.direspons === 1)), 'FR-55: statistik cek kehadiran per satpam'); await sleep(400); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek'); await tumpang(A, 'cek kehadiran');
     // aksi langsung + Urungkan (tanpa dialog)
-    await tap(A, 'Picu cek kehadiran untuk semua petugas bertugas', { opsi: { tunggu: 900 } });
+    ok(await tunggu(A, () => { const k = document.querySelector('[data-uji=kesiapan]'); return k && k.querySelectorAll('tbody tr').length >= 3 && k.textContent.includes('Bisa dicek'); }), 'kesiapan petugas: bisa dicek / notifikasi HP tampil');
+    // semua petugas sibuk → tombol mati (server tetap memeriksa ulang)
+    ok(await A.evaluate(async () => { const d = Alpine.$data(document.body), asli = d.ck.siap; d.ck.siap = asli.map((x) => ({ ...x, bisa_dicek: false, sibuk: x.bertugas ? { kode: 'PATROLI', alasan: 'sedang patroli', sampai_at: '2026-01-01 10:00:00' } : null })); await Alpine.nextTick(); const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('petugas yang bisa dicek')); const mati = b.disabled; d.ck.siap = asli; await Alpine.nextTick(); return mati && !b.disabled; }), 'semua petugas patroli/dicek: tombol picu mati, hidup lagi setelah selesai');
+    await tap(A, 'Picu cek kehadiran untuk petugas yang bisa dicek', { opsi: { tunggu: 900 } });
     ok(await tunggu(A, () => !!document.querySelector('.toast .toast-aksi') && !Alpine.store('dlg').buka), 'picu cek: langsung jalan, toast menawarkan Urungkan (tanpa dialog konfirmasi)');
     await tapSel(A, '.toast .toast-aksi', 900);
     ok(await tungguTeks(A, 'Diurungkan'), 'Urungkan di toast membatalkan cek kehadiran');

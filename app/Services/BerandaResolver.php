@@ -252,6 +252,7 @@ class BerandaResolver
             'aksi_utama'   => array_slice($aksi, 0, 2),
             'semua_aksi'   => $aksi,
             'cek_kehadiran' => $cek ? ['target_id' => (int) $cek['id'], 'batas_at' => $cek['batas_at'], 'sisa_detik' => ClockService::diffSeconds($cek['batas_at'], $now)] : null,
+            'notif_hp'     => PushService::statusHp($uid, isset(\App\Support\Ctx::$sesi['perangkat_id']) ? (int) \App\Support\Ctx::$sesi['perangkat_id'] : null, $pid),
             'patroli_aktif' => $patroli ? (int) $patroli['id'] : null,
             'nilai'        => (static function () use ($pid, $uid, $now) {
                 $n = PenilaianService::nilai($pid, $uid, PenilaianService::periodeDari($now));

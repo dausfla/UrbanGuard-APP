@@ -6,7 +6,7 @@ document.addEventListener('alpine:init', () => {
     cek: null, cekErr: '', p: null, pf: { kondisi: 'AMAN', narasi: '', paket: 0 }, autoNext: localStorage.getItem('ug_auto') !== '0',
     st: null, stFoto: null, catat: false, catatan: '', perm: { camera: 'prompt', geolocation: 'prompt', notifications: 'default' },
     akhir: { inv: [], pos1: false, paket_masuk: 0, paket_diambil: 0, paket_sisa: 0, pintu_kamar_dibukakan: 0, jumlah_tamu: 0, kejadian: '', pesan: '', rak: null, rakUrl: null },
-    kd: { jenis: 'HP_MATI', narasi: '' }, antre: 0, antreGagal: [], nl: null, nlPeriode: '', jadwal: [], notif: [], notifBaru: 0, _uuid: {}, _seen: {}, _gagal: 0,
+    kd: { jenis: 'HP_MATI', narasi: '' }, antre: 0, antreGagal: [], nl: null, nlPeriode: '', jadwal: [], notif: [], notifBaru: 0, _uuid: {}, _seen: {}, _gagal: 0, _sinkron: 0, tes: '',
 
     /* ---------- siklus hidup ---------- */
     async init() {
@@ -60,7 +60,10 @@ document.addEventListener('alpine:init', () => {
         const b = await UG.api('GET', 'satpam/beranda');
         this.online = true; this._gagal = 0;
         this.b = b; const adaCek = !!b.cek_kehadiran; this.cek = adaCek ? { ...b.cek_kehadiran } : null;
-        if (this.cek) { this.cek.sisa = UG.clock.detikKe(this.cek.batas_at); if (!this._seen['cek' + this.cek.target_id]) { this._seen['cek' + this.cek.target_id] = 1; UG.ui.bunyi.peringatan('cek'); } }
+        if (this.cek) { this.cek.sisa = UG.clock.detikKe(this.cek.batas_at); if (!this._seen['cek' + this.cek.target_id]) { this._seen['cek' + this.cek.target_id] = 1; UG.ui.bunyi.peringatan('cek'); }
+          const k = 'layar' + this.cek.target_id; // bukti: layar cek kehadiran sudah tampil di HP
+          if (!document.hidden && !this._seen[k]) { this._seen[k] = 1; UG.api('POST', 'satpam/cek-kehadiran/' + this.cek.target_id + '/tampil', { json: {} }).catch(() => { delete this._seen[k]; }); } }
+        this.sinkronPush();
         const n = await UG.api('GET', 'satpam/notifikasi').catch(() => null); if (n) this.notifBaru = n.belum_dibaca;
       } catch (e) { if (e.kode === 'OFFLINE') { if (++this._gagal >= 2) this.online = false; } else if (!diam && e.kode !== 'PASSWORD_REQUIRED') this.bad(e.pesan); }
     },
@@ -121,6 +124,7 @@ document.addEventListener('alpine:init', () => {
         switch (a.kode) {
           case 'ABSEN_MASUK': case 'ABSEN_PULANG': {
             const masuk = a.kode === 'ABSEN_MASUK';
+            if (masuk && this.notifMati && this.b.notif_hp.wajib) { await this.aktifkanPush(); if (this.notifMati) return; }
             if (!masuk && d.tanpa_laporan_akhir && !(await UG.konfirmasi({ judul: 'Laporan akhir belum dikirim', pesan: 'Sebaiknya tekan KIRIM LAPORAN AKHIR dulu. Kalau tetap pulang, laporan akhir tercatat tidak dikirim.', ya: 'Tetap absen pulang', tidak: 'Kembali', bahaya: true }))) return;
             const h = await UG.ambilFoto({ judul: masuk ? 'Absen masuk' : 'Absen pulang', petunjuk: 'Swafoto berseragam', depan: true, baris: [nama + ' · ' + pos, masuk ? 'ABSEN MASUK' : 'ABSEN PULANG'] });
             if (!h) return;
@@ -291,8 +295,32 @@ document.addEventListener('alpine:init', () => {
       ];
     },
     get onbSelesai() { return this.onb.every((o) => o.ok) || localStorage.getItem('ug_onb') === '1'; },
+    /** Notifikasi HP ini belum aktif menurut server (dan tidak dikecualikan Superadmin). */
+    get notifMati() { const n = this.b?.notif_hp; return !!n && n.tersedia && !n.aktif && !n.dikecualikan; },
+    /** Diam-diam: tiap aplikasi dibuka, dan tiap menit selama server menganggap mati, langganan push diperiksa & diperbaiki. */
+    async sinkronPush() {
+      const n = this.b?.notif_hp; if (!n?.tersedia || Date.now() - this._sinkron < (n.aktif ? 6 * 3600e3 : 60e3)) return;
+      this._sinkron = Date.now(); this.push = UG.push.status();
+      try {
+        if (this.push === 'granted') { if (!this.vapid) this.vapid = (await UG.api('GET', 'auth/me')).vapid_public; await UG.push.daftar(this.vapid, 'satpam/push/subscribe'); if (this.b?.notif_hp) this.b.notif_hp.aktif = true; }
+        else if (n.aktif) { await UG.api('POST', 'satpam/push/lepas', { json: {} }); if (this.b?.notif_hp) this.b.notif_hp.aktif = false; } // izin dicabut di HP
+      } catch { /* dicoba lagi pada penyegaran berikutnya */ }
+    },
+    /** Kirim push sungguhan lalu tunggu bukti tampil dari HP ini. */
+    async tesNotif() {
+      if (this.tes === 'tunggu') return; this.tes = 'tunggu';
+      try {
+        const r = await UG.api('POST', 'satpam/push/tes', { json: {} });
+        for (let i = 0; i < 12; i++) {
+          await new Promise((s) => setTimeout(s, 1500));
+          const s = await UG.api('GET', 'satpam/push/status').catch(() => null);
+          if (s?.terakhir_tampil_at && s.terakhir_tampil_at >= r.sejak) { this.tes = 'ok'; return; }
+        }
+        this.tes = 'gagal';
+      } catch (e) { this.tes = ''; this.bad(e.pesan || 'Tes gagal. Coba lagi.'); }
+    },
     async aktifkanPush() {
-      try { if (!this.vapid) this.vapid = (await UG.api('GET', 'auth/me')).vapid_public; await UG.push.aktifkan(this.vapid, 'satpam/push/subscribe'); this.ok('Notifikasi aktif.'); }
+      try { if (!this.vapid) this.vapid = (await UG.api('GET', 'auth/me')).vapid_public; await UG.push.aktifkan(this.vapid, 'satpam/push/subscribe'); if (this.b?.notif_hp) this.b.notif_hp.aktif = true; this.ok('Notifikasi aktif.'); }
       catch (e) { this.bad(e.pesan || 'Gagal mengaktifkan notifikasi.'); } finally { this.push = UG.push.status(); this.cekIzin(); }
     },
     async pasang() { if (!this.installEvt) return; this.installEvt.prompt(); await this.installEvt.userChoice; this.installEvt = null; this.sheet = false; },

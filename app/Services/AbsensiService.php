@@ -19,6 +19,10 @@ class AbsensiService
         if (! empty($meta['klien_uuid']) && ($a = $db->table('absensi')->where('klien_uuid', $meta['klien_uuid'])->get()->getRowArray())) {
             return self::ringkas($a);
         }
+        $hp = PushService::statusHp($uid, isset(Ctx::$sesi['perangkat_id']) ? (int) Ctx::$sesi['perangkat_id'] : null, $pid);
+        if ($hp['wajib'] && ! $hp['aktif']) {
+            throw new BusinessException('NOTIFIKASI_WAJIB', 'Aktifkan notifikasi HP dulu, baru absen masuk. Bila HP bermasalah, hubungi Superadmin.', 409);
+        }
         $fotoId = FotoService::simpan($foto, 'ABSEN', $meta);
 
         return Tx::run(function ($db) use ($jadwalId, $uid, $pid, $fotoId, $meta) {

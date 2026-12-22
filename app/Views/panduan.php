@@ -259,7 +259,8 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <ul><li><b>Empat kotak atas</b>: petugas bertugas, laporan masuk (yang sudah jatuh tempo), petugas yang <b>sedang patroli</b>, dan <b>perlu tinjauan</b> (klik untuk membuka antrean).</li>
 <li><b>Kartu Pos 1 / Pos 2</b>: siapa yang bertugas, jam masuk (tepat waktu/terlambat), statusnya (Standby/Patroli), dan penanda <b>di luar area</b>. Pos tanpa petugas berwarna merah <b>KOSONG</b>.</li>
 <li><b>Absen pulang tidak perlu dibuka manual.</b> Terbuka otomatis sesuai jadwal; shift yang lupa absen pulang ditutup sistem 2 jam setelah selesai (<code>absen.pulang_otomatis_jam</code>).</li>
-<li><b>Picu cek kehadiran sekarang</b>: meminta semua petugas yang sedang bertugas swafoto dalam 10 menit.</li>
+<li><b>Picu cek kehadiran</b>: meminta petugas yang sedang bertugas swafoto dalam 10 menit. Petugas yang <b>sedang patroli</b> (sampai batas waktu patrolinya) atau <b>masih dicek</b> dilewati otomatis; tombol mati bila semuanya sibuk. Selama cek berjalan, Beranda menunjukkan apakah notifikasi sudah terbukti sampai di HP dan menyediakan tombol <b>Telepon</b>.</li>
+<li><b>Kesiapan petugas</b> (menu Cek Kehadiran): status notifikasi HP tiap satpam. Notifikasi wajib aktif sebelum absen masuk; <b>Kecualikan</b> hanya untuk HP bermasalah. Cek yang tidak dijawab padahal notifikasinya terbukti sampai menjadi temuan T-20 otomatis; bila tidak terbukti sampai, masuk <b>Tinjauan</b> untuk Anda putuskan.</li>
 <li><b>Slot laporan</b>: tiap laporan wajib berikut statusnya — Tepat waktu, Terlambat, <b>Belum masuk</b>, Menunggu.</li></ul></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-dashboard.jpg" alt="Dashboard admin"><figcaption>Dashboard (halaman menyegarkan diri tiap 8 detik)</figcaption></figure></div>
 

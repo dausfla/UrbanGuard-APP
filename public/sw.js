@@ -1,5 +1,5 @@
 /* Urban Guard — Service Worker: cache aset statis + Web Push. API TIDAK pernah di-cache. */
-const V = 'ug-v13';
+const V = 'ug-v14';
 const ASET = ['/assets/vendor/alpine.min.js', '/assets/css/ug.css', '/assets/css/admin.css', '/assets/js/core.js', '/assets/js/ui.js', '/assets/js/device.js', '/assets/js/satpam.js', '/assets/js/admin.js', '/icons/ug-192-any.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(ASET).catch(() => {})).then(() => self.skipWaiting())); });
@@ -24,16 +24,20 @@ self.addEventListener('fetch', (e) => {
   }
 });
 
+/* Bukti ke server bahwa notifikasi tampil / dibuka di HP ini (token bertanda tangan dari isi push). */
+const bukti = (t, j) => (t ? fetch(new URL('api/v1/push/bukti', self.registration.scope), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, j }), keepalive: true }).catch(() => {}) : Promise.resolve());
+
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Urban Guard', body: e.data && e.data.text() }; }
   const tinggi = d.prioritas === 'TINGGI';
   e.waitUntil(self.registration.showNotification(d.title || 'Urban Guard', {
     body: d.body || '', tag: d.tag || undefined, renotify: true, requireInteraction: tinggi,
-    vibrate: tinggi ? [300, 150, 300, 150, 600] : [120], icon: '/icons/ug-192-any.png', badge: '/icons/ug-192-any.png', data: { url: (d.data && d.data.url) || '/' },
-  }));
+    vibrate: tinggi ? [300, 150, 300, 150, 600] : [120], icon: '/icons/ug-192-any.png', badge: '/icons/ug-192-any.png', data: { url: (d.data && d.data.url) || '/', bukti: d.bukti },
+  }).then(() => bukti(d.bukti, 'TAMPIL')));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || '/';
+  e.waitUntil(bukti(e.notification.data && e.notification.data.bukti, 'DIBUKA'));
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ('focus' in c) { c.navigate && c.navigate(url).catch(() => {}); return c.focus(); } } return self.clients.openWindow(url); }));
 });

@@ -16,6 +16,7 @@ $routes->get('offline', 'Web\Shell::offline');
 // ---- API v1 ----
 $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function ($routes) {
     $routes->get('waktu', 'AuthController::waktu');
+    $routes->post('push/bukti', 'AuthController::pushBukti', ['filter' => 'throttle:120']); // laporan service worker (bertanda tangan, tanpa sesi)
     $routes->post('auth/login', 'AuthController::login', ['filter' => 'throttle:20']);
 
     // Boleh walau sesi idle > 12 jam (untuk memasukkan password ulang)
@@ -41,6 +42,10 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('notifikasi/baca', 'SatpamController::notifikasiBaca');
         $routes->post('notifikasi/bersihkan', 'SatpamController::notifikasiBersihkan');
         $routes->post('push/subscribe', 'SatpamController::pushSubscribe');
+        $routes->post('push/lepas', 'SatpamController::pushLepas');
+        $routes->post('push/tes', 'SatpamController::pushTes', ['filter' => 'throttle:10']);
+        $routes->get('push/status', 'SatpamController::pushStatus');
+        $routes->post('cek-kehadiran/(:num)/tampil', 'SatpamController::cekTampil/$1');
     });
 
     // ---- SATPAM: diblokir selama cek kehadiran aktif (423) ----
@@ -88,6 +93,8 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
         $routes->post('cek-kehadiran', 'AdminController::cekManual');
         $routes->post('cek-kehadiran/(:num)/batal', 'AdminController::cekBatal/$1');
         $routes->get('cek-kehadiran', 'AdminController::cekRiwayat');
+        $routes->get('cek-kehadiran/kesiapan', 'AdminController::cekKesiapan');
+        $routes->put('cek-kehadiran/kesiapan/(:num)', 'AdminController::cekKecualikan/$1');
         $routes->get('cek-kehadiran/statistik', 'AdminController::cekStatistik');
         $routes->get('foto-unit', 'AdminController::fotoUnit');
         $routes->get('unit', 'AdminController::unitDaftar');

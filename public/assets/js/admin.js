@@ -23,12 +23,12 @@ document.addEventListener('alpine:init', () => {
     reset: ['Ganti HP', 'HP rusak / hilang'],
     keputusan: ['Bukti cukup', 'Klarifikasi diterima', 'Pelanggaran pertama', 'Salah catat'],
   };
-  const GRUP = { absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
+  const GRUP = { notifikasi: 'Notifikasi', absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
 
   Alpine.data('admin', () => ({
     UG, CATATAN, GRUP_MENU, FILTER_INBOX, ad: null, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
-    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
+    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { siap: [], preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get grupAktif() { return GRUP_MENU.find((g) => g.tabs.includes(this.tab)) || GRUP_MENU[0]; },
@@ -100,7 +100,7 @@ document.addEventListener('alpine:init', () => {
       return [
         ...(t.absensi || []).map((r) => ({ sub: 'absensi', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, judul: 'absen ' + String(r.jenis).toLowerCase() + ' di luar area' + jm(r), detail: (r.jarak_m == null ? 'GPS tidak tersedia · ' : '') + String(r.waktu_server).substring(11, 16), berkas_id: r.berkas_id })),
         ...(t.patroli || []).map((r) => ({ sub: 'patroli', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, mulai_at: r.mulai_at, kode: +r.terlalu_singkat ? 'T-06' : 'T-05', judul: +r.terlalu_singkat ? 'patroli ' + Math.round(r.durasi_detik / 60) + ' menit' : 'laporan tanpa sinyal, lewat batas', detail: this.posLabel(r.pos) + ', ' + String(r.mulai_at).substring(11, 16) })),
-        ...(t.cek || []).map((r) => ({ sub: 'cek', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, judul: 'cek kehadiran di luar area' + jm(r), detail: 'Respons ' + String(r.respons_at || '').substring(11, 16), berkas_id: r.berkas_id })),
+        ...(t.cek || []).map((r) => r.status === 'TERLEWAT' ? { sub: 'cek', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, kode: 'T-20', judul: 'cek kehadiran tidak dijawab', detail: 'Dikirim ' + String(r.dikirim_at).substring(11, 16) + ', notifikasi tidak terbukti sampai di HP', berkas_id: null } : ({ sub: 'cek', id: r.id, pengguna_id: r.pengguna_id, nama: r.nama, judul: 'cek kehadiran di luar area' + jm(r), detail: 'Respons ' + String(r.respons_at || '').substring(11, 16), berkas_id: r.berkas_id })),
       ];
     },
     posLabel: (k) => String(k || '').replace(/^POS(\d)/i, 'Pos $1'),
@@ -145,6 +145,7 @@ document.addEventListener('alpine:init', () => {
       window.addEventListener('ug:unlock', () => { this.f.password = ''; this.err = ''; this.view = 'unlock'; });
       setInterval(() => (this.jam = UG.clock.fmt()), 1000);
       setInterval(() => { if (!document.hidden && this.view === 'app' && this.tab === 'dashboard') this.muatDashboard(); }, 8000);
+      setInterval(() => { if (!document.hidden && this.view === 'app' && this.tab === 'cek') UG.api('GET', 'admin/cek-kehadiran/kesiapan').then((r) => (this.ck.siap = r)).catch(() => {}); }, 8000);
       this.rw.tanggal = UG.clock.fmt().substring(0, 10); this.fu.dari = this.fu.sampai = this.rw.tanggal;
       const u = UG.store.user;
       if (!UG.store.token || !u) { location.replace('/'); return; }          // belum login → pintu utama
@@ -170,10 +171,23 @@ document.addEventListener('alpine:init', () => {
 
     /* dashboard */
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; const f = this.d.foto || {}; if (JSON.stringify(f) !== JSON.stringify(this.fotoMap)) this.fotoMap = f; }); },
+    /** Data kesiapan terbaru: Beranda (segar tiap 8 detik) atau menu Cek Kehadiran. */
+    get cekSiap() { return (this.tab === 'cek' ? this.ck.siap : this.d?.cek_siap) || []; },
+    /** Semua petugas bertugas sedang patroli / dicek → tombol picu dimatikan (server tetap memeriksa ulang). */
+    get cekTerkunci() { if (!['cek', 'dashboard'].includes(this.tab)) return false; const o = this.cekSiap.filter((x) => x.bertugas); return o.length > 0 && !o.some((x) => x.bisa_dicek); },
+    ketCek(x) { return !x.bertugas ? 'Tidak bertugas' : x.sibuk ? x.sibuk.alasan.charAt(0).toUpperCase() + x.sibuk.alasan.slice(1) + ' (s.d. ' + this.jamHM(x.sibuk.sampai_at) + ')' : 'Bisa dicek'; },
+    /** Jejak notifikasi satu cek: dikirim → tampil → dibuka → layar cek. */
+    jejakCek(c) {
+      const j = (t) => this.jamHM(t).replace(':', '.');
+      const x = [c.tampil_at && 'Tampil ' + j(c.tampil_at), c.dibuka_at && 'Dibuka ' + j(c.dibuka_at), c.layar_at && 'Layar cek ' + j(c.layar_at)].filter(Boolean);
+      if (x.length) return x.join(' → ');
+      return c.status === 'DIRESPONS' ? 'Dijawab' : (c.push_terkirim_at ? 'Terkirim ' + c.push_percobaan + '×, belum terbukti sampai' : 'Belum terbukti sampai');
+    },
+    kecualikan(x) { return this.c(async () => { await UG.api('PUT', 'admin/cek-kehadiran/kesiapan/' + x.pengguna_id, { json: { dikecualikan: !x.dikecualikan } }); this.ok(x.nama + (x.dikecualikan ? ': notifikasi wajib lagi.' : ': boleh absen tanpa notifikasi.')); await this.muatCek(); }); },
     cekManual() {
       return this.c(async () => {
         const r = await UG.api('POST', 'admin/cek-kehadiran', { json: {} });
-        this.urung('Cek kehadiran dikirim ke ' + r.target + ' petugas (batas ' + UG.clock.jam(r.batas_at) + ').', async () => { await UG.api('POST', 'admin/cek-kehadiran/' + r.id + '/batal', { json: {} }); await this.muatTab(); });
+        this.urung('Cek kehadiran dikirim ke ' + r.target + ' petugas (batas ' + UG.clock.jam(r.batas_at) + ').' + (r.dilewati?.length ? ' Dilewati: ' + r.dilewati.map((x) => x.nama + ' ' + x.alasan).join('; ') + '.' : ''), async () => { await UG.api('POST', 'admin/cek-kehadiran/' + r.id + '/batal', { json: {} }); await this.muatTab(); });
         this.muatTab();
       });
     },
@@ -362,7 +376,7 @@ document.addEventListener('alpine:init', () => {
       if (!this.ck.dari) { [this.ck.dari, this.ck.sampai] = this.rentangPreset('periode'); }
       const q = new URLSearchParams({ dari: this.ck.dari, sampai: this.ck.sampai });
       const q2 = new URLSearchParams(q); if (this.ck.pengguna_id) q2.set('pengguna_id', this.ck.pengguna_id);
-      return this.c(async () => { [this.ck.stat, this.cekRiwayat] = await Promise.all([UG.api('GET', 'admin/cek-kehadiran/statistik?' + q), UG.api('GET', 'admin/cek-kehadiran?' + q2)]); });
+      return this.c(async () => { [this.ck.siap, this.ck.stat, this.cekRiwayat] = await Promise.all([UG.api('GET', 'admin/cek-kehadiran/kesiapan'), UG.api('GET', 'admin/cek-kehadiran/statistik?' + q), UG.api('GET', 'admin/cek-kehadiran?' + q2)]); });
     },
     durasi: (d) => (d == null ? '—' : d < 60 ? d + ' dtk' : Math.floor(d / 60) + ' mnt ' + String(d % 60).padStart(2, '0') + ' dtk'),
 

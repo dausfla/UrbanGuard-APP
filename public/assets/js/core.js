@@ -121,9 +121,38 @@
   const cacheBlob = new Map();
   UG.blobUrl = async (id) => {
     if (cacheBlob.has(id)) return cacheBlob.get(id);
-    const r = await fetch(API + '/berkas/' + id, { headers: headers() });
+    const r = await fetch(API + '/berkas/' + id + '?a=1', { headers: headers() }); // ?a=1: lewati salinan lama di cache HTTP (sebelum ada arah foto)
     if (!r.ok) return null;
-    const u = URL.createObjectURL(await r.blob()); cacheBlob.set(id, u); return u;
+    return simpanBlob(id, await r.blob(), +(r.headers.get('X-Rotasi') || 0));
+  };
+  /* Foto kerja: arah tampil disimpan server (X-Rotasi), diputar di sini; file asli tetap utuh. */
+  const asli = new Map(), idDari = new Map(); // id -> {blob, rot}, url -> id
+  const simpanBlob = async (id, blob, rot) => {
+    const u = URL.createObjectURL(rot ? await UG.putarBlob(blob, rot) : blob);
+    asli.set(id, { blob, rot }); idDari.set(u, id); cacheBlob.set(id, u); return u;
+  };
+  UG.putarBlob = async (blob, rot) => {
+    const im = new Image(), u = URL.createObjectURL(blob);
+    try {
+      im.src = u; await im.decode();
+      const c = UG.putarKanvas(im, im.naturalWidth, im.naturalHeight, rot);
+      return (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92))) || blob;
+    } catch { return blob; } finally { URL.revokeObjectURL(u); }
+  };
+  /** Gambar sumber ke kanvas baru, diputar `rot` derajat searah jarum jam. */
+  UG.putarKanvas = (src, w, h, rot) => {
+    const c = document.createElement('canvas'), t = rot % 180 !== 0; c.width = t ? h : w; c.height = t ? w : h;
+    const g = c.getContext('2d'); g.translate(c.width / 2, c.height / 2); g.rotate((rot * Math.PI) / 180); g.drawImage(src, -w / 2, -h / 2, w, h); return c;
+  };
+  /** Dari URL blob ke berkas: {id, src terbaru, bisa diputar}. */
+  UG.infoFoto = (url) => { const id = idDari.get(url); return id == null ? null : { id, src: cacheBlob.get(id), gambar: /^image\//.test(asli.get(id).blob.type) }; };
+  /** Putar 90° searah jarum jam dan simpan permanen (Superadmin). Semua gambar foto ini di layar ikut berubah. */
+  UG.putarFoto = async (id) => {
+    const a = asli.get(id), rot = (a.rot + 90) % 360;
+    await UG.api('POST', 'admin/berkas/' + id + '/putar', { json: { rotasi: rot } });
+    const u = await simpanBlob(id, a.blob, rot);
+    document.querySelectorAll('img[src^="blob:"]').forEach((im) => { if (idDari.get(im.src) === id) im.src = u; });
+    return u;
   };
 
   /** Foto profil (versi = nama file, berubah tiap diganti → cache aman). */

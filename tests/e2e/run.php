@@ -389,6 +389,21 @@ $rb = api('superadmin', 'GET', "berkas/$fid", [], t($D0, '15:12'));
 ok($rb['s'] === 200 && str_contains($rb['hdr'], 'image/jpeg') && strlen($rb['raw']) > 1000, 'Superadmin dapat melihat foto (berotorisasi)');
 ok(api('satpam1', 'GET', "berkas/$fid", [], t($D0, '15:12'))['s'] === 403, 'Satpam lain tak bisa melihat foto orang lain');
 ok(http('GET', "berkas/$fid")['s'] === 401, 'Tanpa login tak bisa melihat foto');
+// Arah tampil foto: tersimpan permanen, file asli utuh
+$h0 = q1("SELECT sha256, path_relatif, rotasi FROM berkas WHERE id=$fid");
+ok($h0['rotasi'] == 0 && preg_match('/X-Rotasi: 0/i', $rb['hdr']) === 1, 'Foto baru: arah tampil 0');
+$rp = api('superadmin', 'POST', "admin/berkas/$fid/putar", ['json' => ['rotasi' => 270]], t($D0, '15:12'));
+$rb2 = api('superadmin', 'GET', "berkas/$fid", [], t($D0, '15:12'));
+ok($rp['s'] === 200 && preg_match('/X-Rotasi: 270/i', $rb2['hdr']) === 1 && $rb2['raw'] === $rb['raw'], 'Superadmin memutar foto: arah tersimpan, isi file asli tidak berubah');
+preg_match('/^ETag: (.+?)\r?$/mi', $rb['hdr'], $e1);
+preg_match('/^ETag: (.+?)\r?$/mi', $rb2['hdr'], $e2);
+ok(! empty($e1[1]) && ! empty($e2[1]) && $e1[1] !== $e2[1], 'ETag berubah saat foto diputar (salinan lama tidak dipakai)', [$e1, $e2]);
+$h1 = q1("SELECT sha256, path_relatif, rotasi FROM berkas WHERE id=$fid");
+ok($h1['rotasi'] == 270 && $h1['sha256'] === $h0['sha256'] && $h1['path_relatif'] === $h0['path_relatif'], 'Hash & lokasi berkas tetap');
+ok(q1("SELECT COUNT(*) n FROM audit_log WHERE aksi='FOTO_DIPUTAR'")['n'] == 1, 'Pemutaran foto tercatat di audit');
+ok(api('superadmin', 'POST', "admin/berkas/$fid/putar", ['json' => ['rotasi' => 45]], t($D0, '15:12'))['s'] === 422, 'Arah selain 0/90/180/270 ditolak');
+ok(api('satpam1', 'POST', "admin/berkas/$fid/putar", ['json' => ['rotasi' => 90]], t($D0, '15:12'))['s'] === 403, 'Satpam tidak bisa memutar foto tersimpan');
+ok(api('superadmin', 'POST', 'admin/berkas/99999999/putar', ['json' => ['rotasi' => 90]], t($D0, '15:12'))['s'] === 404, 'Putar foto yang tidak ada: 404');
 $info = q1("SELECT ukuran_byte, LENGTH(sha256) h, tertunda, diterima_at FROM berkas WHERE id=$fid");
 ok($info['h'] == 64 && $info['ukuran_byte'] > 0, 'Foto tersimpan dengan sha256 + stempel server');
 

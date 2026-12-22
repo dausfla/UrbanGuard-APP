@@ -236,7 +236,8 @@ html[data-theme=dark] .a2-seg button.on{background:var(--line-2)}
 @media (max-width:560px){.ad-grid{grid-template-columns:1fr}}
 .ad-kartu{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2);min-width:0}
 .ad-foto{position:relative;aspect-ratio:3/4;max-height:420px;border-radius:12px;overflow:hidden;background:var(--surface);border:1px solid var(--line);display:grid;place-items:center}
-.ad-foto img{width:100%;height:100%;object-fit:cover;cursor:zoom-in;animation:a2-naik .3s ease both}
+.zoom-putar{align-self:center;min-height:44px;color:#fff;border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.35)}
+.ad-foto img{width:100%;height:100%;object-fit:contain;cursor:zoom-in;animation:a2-naik .3s ease both}
 .ad-foto .skel{position:absolute;inset:0;border-radius:0}
 .ad-foto .kosong{padding:16px;text-align:center;color:var(--muted);font-size:.85rem}
 .ad-info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:.85rem}

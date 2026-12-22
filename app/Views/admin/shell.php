@@ -793,7 +793,8 @@
 </div>
 
 <div class="scrim" style="align-items:center;background:rgba(0,0,0,.88);z-index:5000" x-show="zoom" x-cloak @click="zoom=null" @keydown.escape.window="zoom=null">
-  <div class="stack-s center" style="max-width:96vw"><img :src="zoom?.src" style="max-width:96vw;max-height:84vh;border-radius:10px" alt=""><div style="color:#fff" class="sm" x-text="zoom?.cap"></div></div>
+  <div class="stack-s center" style="max-width:96vw"><img :src="zoom?.src" style="max-width:96vw;max-height:78vh;border-radius:10px" alt=""><div style="color:#fff" class="sm" x-text="zoom?.cap"></div>
+    <button class="btn zoom-putar" x-show="zoom?.id" @click.stop="putarZoom()" :disabled="zoom?.sibuk"><svg class="i"><use href="#i-refresh"/></svg><span x-text="zoom?.sibuk ? 'Menyimpan…' : 'Putar foto'"></span></button></div>
 </div>
 
 <?= view('partials_ui') ?>

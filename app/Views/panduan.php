@@ -153,7 +153,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <h3><span class="no">1</span>Tekan ABSEN MASUK</h3>
 <p>Terlambat sampai 15 menit = catatan ringan; lebih dari itu dicatat sebagai terlambat.</p>
 <h3><span class="no">2</span>Swafoto, lalu "Pakai foto"</h3>
-<p>Hadap kamera berseragam. Tombol bulat besar = ambil foto. Foto diberi cap nama, pos, dan <b>waktu server</b>. Jika salah, tekan <b>Ulangi</b>.</p>
+<p>Hadap kamera berseragam. Tombol bulat besar = ambil foto. Foto diberi cap nama, pos, dan <b>waktu server</b>. Jika salah, tekan <b>Ulangi</b>. HP boleh dipegang tegak atau mendatar: foto otomatis tersimpan tegak. Bila arahnya masih salah, tekan <b>Putar</b>.</p>
 <div class="callout tip"><b class="k">Lokasi</b><span>Absen tidak harus tepat di pos; lokasi hanya dicatat. Tetap nyalakan GPS.</span></div>
 </div>
 <div class="duo"><figure class="shot phone"><img loading="lazy" src="/assets/panduan/beranda-absen.jpg" alt="Beranda sebelum absen"><figcaption>Beranda sebelum absen</figcaption></figure>
@@ -293,7 +293,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <p>Tempat hal-hal janggal yang <b>perlu keputusan manusia</b>: patroli kurang dari 10 menit dan laporan tanpa sinyal yang lewat batas. (Absen/cek di luar area hanya masuk sini bila Pengaturan → <code>lokasi.wajib_area</code> dinyalakan.)</p>
 <p><b>Lihat foto</b> (di Beranda → Perlu tindakan maupun di Tinjauan) membuka <b>pop-up</b> berisi foto patroli/swafoto beserta tombol <b>Terima</b> (isi catatan bila perlu → "Terima dengan catatan") dan <b>Jadikan temuan</b>. Setelah memilih, pop-up <b>langsung lanjut ke antrean berikutnya</b>; tombol <b>Urungkan</b> muncul beberapa detik bila salah pilih. Panah kiri/kanan di keyboard untuk berpindah item.</p>
 <ul><li><b>Terima</b> atau <b>Jadikan temuan</b> langsung tersimpan tanpa dialog. Salah tekan? Tekan <b>Urungkan</b> di notifikasi bawah layar (temuan dibatalkan dan pemberitahuan ke satpam ditarik).</li></ul>
-<p>Untuk patroli singkat, tombol <b>Lihat foto</b> membantu memutuskan.</p></div>
+<p>Untuk patroli singkat, tombol <b>Lihat foto</b> membantu memutuskan.</p><p>Foto tampil utuh sesuai bentuk aslinya. Bila ada yang miring, ketuk fotonya lalu tekan <b>Putar foto</b>; arahnya tersimpan permanen dan file asli tidak berubah.</p></div>
 <figure class="shot wide"><img loading="lazy" src="/assets/panduan/admin-tinjauan.jpg" alt="Tinjauan"></figure></div>
 
 <h3 id="a-nilai">4.6 Penilaian Kinerja</h3>

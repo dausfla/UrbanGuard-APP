@@ -206,6 +206,7 @@ CREATE TABLE berkas (
   ukuran_byte       INT UNSIGNED NOT NULL,
   lebar             SMALLINT UNSIGNED NULL,
   tinggi            SMALLINT UNSIGNED NULL,
+  rotasi            SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- arah tampil: 0/90/180/270 searah jarum jam (file asli tidak diubah)
   sha256            CHAR(64) NOT NULL,                -- deteksi foto identik/dipakai ulang (RSK-04)
   phash             BIGINT UNSIGNED NULL,             -- dHash 64-bit: deteksi foto mirip
   duplikat_dari_id  BIGINT UNSIGNED NULL,             -- diisi bila sha256/phash sama dgn foto lama pengguna yg sama

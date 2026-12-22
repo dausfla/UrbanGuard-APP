@@ -2,6 +2,8 @@
 
 namespace App\Controllers\Api;
 
+use App\Exceptions\BusinessException;
+use App\Services\AuditService;
 use App\Services\FotoService;
 use App\Support\Api;
 use App\Support\Ctx;
@@ -32,7 +34,37 @@ class BerkasController extends ApiController
             return Api::fail('BERKAS_HILANG', 'File tidak ditemukan.', 404);
         }
 
-        return $this->response->setHeader('Content-Type', $b['mime'])->setHeader('Cache-Control', 'private, max-age=86400')->setBody(file_get_contents($path));
+        // Arah tampil dikirim sebagai header; klien yang memutar (file bukti tetap utuh, server tidak terbebani). ETag berubah saat foto diputar.
+        $etag = '"b' . $id . '-r' . (int) $b['rotasi'] . '"';
+        $this->response->setHeader('Cache-Control', 'private, no-cache')->setHeader('ETag', $etag)->setHeader('X-Rotasi', (string) (int) $b['rotasi']);
+        if (trim(str_replace('W/', '', $this->request->getHeaderLine('If-None-Match'))) === $etag) {
+            return $this->response->setStatusCode(304);
+        }
+
+        return $this->response->setHeader('Content-Type', $b['mime'])->setBody(file_get_contents($path));
+    }
+
+    /** Superadmin menyimpan arah tampil foto (derajat mutlak searah jarum jam, aman diulang). File asli tidak diubah. */
+    public function putar(int $id)
+    {
+        return $this->run(function () use ($id) {
+            $db  = db_connect();
+            $pid = $this->proyek();
+            $b   = $db->table('berkas')->select('id, mime, rotasi')->where(['id' => $id, 'proyek_id' => $pid, 'dihapus_at' => null])->get()->getRowArray();
+            if (! $b || ! str_starts_with($b['mime'], 'image/')) {
+                throw new BusinessException('BERKAS_TIDAK_ADA', 'Foto tidak ditemukan.', 404);
+            }
+            $r = filter_var($this->in()['rotasi'] ?? null, FILTER_VALIDATE_INT);
+            if (! in_array($r, [0, 90, 180, 270], true)) {
+                throw new BusinessException('ROTASI', 'Arah putar tidak valid.', 422);
+            }
+            if ($r !== (int) $b['rotasi']) {
+                $db->table('berkas')->where('id', $id)->update(['rotasi' => $r]);
+                AuditService::log('FOTO_DIPUTAR', 'berkas', $id, ['rotasi' => (int) $b['rotasi']], ['rotasi' => $r], null, $pid);
+            }
+
+            return $this->ok(['id' => $id, 'rotasi' => $r]);
+        });
     }
 
     /** Foto profil: satpam hanya foto sendiri & rekan satu proyek; Superadmin semua pengguna di proyeknya. */

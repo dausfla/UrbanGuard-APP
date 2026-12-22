@@ -70,6 +70,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
 
     // ---- SUPERADMIN: monitoring (dashboard, jadwal, tinjauan, dst.) ----
     $routes->group('admin', ['filter' => ['auth', 'role:SUPERADMIN']], static function ($routes) {
+        $routes->post('berkas/(:num)/putar', 'BerkasController::putar/$1');
         // Penilaian kinerja (PRD §13)
         $routes->get('penilaian', 'PenilaianController::rekap');
         $routes->get('penilaian/(:num)', 'PenilaianController::detail/$1');

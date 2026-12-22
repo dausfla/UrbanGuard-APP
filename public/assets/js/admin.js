@@ -161,7 +161,8 @@ document.addEventListener('alpine:init', () => {
     jamHM: (s) => (s ? s.substring(11, 16) : ''),
     tglPanjang: (t) => new Date(t + 'T00:00:00+07:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
     foto(id, el) { UG.blobUrl(id).then((u) => { if (u) el.src = u; }); },
-    besar(src, cap) { if (src) this.zoom = { src, cap }; },
+    besar(src, cap) { if (!src) return; const f = UG.infoFoto(src); this.zoom = { src: f?.src || src, cap, id: f?.gambar ? f.id : null, sibuk: false }; },
+    async putarZoom() { const z = this.zoom; if (!z?.id || z.sibuk) return; z.sibuk = true; try { z.src = await UG.putarFoto(z.id); } catch (e) { this.bad(e); } finally { z.sibuk = false; } },
 
     async unlock() { this.loading = true; try { await UG.api('POST', 'auth/unlock', { json: { password: this.f.password } }); this.f.password = ''; this.view = 'app'; this.buka(this.tab); } catch (e) { this.err = e.pesan; } finally { this.loading = false; } },
     keluar() { UG.api('POST', 'auth/logout').catch(() => {}).finally(() => { UG.store.token = null; UG.store.user = null; location.replace('/'); }); },

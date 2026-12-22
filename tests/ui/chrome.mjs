@@ -171,6 +171,25 @@ for (const nama of daftar) {
     await shot(page, `${nama}-03-kamera`); await audit(page, 'kamera');
     const infoTap = await tapSel(page, '.shutter');
     ok(await tungguTeks(page, 'Pakai foto'), 'jepret → pratinjau muncul', JSON.stringify(await page.evaluate(() => ({ galat: Alpine.store('cam').galat, tahap: Alpine.store('cam').tahap, sibuk: Alpine.store('cam').sibuk })))+' '+galat.join('|')+' tap='+JSON.stringify(infoTap)+' manual='+JSON.stringify(await page.evaluate(async () => { try { await Alpine.store('cam').jepret(); return {tahap: Alpine.store('cam').tahap, galat: Alpine.store('cam').galat}; } catch (e) { return String(e); } })));
+    // --- foto tegak otomatis: sensor gravitasi ditiru ---
+    const sensor = await page.evaluate(async () => {
+      const P = UG.posisiHp, h = {}, gerak = (x, y) => window.dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: { x, y, z: 0 } }));
+      const layar = screen.orientation?.angle || 0; gerak(0, 9.8); h.tegak = P.sudut; gerak(9.8, 0); h.kiri = P.sudut; gerak(0.5, 1); h.rebah = P.sudut; gerak(-9.8, 0); h.kanan = P.sudut; gerak(0, -9.8); h.balik = P.sudut;
+      // kamera belakang, sisi kanan HP di atas: bagian "atas" pemandangan ada di kanan frame -> harus pindah ke atas
+      gerak(9.8, 0); const c = document.createElement('canvas'); c.width = 300; c.height = 400; const g = c.getContext('2d'); g.fillStyle = '#00f'; g.fillRect(0, 0, 300, 400); g.fillStyle = '#f00'; g.fillRect(200, 0, 100, 400);
+      const px = (k, x, y) => { const d = k.getContext('2d').getImageData(x, y, 1, 1).data; return d[0] > d[2] ? 'merah' : 'biru'; };
+      const b = UG.putarKanvas(c, 300, 400, (360 - 90) % 360); h.belakang = [b.width, b.height, px(b, 200, 20), px(b, 200, 280)].join();
+      h.rot = layar === 0 ? [P.putaranFoto(false), P.putaranFoto(true)].join() : '270,90';
+      const blob = await UG.kamera.susun(c, 270, ['uji']); const im = await createImageBitmap(blob); h.susun = im.width + 'x' + im.height; return h;
+    });
+    ok(sensor.tegak === 0 && sensor.kiri === 90 && sensor.rebah === 90 && sensor.kanan === 270 && sensor.balik === 180, 'sensor: posisi HP terbaca; saat rebah memakai posisi terakhir', JSON.stringify(sensor));
+    ok(sensor.belakang === '400,300,merah,biru' && sensor.rot === '270,90' && sensor.susun === '400x300', 'HP mendatar: foto ditegakkan jadi lanskap', JSON.stringify(sensor));
+    await sleep(200); await shot(page, `${nama}-04b-pratinjau-mendatar`);
+    await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: { x: 0, y: 9.8, z: 0 } })));
+    const ukur = () => page.evaluate(async () => { const im = await createImageBitmap(Alpine.store('cam')._blob); return [im.width, im.height, Alpine.store('cam')._rot]; });
+    const u0 = await ukur(); await tap(page, 'Putar', { tunggu: 100 }); await tunggu(page, () => !Alpine.store('cam').sibuk && Alpine.store('cam')._rot !== 0); const u1 = await ukur();
+    ok(u1[0] === u0[1] && u1[1] === u0[0] && u1[2] === (u0[2] + 90) % 360, 'pratinjau: tombol Putar memutar foto 90°', JSON.stringify([u0, u1]));
+    await page.evaluate(async () => { for (let i = 0; i < 3; i++) await Alpine.store('cam').putar(); });
     await shot(page, `${nama}-04-pratinjau`);
     await tap(page, 'Pakai foto', { tunggu: 900 });
     ok(await tungguTeks(page, 'Absen masuk tercatat') || await tunggu(page, () => /JAGA POS/.test(document.body.innerText)), 'foto dikompres & terkirim → absen tercatat');
@@ -388,6 +407,15 @@ for (const nama of daftar) {
     const ex = await A.evaluate(async () => { const e = Alpine.$data(document.body).ek; const r = await fetch(UG.BASE + '/api/v1/admin/ekspor/absensi?dari=' + e.dari + '&sampai=' + e.sampai, { headers: { Authorization: 'Bearer ' + UG.store.token } }); const b = await r.arrayBuffer(); return { ct: r.headers.get('Content-Type'), cd: r.headers.get('Content-Disposition'), pk: String.fromCharCode(...new Uint8Array(b.slice(0, 2))) }; });
     ok(/spreadsheet/.test(ex.ct) && /absensi-satpam-.*\.xlsx/.test(ex.cd) && ex.pk === 'PK', 'ekspor: berkas .xlsx terunduh', JSON.stringify(ex));
     await A.evaluate(() => { Alpine.$data(document.body).ek.buka = false; }); await sleep(200);
+    // --- putar foto di dashboard: tersimpan permanen ---
+    const idF = +execSync(`${process.env.UG_MYSQLQ} "SELECT MIN(berkas_id) FROM foto_patroli WHERE berkas_id IS NOT NULL"`, { shell: '/bin/zsh' }).toString().trim();
+    const dim = () => A.evaluate(async () => { const im = new Image(); im.src = Alpine.$data(document.body).zoom.src; await im.decode(); return [im.naturalWidth, im.naturalHeight]; });
+    await A.evaluate(async (id) => { const u = await UG.blobUrl(id); Alpine.$data(document.body).besar(u, 'Uji putar'); }, idF); await sleep(300); const d0 = await dim();
+    await tapSel(A, '.zoom-putar'); await tunggu(A, () => !Alpine.$data(document.body).zoom?.sibuk); await sleep(200); const d1 = await dim();
+    await shot(A, `${nama}-27b-admin-putar`); await audit(A, 'foto besar');
+    const rotDb = +execSync(`${process.env.UG_MYSQLQ} "SELECT rotasi FROM berkas WHERE id=${idF}"`, { shell: '/bin/zsh' }).toString().trim();
+    ok(d1[0] === d0[1] && d1[1] === d0[0] && rotDb === 90, 'dashboard: Putar foto berubah di layar & tersimpan di server', JSON.stringify([d0, d1, rotDb]));
+    await A.evaluate(() => { Alpine.$data(document.body).zoom = null; });
     await buka('cek'); ok(await tunggu(A, () => Alpine.$data(document.body).ck.stat?.satpam?.some((r) => r.nama === 'Satpam Satu' && r.direspons === 1)), 'FR-55: statistik cek kehadiran per satpam'); await sleep(400); await shot(A, `${nama}-28-admin-cek`); await audit(A, 'admin cek'); await tumpang(A, 'cek kehadiran');
     // aksi langsung + Urungkan (tanpa dialog)
     ok(await tunggu(A, () => { const k = document.querySelector('[data-uji=kesiapan]'); return k && k.querySelectorAll('tbody tr').length >= 3 && k.textContent.includes('Bisa dicek'); }), 'kesiapan petugas: bisa dicek / notifikasi HP tampil');

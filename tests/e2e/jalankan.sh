@@ -12,9 +12,9 @@ $MY -e "DROP DATABASE IF EXISTS urbanguard_test; CREATE DATABASE urbanguard_test
 for f in schema triggers seed_casa_nawasena; do $MY urbanguard_test < $R/database/$f.sql; done
 $MY urbanguard_test -e "UPDATE proyek SET pusat_lat=-6.2000000, pusat_lng=106.8166660 WHERE kode='CASA'"
 (cd $R && "${ENVX[@]}" $PHP spark ug:seed-users --demo >/dev/null)
-rm -rf $R/writable/uploads-test   # folder foto KHUSUS uji (foto asli di writable/uploads tidak disentuh)
+rm -rf $R/writable/uploads-test $R/writable/arsip-uploads-test   # folder foto KHUSUS uji (foto asli di writable/uploads tidak disentuh)
 mkdir -p $R/writable/logs
 (cd $R && "${ENVX[@]}" $PHP spark serve --port 8089 >$R/writable/logs/e2e-serve.log 2>&1 &)
-trap 'pkill -f "spark serve --port 8089" 2>/dev/null; pkill -f "localhost:8089" 2>/dev/null; $MY -e "DROP DATABASE IF EXISTS urbanguard_test" 2>/dev/null; rm -rf $R/writable/tmp-e2e $R/writable/uploads-test; true' EXIT
+trap 'pkill -f "spark serve --port 8089" 2>/dev/null; pkill -f "localhost:8089" 2>/dev/null; $MY -e "DROP DATABASE IF EXISTS urbanguard_test" 2>/dev/null; rm -rf $R/writable/tmp-e2e $R/writable/uploads-test $R/writable/arsip-uploads-test; true' EXIT
 sleep 3
 cd $R && UG_BASE=http://localhost:8089 UG_PHP=$PHP $PHP tests/e2e/run.php "$@"

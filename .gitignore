@@ -100,3 +100,6 @@ writable/uploads/*
 /writable/tmp-e2e/
 node_modules/
 /writable/uploads-test/
+/writable/arsip/
+/writable/arsip-*/
+/writable/putar-foto-*.sql

@@ -27,7 +27,7 @@
   function toBlob(canvas, q) { return new Promise((r) => canvas.toBlob(r, 'image/jpeg', q)); }
 
   UG.kamera = {
-    stream: null, facing: null, _tunda: null,
+    stream: null, facing: null, _tunda: null, _raf: 0,
     async mulai(video, facing) {
       clearTimeout(this._tunda);
       if (this.stream && this.facing === facing && this.stream.getVideoTracks().some((t) => t.readyState === 'live')) {
@@ -45,13 +45,28 @@
         throw { pesan: e.name === 'NotAllowedError' ? 'Izin kamera ditolak. Aktifkan izin kamera di pengaturan Chrome.' : 'Kamera tidak dapat dibuka.' };
       }
       this.facing = facing;
-      video.srcObject = this.stream; await video.play();
+      video.srcObject = this.stream; video.play().catch(() => {}); // siap/tidaknya dinilai dari frame di bawah
       for (let i = 0; i < 60 && !(video.videoWidth > 0 && video.readyState >= 2); i++) await new Promise((r) => setTimeout(r, 50)); // tunggu frame pertama
       if (!(video.videoWidth > 0)) throw { pesan: 'Kamera belum menghasilkan gambar. Coba lagi.' };
     },
     henti() { clearTimeout(this._tunda); if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; } },
     /** Matikan kamera bila tidak dipakai lagi dalam `ms` (hemat baterai, lampu kamera padam). */
     hentiNanti(ms = 20000) { clearTimeout(this._tunda); this._tunda = setTimeout(() => this.henti(), ms); },
+    /** Tampilan langsung digambar ke kanvas: di sebagian HP elemen <video> tampil hitam padahal frame-nya ada
+        (jepret tetap berhasil). Jalur gambarnya sama dengan jepret, jadi yang terlihat = yang terfoto. */
+    tayang(video, kanvas) {
+      this.hentiTayang(); const g = kanvas.getContext('2d'); let lalu = -1e9;
+      const gambar = (t) => {
+        this._raf = requestAnimationFrame(gambar);
+        const vw = video.videoWidth, vh = video.videoHeight;
+        if (t - lalu < 30 || !vw || !vh || video.readyState < 2) return; lalu = t; // ~30 gambar/dtk cukup, hemat baterai
+        const s = Math.min(1, 960 / Math.max(vw, vh)), w = Math.round(vw * s), h = Math.round(vh * s);
+        if (kanvas.width !== w || kanvas.height !== h) { kanvas.width = w; kanvas.height = h; }
+        g.drawImage(video, 0, 0, w, h);
+      };
+      gambar(performance.now());
+    },
+    hentiTayang() { cancelAnimationFrame(this._raf); this._raf = 0; },
     /** Salin frame kamera apa adanya (sebelum diputar & diberi watermark). */
     ambilFrame(video) {
       const vw = video.videoWidth, vh = video.videoHeight;
@@ -105,23 +120,34 @@
   /* Komponen kamera global: UG.ambilFoto({judul, baris:[...], depan:true}) -> {blob, url, lat, lng, akurasi, diambil} | null */
   document.addEventListener('alpine:init', () => {
     Alpine.store('cam', {
-      buka: false, siap: false, tahap: 'live', judul: '', petunjuk: '', facing: 'environment', galat: '', url: null, sibuk: false, gps: '', _res: null, _opt: null, _blob: null, _geo: null, pegang: 0, _frame: null, _baris: [], _rot: 0,
+      buka: false, siap: false, tahap: 'live', judul: '', petunjuk: '', facing: 'environment', galat: '', url: null, sibuk: false, gps: '', _res: null, _opt: null, _blob: null, _geo: null, pegang: 0, _frame: null, _baris: [], _rot: 0, _no: 0,
       async ambil(opt) {
         this._opt = opt; this.judul = opt.judul || 'Ambil Foto'; this.petunjuk = opt.petunjuk || ''; this.facing = opt.depan ? 'user' : 'environment';
         this.galat = ''; this.siap = false; this.tahap = 'live'; this.url = null; this.gps = 'Mencari lokasi…'; this.buka = true;
         UG.posisiHp.mulai(() => { this.pegang = UG.posisiHp.relatif(); }); this.pegang = UG.posisiHp.relatif();
         this._geo = UG.geo.get().then((g) => { this.gps = g.lat != null ? `Lokasi ±${Math.round(g.akurasi)} m` : (g.galat || 'Lokasi tidak ada'); return g; });
-        await Alpine.nextTick();
-        try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; }
-        return new Promise((r) => { this._res = r; });
+        const hasil = new Promise((r) => { this._res = r; }); // dipasang dulu: Batal saat kamera masih dibuka tetap berfungsi
+        await Alpine.nextTick(); await this._nyalakan();
+        return hasil;
       },
+      async _nyalakan() {
+        const v = document.getElementById('ugVideo'), no = ++this._no; this.galat = ''; this.siap = false; UG.kamera.hentiTayang();
+        try {
+          await UG.kamera.mulai(v, this.facing);
+          if (no !== this._no) return;
+          if (!this.buka) return UG.kamera.henti(); // sudah dibatalkan selagi kamera dibuka
+          UG.kamera.tayang(v, document.getElementById('ugLihat')); this.siap = true;
+        } catch (e) { if (no === this._no) this.galat = e.pesan || 'Kamera tidak dapat dibuka. Coba lagi.'; }
+      },
+      /** Kembali dari aplikasi lain / layar terkunci: sistem sering memutus kamera -> nyalakan ulang. */
+      pulih() { if (this.buka && this.tahap === 'live' && (this.siap || this.galat)) { UG.kamera.henti(); this._nyalakan(); } },
       async jepret() {
         if (this.sibuk || !this.siap) return; this.sibuk = true;
         try {
           const depan = (UG.kamera.stream?.getVideoTracks()[0]?.getSettings?.().facingMode || this.facing) === 'user';
           this._rot = UG.posisiHp.putaranFoto(depan); this._frame = UG.kamera.ambilFrame(document.getElementById('ugVideo'));
           this._baris = [UG.clock.fmt() + ' WIB', ...(this._opt.baris || [])].filter(Boolean);
-          await this.susun(); this.tahap = 'pratinjau'; UG.kamera.hentiNanti();
+          await this.susun(); this.tahap = 'pratinjau'; UG.kamera.hentiTayang(); UG.kamera.hentiNanti();
         } catch (e) { this.galat = 'Gagal mengambil foto.'; } finally { this.sibuk = false; }
       },
       async susun() { this._blob = await UG.kamera.susun(this._frame, this._rot, this._baris); if (this.url) URL.revokeObjectURL(this.url); this.url = URL.createObjectURL(this._blob); },
@@ -129,9 +155,9 @@
       async putar() { if (this.sibuk || !this._frame) return; this.sibuk = true; try { this._rot = (this._rot + 90) % 360; await this.susun(); } catch { this.galat = 'Gagal memutar foto.'; } finally { this.sibuk = false; } },
       /** Pratinjau ikut cara HP dipegang (seperti putar otomatis), supaya foto terlihat tegak oleh yang memegang. */
       gayaPratinjau() { return this.pegang ? `transform:${this.pegang % 180 ? 'translate(-50%,-50%) ' : ''}rotate(${this.pegang}deg)` : ''; },
-      _tutup() { UG.posisiHp.henti(); if (this._frame) this._frame.width = this._frame.height = 0; this._frame = null; this.buka = false; },
-      async flip() { this.facing = this.facing === 'user' ? 'environment' : 'user'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
-      async ulang() { if (this.url) URL.revokeObjectURL(this.url); this.url = null; this.tahap = 'live'; this.galat = ''; this.siap = false; try { await UG.kamera.mulai(document.getElementById('ugVideo'), this.facing); this.siap = true; } catch (e) { this.galat = e.pesan; } },
+      _tutup() { UG.posisiHp.henti(); UG.kamera.hentiTayang(); if (this._frame) this._frame.width = this._frame.height = 0; this._frame = null; this.buka = false; },
+      async flip() { this.facing = this.facing === 'user' ? 'environment' : 'user'; await this._nyalakan(); },
+      async ulang() { if (this.url) URL.revokeObjectURL(this.url); this.url = null; this.tahap = 'live'; await this._nyalakan(); },
       async pakai() {
         this.sibuk = true; const g = await UG.geo.cepat(this._geo); this.sibuk = false; // dulu menunggu GPS s.d. 12 dtk -> layar diam
         const r = this._res; this._res = null; this._tutup();
@@ -139,6 +165,7 @@
       },
       batal() { UG.kamera.henti(); this._tutup(); const r = this._res; this._res = null; if (this.url) URL.revokeObjectURL(this.url); r && r(null); },
     });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Alpine.store('cam').pulih(); });
     UG.ambilFoto = (opt) => Alpine.store('cam').ambil(opt);
   });
 

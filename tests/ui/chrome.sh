@@ -10,6 +10,6 @@ RESET="$M -e 'DROP DATABASE IF EXISTS urbanguard_test; CREATE DATABASE urbanguar
 mkdir -p $R/writable/logs $R/writable/tmp-e2e
 $PHP -r '$im=imagecreatetruecolor(640,480); for($i=0;$i<30;$i++){imagefilledrectangle($im,rand(0,600),rand(0,440),rand(40,640),rand(40,480),imagecolorallocate($im,rand(0,255),rand(0,255),rand(0,255)));} imagejpeg($im,$argv[1],70);' $R/writable/tmp-e2e/ui.jpg
 (cd $R && "${ENVX[@]}" $PHP spark serve --port 8089 >$R/writable/logs/chrome-serve.log 2>&1 &)
-trap 'pkill -f "spark serve --port 8089" 2>/dev/null; pkill -f "localhost:8089" 2>/dev/null; ${=M} -e "DROP DATABASE IF EXISTS urbanguard_test" 2>/dev/null; rm -rf $R/writable/tmp-e2e $R/writable/uploads-test; true' EXIT
+trap 'pkill -f "spark serve --port 8089" 2>/dev/null; pkill -f "localhost:8089" 2>/dev/null; ${=M} -e "DROP DATABASE IF EXISTS urbanguard_test" 2>/dev/null; rm -rf $R/writable/tmp-e2e $R/writable/uploads-test $R/writable/arsip-uploads-test; true' EXIT
 sleep 3
-cd $R/tests/ui && UG_ROOT=$R UG_BASE=http://localhost:8089 UG_JPG=$R/writable/tmp-e2e/ui.jpg UG_RESET="$RESET" UG_MYSQLQ="$M -N urbanguard_test -e" node ${UG_SKRIP:-chrome.mjs} "$@"
+cd $R/tests/ui && UG_ROOT=$R UG_BASE=http://localhost:8089 UG_JPG=$R/writable/tmp-e2e/ui.jpg UG_ARSIP="cd \"$R\" && ${ENVX[*]} $PHP spark ug:arsip" UG_ARSIP_DIR=$R/writable/arsip-uploads-test UG_RESET="$RESET" UG_MYSQLQ="$M -N urbanguard_test -e" node ${UG_SKRIP:-chrome.mjs} "$@"

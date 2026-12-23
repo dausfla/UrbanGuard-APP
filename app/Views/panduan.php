@@ -249,7 +249,7 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <div class="tw"><table class="gl"><tr><th>Menu</th><th>Isi (sub-menu di atas konten)</th></tr>
 <tr><td><b>Beranda</b></td><td><b>Perlu tindakan</b> (tinjauan, klarifikasi, rekomendasi SP, kendala, shift selesai belum pulang — langsung Terima / Jadikan temuan / Putuskan dari sini, plus <b>Terima yang wajar</b> untuk di luar area ≤ 300 m), Bertugas sekarang, Kehadiran 7 hari, Hari ini, Terbaik periode, Nilai satpam, Jadwal laporan.</td></tr>
 <tr><td><b>Kinerja</b></td><td>Penilaian · Sanksi &amp; SP · Tinjauan</td></tr>
-<tr><td><b>Bukti</b></td><td>Riwayat · Foto per Unit · Cek Kehadiran</td></tr>
+<tr><td><b>Bukti</b></td><td>Riwayat · Foto per Unit · Cek Kehadiran · Arsip</td></tr>
 <tr><td><b>Tim</b></td><td>Jadwal · Pengguna</td></tr>
 <tr><td><b>Atur</b></td><td>Rute &amp; Unit · Inventaris Pos · Katalog Temuan · Pengaturan</td></tr></table></div>
 <p class="sm">Kolom <b>Cari satpam atau menu</b> di navbar (laptop) langsung membuka menu atau rincian nilai satpam. Tangkapan layar di panduan ini masih tampilan lama; letak tombol di tiap menu tetap sama.</p>
@@ -320,6 +320,12 @@ details.faq{border:1px solid var(--line);border-radius:14px;background:var(--sur
 <li><b>Bersihkan notifikasi</b>: Tim → Pengguna → <b>Bersihkan notifikasi satpam</b> (semua) atau di detail satu satpam. Satpam juga punya tombol <b>Bersihkan</b> sendiri; notifikasi lebih dari 14 hari hilang otomatis.</li>
 <li><b>Urungkan</b>: aksi yang bisa dibatalkan (Terima/Jadikan temuan, Kembalikan ke 100, hapus/pulihkan riwayat, batalkan SP, nonaktifkan akun, picu cek kehadiran) langsung jalan tanpa dialog; tombol <b>Urungkan</b> muncul beberapa detik di bawah layar. Dialog konfirmasi hanya untuk hapus akun, reset HP, ubah password, hapus titik rute, dan tutup buku.</li></ul></div></div>
 
+<h3 id="a-arsip">Arsip patroli &amp; mengosongkan foto</h3>
+<p>Menu <b>Bukti → Arsip</b>. Setiap periode (26–25) dibagi 4 bagian, masing-masing satu file ZIP berisi rekap Excel, foto, dan galeri yang bisa dibuka tanpa internet.</p>
+<ol><li>Pilih periode, tekan <b>Buat arsip</b> pada minggu yang sudah selesai. ZIP dibuat di latar belakang; Anda diberi notifikasi saat siap.</li>
+<li>Tekan <b>Unduh ZIP</b>, lalu simpan di dua tempat (mis. laptop dan Google Drive). Jangan diubah atau dikompres ulang.</li>
+<li>Untuk meringankan server, tekan <b>Hapus foto dari server</b>, pilih file ZIP yang sudah disimpan (dicocokkan otomatis), centang, dan ketik HAPUS.</li></ol>
+<p>Yang dihapus hanya file fotonya. Data patroli dan nilai tetap ada. Foto terkait temuan atau yang belum ditinjau tetap di server. Foto tidak pernah dihapus otomatis; file ZIP di server dibersihkan setelah 7 hari dan bisa dibuat ulang selama fotonya masih ada.</p>
 <h3 id="a-sanksi">4.8 Sanksi &amp; SP</h3>
 <div class="step"><div>
 <ul><li><b>Rekomendasi sanksi</b> dihitung otomatis sesuai tangga sanksi (BR-19): ringan ke-1 → teguran lisan, ke-2 → teguran tertulis, ke-3 dalam satu periode → dihitung sedang (SP 1); sedang → SP 1; berat → SP 2 + potong gaji 10%; sangat berat → SP 3 (PHK); pelanggaran sedang/berat saat SP masih berlaku → SP naik satu tingkat; nilai periode kategori D → SP naik, C → teguran tertulis.</li>

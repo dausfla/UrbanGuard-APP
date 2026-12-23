@@ -9,6 +9,8 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 date_default_timezone_set('Asia/Jakarta');
+// Data uji mencapai H+3 dan harus tetap satu periode nilai (26-25): pada tanggal 23-25 hari dasar dimundurkan ke tanggal 22.
+define('DASAR', time() - (in_array((int) date('j'), [23, 24, 25], true) ? (int) date('j') - 22 : 0) * 86400);
 $BASE = getenv('UG_BASE') ?: 'http://localhost:8089';
 $PHPBIN = getenv('UG_PHP') ?: PHP_BINARY;
 $ROOT = realpath(__DIR__ . '/../..');
@@ -131,10 +133,10 @@ function patroliPenuh(string $u, string $tMulai, string $tSelesai, string $kondi
 }
 
 // ===================================================================
-$D0 = date('Y-m-d');
-$D1 = date('Y-m-d', strtotime('+1 day'));
-$D2 = date('Y-m-d', strtotime('+2 day'));
-$D3 = date('Y-m-d', strtotime('+3 day'));
+$D0 = date('Y-m-d', DASAR);
+$D1 = date('Y-m-d', strtotime('+1 day', DASAR));
+$D2 = date('Y-m-d', strtotime('+2 day', DASAR));
+$D3 = date('Y-m-d', strtotime('+3 day', DASAR));
 echo "Hari uji: D0=$D0  D1=$D1\n";
 
 // PENGAMAN: server harus menulis ke urbanguard_test, bukan DB asli.
@@ -210,7 +212,7 @@ ok(api('superadmin', 'GET', 'admin/dashboard', [], t($D0, '19:31'))['s'] === 200
 
 section('JADWAL (FR-05, FR-06, FR-07)');
 $jd = static function (string $u, string $tgl, string $kode, array $extra = []) use ($IDS) {
-    return api('superadmin', 'PUT', 'admin/jadwal', ['json' => ['pengguna_id' => $IDS[$u], 'tanggal' => $tgl, 'kode' => $kode] + $extra], t(date('Y-m-d'), '06:20'));
+    return api('superadmin', 'PUT', 'admin/jadwal', ['json' => ['pengguna_id' => $IDS[$u], 'tanggal' => $tgl, 'kode' => $kode] + $extra], t(date('Y-m-d', DASAR), '06:20'));
 };
 foreach ([[$D0, ['satpam1' => 'P', 'satpam2' => 'M', 'satpam3' => 'L', 'satpam4' => 'OFF', 'satpam5' => 'OFF']], [$D1, ['satpam4' => 'P', 'satpam5' => 'L', 'satpam1' => 'M', 'satpam2' => 'OFF', 'satpam3' => 'OFF']]] as [$tgl, $map]) {
     foreach ($map as $u => $k) { $r = $jd($u, $tgl, $k); if ($r['s'] !== 200) echo "   jadwal gagal $u $tgl: " . json_encode($r['j']) . "\n"; }
@@ -222,7 +224,7 @@ ok($j[2]['pos'] === 'POS2' && $j[2]['mulai_at'] === "$D0 08:00:00" && $j[2]['sel
 $sl = q("SELECT jenis,jam_lapor,batas_kirim_at FROM slot_laporan s JOIN jadwal j ON j.id=s.jadwal_id JOIN pengguna u ON u.id=j.pengguna_id WHERE u.username='satpam3' AND j.tanggal='$D0' ORDER BY jam_lapor");
 ok(count($sl) === 5 && $sl[3]['jam_lapor'] === "$D1 02:00:00" && $sl[0]['batas_kirim_at'] === "$D0 09:00:00", 'Slot L: 08,14,20,02(+1 hari),08; batas kirim = jam lapor + 60 menit');
 ok($jd('satpam1', $D0, 'P')['d']['berubah'] === false, 'Set ulang nilai sama = tidak berubah');
-ok($jd('satpam1', date('Y-m-d', strtotime('-3 day')), 'P')['kode'] === 'JADWAL_LAMPAU', 'Tanggal lampau ditolak');
+ok($jd('satpam1', date('Y-m-d', strtotime('-3 day', DASAR)), 'P')['kode'] === 'JADWAL_LAMPAU', 'Tanggal lampau ditolak');
 ok($jd('satpam4', $D2, 'P')['s'] === 200, 'Input P utk D2');
 $r = $jd('satpam4', $D2, 'M', ['jenis' => 'TUKAR']);
 ok($r['s'] === 200 && q1("SELECT alasan FROM jadwal_perubahan ORDER BY id DESC LIMIT 1")['alasan'] === 'Tanpa catatan', 'Tukar shift: catatan opsional, tetap tercatat (FR-06)', $r['j']);
@@ -494,7 +496,7 @@ ok($sA['status'] === 'TEPAT_WAKTU', 'Slot AKHIR yang terkirim tidak berubah');
 section('CEK KEHADIRAN ACAK (FR-52..54, TC-18/19)');
 lg('satpam2', t($D0, '21:05')); lg('satpam3', t($D0, '21:05')); lg('superadmin', t($D0, '21:05'));
 $acKeep = q1("SELECT c.id FROM cek_kehadiran c JOIN jadwal j ON j.id=c.jadwal_id WHERE c.pemicu='ACAK' AND j.pengguna_id={$IDS['satpam2']} AND NOT EXISTS (SELECT 1 FROM cek_kehadiran_target t WHERE t.cek_id=c.id) ORDER BY c.id LIMIT 1"); // yang belum pernah terpicu
-$db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE pemicu='ACAK' AND id<>{$acKeep['id']}"); // deterministik: jam acak acak tidak boleh ikut terpicu
+$db->query("UPDATE cek_kehadiran SET status='DIBATALKAN' WHERE pemicu='ACAK' AND id<>{$acKeep['id']}"); $db->query("UPDATE cek_kehadiran SET waktu_dijadwalkan='" . t($D0, '21:30') . "' WHERE id={$acKeep['id']}"); // deterministik: jam acak acak tidak boleh ikut terpicu
 $r = api('superadmin', 'POST', 'admin/cek-kehadiran', ['json' => ['catatan' => 'uji']], t($D0, '21:10'));
 ok($r['s'] === 201 && $r['d']['target'] === 2, 'Superadmin memicu cek manual: 2 petugas bertugas', $r['j']);
 $b2 = beranda('satpam2', t($D0, '21:11'));
@@ -1172,7 +1174,7 @@ ok(count($nl) === 1 && $nl[0]['judul'] === 'baru', 'Notifikasi lebih dari 14 har
 ok(api('satpam1', 'POST', 'superadmin/notifikasi/bersihkan', ['json' => []], $TS)['s'] === 403, 'Bersihkan notifikasi satpam lain hanya Superadmin');
 
 section('PENGINGAT SEBELUM TUGAS & HAMPIR TERLAMBAT');
-$DZ = date('Y-m-d', strtotime('+40 day')); $S1 = $IDS['satpam1'];
+$DZ = date('Y-m-d', strtotime('+40 day', DASAR)); $S1 = $IDS['satpam1'];
 $posZ = (int) q1("SELECT id FROM pos WHERE kode='POS1'")['id'];
 $db->query("INSERT INTO jadwal (proyek_id,pengguna_id,tanggal,kode_shift,pos_id,mulai_at,selesai_at,status) VALUES (1,$S1,'$DZ','P',$posZ,'$DZ 08:00:00','$DZ 20:00:00','TERJADWAL')");
 $jz = (int) $db->insert_id;
@@ -1220,7 +1222,7 @@ ok(tick(t($DZ, '07:51'))['pengingat'] === 0, 'Pengaturan 0 = pengingat mati');
 $db->query("UPDATE pengaturan SET nilai=CASE kunci WHEN 'pengingat.patroli_belum_mulai_menit' THEN '15' ELSE '10' END WHERE kunci LIKE 'pengingat.%'");
 
 section('GILIRAN PATROLI: Pos 2 menunggu sampai Pos 1 selesai, batas digeser, pemberitahuan giliran');
-$DY = date('Y-m-d', strtotime('+45 day')); $DY1 = date('Y-m-d', strtotime('+46 day')); $S3 = $IDS['satpam3'];
+$DY = date('Y-m-d', strtotime('+45 day', DASAR)); $DY1 = date('Y-m-d', strtotime('+46 day', DASAR)); $S3 = $IDS['satpam3'];
 $pos2Z = (int) q1("SELECT id FROM pos WHERE kode='POS2'")['id'];
 $db->query("UPDATE jadwal SET status='SELESAI' WHERE pengguna_id IN ($S1,$S3) AND status='BERTUGAS'");
 $db->query("INSERT INTO jadwal (proyek_id,pengguna_id,tanggal,kode_shift,pos_id,mulai_at,selesai_at,status) VALUES (1,$S1,'$DY','P',$posZ,'$DY 08:00:00','$DY 20:00:00','BERTUGAS')"); $jy1 = (int) $db->insert_id;
@@ -1355,6 +1357,92 @@ else {
     ok(api($u, 'POST', 'satpam/push/subscribe', $sb, $now)['d']['perbarui'] === true, 'Langganan yang sudah mati tidak dihidupkan lagi: HP diminta membuat yang baru');
     ok(api($u, 'POST', 'satpam/push/tes', ['json' => []], $now)['kode'] === 'NOTIFIKASI_MATI', 'Tes notifikasi ditolak bila HP belum aktif');
 }
+
+section('ARSIP PATROLI & MENGOSONGKAN FOTO');
+$arsipCmd = static function (string $now) use ($ROOT, $PHPBIN): array {
+    $o = array_values(array_filter(explode("\n", trim((string) shell_exec('cd ' . escapeshellarg($ROOT) . ' && env CI_ENVIRONMENT=development UG_DB=urbanguard_test UG_UPLOADS=uploads-test UG_NOW=' . escapeshellarg($now) . ' ' . escapeshellarg($PHPBIN) . ' spark ug:arsip 2>&1')))));
+    return json_decode(end($o) ?: '[]', true) ?: ['raw' => $o];
+};
+$perA = (int) date('d', strtotime($D0)) >= 26 ? date('Y-m', strtotime(date('Y-m-01', strtotime($D0)) . ' +1 month')) : date('Y-m', strtotime($D0));
+$awalA = date('Y-m-26', strtotime($perA . '-01 -1 month'));
+$ke = min(3, intdiv((int) round((strtotime($D0) - strtotime($awalA)) / 86400), 7));
+$dariA = date('Y-m-d', strtotime("$awalA +" . (7 * $ke) . ' days'));
+$sampaiA = $ke === 3 ? "$perA-25" : date('Y-m-d', strtotime("$dariA +6 days"));
+$wA = "pa.mulai_at>='$dariA' AND pa.mulai_at<'$sampaiA' + INTERVAL 1 DAY";
+$TA = t(date('Y-m-d', strtotime("$sampaiA +2 days")), '08:00');
+lg('superadmin', t($D0, '23:00'));
+ok(api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => $dariA]], t($D0, '23:00'))['kode'] === 'BELUM_SELESAI', 'Minggu berjalan belum bisa diarsipkan');
+lg('superadmin', $TA); lg('satpam1', $TA);
+$db->query("UPDATE patroli SET status='BERJALAN' WHERE id=(SELECT id FROM (SELECT MAX(pa.id) id FROM patroli pa WHERE $wA) x)");
+ok(api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => $dariA]], $TA)['kode'] === 'MASIH_BERJALAN', 'Ditolak bila masih ada patroli berjalan');
+$db->query("UPDATE patroli pa SET status='SELESAI' WHERE $wA AND status='BERJALAN'");
+ok(api('satpam1', 'GET', 'admin/arsip', [], $TA)['s'] === 403 && http('GET', 'admin/arsip')['s'] === 401, 'Arsip hanya untuk Superadmin');
+ok(api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => date('Y-m-d', strtotime("$dariA +1 day"))]], $TA)['s'] === 422, 'Tanggal di luar pembagian minggu ditolak');
+// satu patroli aman, satu ada temuan; satu foto diputar, satu foto juga menjadi lampiran bukti
+$pA = q("SELECT pa.id FROM patroli pa WHERE $wA AND EXISTS (SELECT 1 FROM foto_patroli f WHERE f.patroli_id=pa.id AND f.berkas_id IS NOT NULL) ORDER BY pa.id LIMIT 2");
+[$pAman, $pTemuan] = [(int) $pA[0]['id'], (int) $pA[1]['id']];
+$db->query("UPDATE patroli SET kondisi='AMAN', tinjauan_status='TIDAK_PERLU', narasi='=1+1' WHERE id=$pAman"); $db->query("UPDATE patroli SET kondisi='ADA_TEMUAN' WHERE id=$pTemuan");
+$db->query("DELETE FROM temuan WHERE (rujukan_tipe='patroli' AND rujukan_id=$pAman) OR (rujukan_tipe='slot_laporan' AND rujukan_id=(SELECT slot_laporan_id FROM patroli WHERE id=$pAman))");
+$fA = q("SELECT f.berkas_id id, b.path_relatif p FROM foto_patroli f JOIN berkas b ON b.id=f.berkas_id WHERE f.patroli_id=$pAman AND f.jenis='TITIK' ORDER BY f.id");
+$db->query("UPDATE berkas SET rotasi=270 WHERE id={$fA[0]['id']}");
+$db->query("INSERT INTO lampiran (proyek_id,pemilik_tipe,pemilik_id,berkas_id) VALUES (1,'KEJADIAN',1,{$fA[1]['id']})");
+$jmlA = (int) q1("SELECT COUNT(DISTINCT b.id) n FROM foto_patroli f JOIN patroli pa ON pa.id=f.patroli_id JOIN berkas b ON b.id=f.berkas_id WHERE $wA")['n'];
+$bA = api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => $dariA]], $TA); $aid = (int) ($bA['d']['id'] ?? 0);
+ok($bA['s'] === 201 && api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => $dariA]], $TA)['kode'] === 'SEDANG_DIBUAT', 'Arsip diantrekan, tidak bisa dobel', $bA['j']);
+$db->query("UPDATE arsip SET status='DIBUAT', percobaan=1 WHERE id=$aid"); // proses terputus (server restart)
+$j1 = $arsipCmd($TA); $a1 = q1("SELECT * FROM arsip WHERE id=$aid");
+ok(($j1['dibuat'] ?? 0) === 1 && $a1['status'] === 'SIAP' && (int) $a1['jumlah_foto'] === $jmlA, "ZIP selesai dibuat walau sempat terputus ($jmlA foto)", [$j1, $a1]);
+$zipA = "$ROOT/writable/arsip-uploads-test/{$a1['nama_file']}";
+ok(is_file($zipA) && hash_file('sha256', $zipA) === $a1['sha256'] && ! glob("$ROOT/writable/arsip-uploads-test/tmp-*"), 'Sidik ZIP benar, berkas sementara bersih');
+$z = new ZipArchive(); $z->open($zipA); $nm = []; for ($i = 0; $i < $z->numFiles; $i++) { $nm[] = $z->getNameIndex($i); }
+$fz = array_values(array_filter($nm, static fn ($n) => str_starts_with($n, 'foto/')));
+ok(count($fz) === $jmlA && count(array_unique($fz)) === $jmlA && ! array_diff(['rekap-patroli.xlsx', 'buka-galeri.html', 'BACA-SAYA.txt'], $nm), 'Isi ZIP: semua foto + rekap Excel + galeri');
+$putar = array_values(array_filter($fz, static fn ($n) => str_contains($n, "-P$pAman/01-")))[0]; $polos = array_values(array_filter($fz, static fn ($n) => str_contains($n, "-P$pAman/02-")))[0];
+$tmpZ = "$TMP/putar.jpg"; file_put_contents($tmpZ, $z->getFromName($putar)); $ex = @exif_read_data($tmpZ); $gz = @imagecreatefromjpeg($tmpZ);
+$asliA = file_get_contents("$ROOT/writable/{$fA[0]['p']}");
+ok(($ex['Orientation'] ?? 0) === 8 && $gz && str_ends_with(file_get_contents($tmpZ), substr($asliA, 2)), 'Foto yang diputar diberi tanda EXIF; piksel aslinya utuh', $ex['Orientation'] ?? null);
+ok($z->getFromName($polos) === file_get_contents("$ROOT/writable/{$fA[1]['p']}"), 'Foto lain disalin persis sama');
+$html = $z->getFromName('buka-galeri.html'); preg_match_all('/<img [^>]*src="([^"]+)"/', $html, $mi);
+ok(count($mi[1]) === $jmlA && ! array_diff($mi[1], $fz), 'Galeri menunjuk ke foto yang ada di dalam ZIP');
+file_put_contents("$TMP/r.xlsx", $z->getFromName('rekap-patroli.xlsx')); $zx = new ZipArchive(); $zx->open("$TMP/r.xlsx"); $sh1 = $zx->getFromName('xl/worksheets/sheet1.xml');
+ok($sh1 && ! str_contains($sh1, '<f>') && str_contains((string) $zx->getFromName('xl/sharedStrings.xml'), '=1+1'), 'Excel terbaca; narasi berawalan "=" tetap teks, bukan rumus');
+$z->close();
+ok(q1("SELECT COUNT(*) n FROM notifikasi WHERE tipe='ARSIP_SIAP'")['n'] >= 1, 'Superadmin diberi tahu arsip siap');
+// unduh lewat tautan sementara
+$ln = api('superadmin', 'POST', "admin/arsip/$aid/tautan", ['json' => []], $TA)['d']; $pu = str_replace('/api/v1/', '', $ln['path']);
+$un = http('GET', $pu, ['now' => $TA]);
+ok($un['s'] === 200 && hash('sha256', $un['raw']) === $a1['sha256'] && str_contains($un['hdr'], $a1['nama_file']), 'Unduhan utuh lewat tautan sementara');
+ok(http('GET', $pu, ['now' => date('Y-m-d H:i:s', strtotime("$TA +11 minutes"))])['s'] === 404 && http('GET', "arsip/$aid/unduh/" . str_repeat('a', 48), ['now' => $TA])['s'] === 404, 'Tautan kedaluwarsa / token palsu ditolak');
+// hapus foto
+$hf = static fn (array $j, string $w) => api('superadmin', 'POST', "admin/arsip/$aid/hapus-foto", ['json' => $j], $w);
+ok($hf(['sha256' => $a1['sha256']], $TA)['kode'] === 'KONFIRMASI' && $hf(['sha256' => str_repeat('0', 64), 'konfirmasi' => 'HAPUS'], $TA)['kode'] === 'ZIP_BEDA', 'Tanpa ketik HAPUS / ZIP berbeda: ditolak');
+$db->query("UPDATE pengaturan SET nilai='90' WHERE kunci='arsip.hapus_min_hari'");
+ok($hf(['sha256' => $a1['sha256'], 'konfirmasi' => 'HAPUS'], $TA)['kode'] === 'BELUM_BOLEH', 'Batas umur dari Pengaturan dihormati bila dinyalakan');
+$db->query("UPDATE pengaturan SET nilai='0' WHERE kunci='arsip.hapus_min_hari'");
+ok(is_file("$ROOT/writable/{$fA[0]['p']}") && (int) q1("SELECT COUNT(*) n FROM berkas WHERE dihapus_at IS NOT NULL")['n'] === 0, 'Selama ditolak, tidak ada foto yang hilang');
+$dA = api('superadmin', 'GET', "admin/arsip?periode=$perA", [], $TA)['d']; $mA = array_values(array_filter($dA['minggu'], static fn ($m) => $m['dari'] === $dariA))[0];
+$rowsP = q1("SELECT COUNT(*) n FROM patroli")['n'];
+$hr = $hf(['sha256' => $a1['sha256'], 'konfirmasi' => 'HAPUS'], $TA);
+$hilang = q("SELECT b.id, b.path_relatif p, f.patroli_id FROM berkas b JOIN foto_patroli f ON f.berkas_id=b.id WHERE b.dihapus_at IS NOT NULL");
+ok($hr['s'] === 200 && $hr['d']['dihapus'] === $mA['arsip']['bisa_dihapus'] && count($hilang) === $hr['d']['dihapus'] && $hr['d']['dihapus'] > 0 && $hr['d']['gagal'] === 0, 'Foto terhapus sesuai jumlah yang ditampilkan', $hr['j']);
+clearstatcache(); // file dihapus oleh proses server, bukan proses uji ini
+$masih = array_values(array_filter(array_merge(array_map(static fn ($x) => "$ROOT/writable/{$x['p']}", $hilang), [$zipA]), 'is_file'));
+ok(! $masih, 'File foto & ZIP benar-benar hilang dari disk server', $masih);
+ok(in_array($fA[0]['id'], array_column($hilang, 'id')) && ! in_array($fA[1]['id'], array_column($hilang, 'id')) && is_file("$ROOT/writable/{$fA[1]['p']}"), 'Foto yang menjadi lampiran bukti dilindungi');
+ok(! in_array($pTemuan, array_column($hilang, 'patroli_id')) && $hr['d']['dilindungi'] === $jmlA - $hr['d']['dihapus'], 'Foto patroli yang ada temuannya dilindungi');
+$adaFile = q("SELECT path_relatif p FROM berkas WHERE dihapus_at IS NULL AND jenis='FOTO'");
+ok(! array_filter($adaFile, static fn ($x) => ! is_file("$ROOT/writable/{$x['p']}")), 'Semua foto lain (absen, cek, paket, minggu lain) masih utuh');
+ok(q1("SELECT COUNT(*) n FROM patroli")['n'] === $rowsP, 'Data patroli tidak berkurang');
+$dp = api('superadmin', 'GET', "admin/patroli/$pAman", [], $TA)['d']; $t0 = array_values(array_filter($dp['titik'], static fn ($x) => $x['diarsipkan']));
+ok(count($t0) > 0 && $t0[0]['berkas_id'] === null && $t0[0]['terfoto'] === true && $dp['terisi'] === count(array_filter($dp['titik'], static fn ($x) => $x['terfoto'])), 'Rincian patroli: foto ditandai "diarsipkan", jumlah foto terisi tetap');
+ok(api('superadmin', 'POST', 'admin/arsip', ['json' => ['dari' => $dariA]], $TA)['kode'] === 'SUDAH_DIKOSONGKAN', 'Arsip yang fotonya sudah dihapus tidak bisa ditimpa');
+ok($hf(['sha256' => $a1['sha256'], 'konfirmasi' => 'HAPUS'], $TA)['kode'] === 'KOSONG', 'Hapus kedua kali aman (tidak ada yang tersisa)');
+ok((int) q1("SELECT COUNT(*) n FROM audit_log WHERE aksi='ARSIP_FOTO_DIHAPUS'")['n'] === 1, 'Penghapusan tercatat di audit');
+// ZIP lama dibersihkan, fotonya tetap
+$db->query("UPDATE arsip SET zip_dihapus_at=NULL, siap_at='$TA' - INTERVAL 8 DAY WHERE id=$aid");
+ok(($arsipCmd($TA)['zip_dibersihkan'] ?? 0) === 1 && ! array_filter($adaFile, static fn ($x) => ! is_file("$ROOT/writable/{$x['p']}")), 'ZIP kedaluwarsa dibersihkan tanpa menyentuh foto');
+$TI = "$perA-27 09:05:00"; $db->query("DELETE FROM pengingat_terkirim WHERE kunci LIKE 'arsip:%'");
+ok(($arsipCmd($TI)['diingatkan'] ?? 0) === 1 && ($arsipCmd($TI)['diingatkan'] ?? 1) === 0, 'Pengingat arsip tanggal 26–30 dikirim sekali');
 
 // ===================================================================
 echo "\n\033[1mHASIL: $pass lulus, $fail gagal\033[0m\n";

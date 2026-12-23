@@ -1,6 +1,8 @@
 <!-- Kamera dalam aplikasi: TIDAK ada input file / galeri (BR-21, D-07) -->
 <div class="cam" x-show="$store.cam.buka" x-cloak role="dialog" aria-modal="true" aria-label="Kamera">
   <video id="ugVideo" playsinline muted autoplay x-show="$store.cam.tahap==='live'"></video>
+  <canvas id="ugLihat" aria-hidden="true" x-show="$store.cam.tahap==='live' && $store.cam.siap"></canvas>
+  <div class="cam-tunggu" role="status" x-show="$store.cam.tahap==='live' && !$store.cam.siap && !$store.cam.galat">Membuka kamera…</div>
   <img class="prev" :class="$store.cam.pegang % 180 ? 'miring' : ''" :style="$store.cam.gayaPratinjau()" :src="$store.cam.url" x-show="$store.cam.tahap==='pratinjau'" alt="Pratinjau foto">
   <div class="cam-top">
     <div class="grow"><div class="b" style="font-size:1.1rem" x-text="$store.cam.judul"></div><div class="sm" style="opacity:.85" x-text="$store.cam.petunjuk"></div></div>

@@ -168,6 +168,13 @@ for (const nama of daftar) {
     // --- kamera asli (palsu) ---
     await tap(page, 'ABSEN MASUK');
     ok(await tunggu(page, () => { const v = document.getElementById('ugVideo'); return v && v.videoWidth > 0 && v.readyState >= 2; }), 'getUserMedia membuka kamera (video mengalir)');
+    // tampilan langsung harus terlihat walau elemen <video> sendiri tampil hitam (kasus HP satpam)
+    const lihat = () => page.evaluate(() => { const k = document.getElementById('ugLihat'); if (!k || getComputedStyle(k).display === 'none' || !k.width) return null; const d = k.getContext('2d').getImageData(0, 0, k.width, k.height).data; let terang = 0, sidik = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] > 60) terang++; sidik = (sidik * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; } const r = k.getBoundingClientRect(); return { terang: terang / (d.length / 4), sidik, penuh: ((c) => Math.abs(r.width - c.width) < 1 && Math.abs(r.height - c.height) < 1)(document.querySelector('.cam').getBoundingClientRect()), ukuran: [r.width, r.height, innerWidth, innerHeight], atas: document.elementsFromPoint(innerWidth / 2, innerHeight / 2).filter((e) => /^(CANVAS|VIDEO)$/.test(e.tagName))[0]?.id }; });
+    await tunggu(page, () => Alpine.store('cam').siap); const l1 = await lihat(); await sleep(500); const l2 = await lihat();
+    ok(l1 && l2 && l1.terang > 0.5 && l1.penuh && l1.atas === 'ugLihat' && l1.sidik !== l2.sidik, 'tampilan langsung kamera tidak hitam & bergerak (kanvas di atas video)', JSON.stringify([l1, l2]));
+    await page.evaluate(() => { UG.kamera.henti(); document.dispatchEvent(new Event('visibilitychange')); }); await tunggu(page, () => Alpine.store('cam').siap);
+    const l3 = await lihat(); await sleep(500); const l4 = await lihat();
+    ok(l3 && l4 && l4.terang > 0.5 && l3.sidik !== l4.sidik, 'kamera diputus sistem lalu kembali ke aplikasi: tampilan hidup lagi', JSON.stringify([l3, l4]));
     await shot(page, `${nama}-03-kamera`); await audit(page, 'kamera');
     const infoTap = await tapSel(page, '.shutter');
     ok(await tungguTeks(page, 'Pakai foto'), 'jepret → pratinjau muncul', JSON.stringify(await page.evaluate(() => ({ galat: Alpine.store('cam').galat, tahap: Alpine.store('cam').tahap, sibuk: Alpine.store('cam').sibuk })))+' '+galat.join('|')+' tap='+JSON.stringify(infoTap)+' manual='+JSON.stringify(await page.evaluate(async () => { try { await Alpine.store('cam').jepret(); return {tahap: Alpine.store('cam').tahap, galat: Alpine.store('cam').galat}; } catch (e) { return String(e); } })));
@@ -492,6 +499,36 @@ for (const nama of daftar) {
     await A.evaluate(() => { localStorage.setItem('ug_tema', 'light'); UG.ui.tema.terapkan(); }); await sleep(600); await shot(A, `${nama}-34-admin-dashboard-terang`, true); await tumpang(A, 'beranda terang');
     ok(await A.evaluate(() => getComputedStyle(document.body).backgroundColor === 'rgb(235, 235, 238)' && getComputedStyle(document.querySelector('.a2-card')).backgroundColor === 'rgb(255, 255, 255)'), 'mode terang: warna panel monokrom terang');
     await A.evaluate(() => { localStorage.setItem('ug_tema', 'auto'); UG.ui.tema.terapkan(); });
+    // --- arsip patroli: buat → unduh → cocokkan ZIP → hapus foto dari server ---
+    const sqlA = (q) => execSync(`${process.env.UG_MYSQLQ} "${q}"`, { shell: '/bin/zsh' }).toString().trim();
+    sqlA("UPDATE patroli SET mulai_at=mulai_at - INTERVAL 14 DAY, status=IF(status='BERJALAN','SELESAI',status), kondisi='AMAN', tinjauan_status='TIDAK_PERLU' WHERE dibatalkan_at IS NULL");
+    const tglA = sqlA("SELECT DATE(MIN(p.mulai_at)) FROM patroli p JOIN foto_patroli f ON f.patroli_id=p.id WHERE f.berkas_id IS NOT NULL AND p.dibatalkan_at IS NULL");
+    await buka('arsip'); ok(await tunggu(A, () => Alpine.$data(document.body).ar.data?.minggu.length === 4), 'arsip: 4 minggu per periode tampil');
+    const adaA = await A.evaluate(async (t) => { const d = Alpine.$data(document.body); for (const p of d.ar.data.periode_opsi) { d.ar.periode = p.periode; await d.ambilArsip(); if (d.ar.data.minggu.some((m) => m.dari <= t && t <= m.sampai)) return true; } return false; }, tglA);
+    const mingguA = () => A.evaluate((t) => { const m = Alpine.$data(document.body).ar.data.minggu.find((x) => x.dari <= t && t <= x.sampai); return m && JSON.parse(JSON.stringify(m)); }, tglA);
+    const ketukA = (teks) => A.evaluate(([t, teks]) => { const d = Alpine.$data(document.body); const i = d.ar.data.minggu.findIndex((x) => x.dari <= t && t <= x.sampai); const b = [...document.querySelectorAll('.ar-minggu')[i].querySelectorAll('button')].find((x) => x.offsetParent && x.textContent.includes(teks)); b?.click(); return !!b; }, [tglA, teks]);
+    await sleep(400); await shot(A, `${nama}-49-admin-arsip`, true); await audit(A, 'admin arsip'); await tumpang(A, 'arsip');
+    ok(adaA && await ketukA('Buat arsip') && await tunggu(A, (t) => Alpine.$data(document.body).ar.data.minggu.find((x) => x.dari <= t && t <= x.sampai).arsip?.status === 'ANTRE', tglA), 'arsip: tombol Buat arsip mengantrekan pembuatan');
+    execSync(process.env.UG_ARSIP, { shell: '/bin/zsh' });
+    ok(await tunggu(A, (t) => Alpine.$data(document.body).ar.data.minggu.find((x) => x.dari <= t && t <= x.sampai).arsip?.status === 'SIAP', tglA, 12000), 'arsip: status berubah sendiri menjadi siap');
+    const mA = await mingguA(); await sleep(300); await shot(A, `${nama}-50-admin-arsip-siap`, true); await audit(A, 'arsip siap');
+    const nA = await A.evaluate(async (m) => { const r = await UG.api('POST', 'admin/arsip/' + m.arsip.id + '/tautan', { json: {} }); const f = await fetch(UG.BASE + r.path); return [f.status, (await f.arrayBuffer()).byteLength, m.arsip.ukuran_byte]; }, mA);
+    ok(nA[0] === 200 && nA[1] === nA[2], 'arsip: ZIP terunduh utuh lewat tautan sementara', JSON.stringify(nA));
+    ok(await ketukA('Hapus foto dari server') && await tunggu(A, () => !!document.querySelector('#ar-f')), 'arsip: lembar hapus foto terbuka'); await sleep(300);
+    const matiA = () => A.evaluate(() => document.querySelector('#ar-f').closest('form').querySelector('.btn-block').disabled);
+    const zipA = `${process.env.UG_ARSIP_DIR}/${mA.arsip.nama_file}`, inA = await A.$('#ar-f');
+    await inA.uploadFile(process.env.UG_JPG); await tunggu(A, () => Alpine.$data(document.body).ar.hapus.cek === 'beda');
+    await A.evaluate(() => { const h = Alpine.$data(document.body).ar.hapus; h.dua = true; h.ketik = 'hapus'; }); await sleep(150);
+    ok(await matiA() && /bukan arsip/.test(await A.evaluate(() => Alpine.$data(document.body).ar.hapus.err)), 'arsip: file yang salah ditolak, tombol hapus tetap mati');
+    await inA.uploadFile(zipA); ok(await tunggu(A, () => Alpine.$data(document.body).ar.hapus.cek === 'cocok'), 'arsip: ZIP yang benar dikenali'); await sleep(200);
+    await shot(A, `${nama}-51-admin-arsip-hapus`); await audit(A, 'hapus foto arsip');
+    ok(!(await matiA()), 'arsip: tombol hapus aktif setelah ketiga syarat terpenuhi');
+    await A.evaluate(() => { document.querySelector('#ar-f').closest('form').querySelector('.btn-block').click(); });
+    ok(await tunggu(A, (t) => { const d = Alpine.$data(document.body); return !d.ar.hapus && !!d.ar.data.minggu.find((x) => x.dari <= t && t <= x.sampai).arsip?.foto_dihapus_at; }, tglA) && +sqlA('SELECT COUNT(*) FROM berkas WHERE dihapus_at IS NOT NULL') === mA.arsip.bisa_dihapus, 'arsip: foto dihapus sesuai jumlah yang ditampilkan');
+    const idP = +sqlA('SELECT f.patroli_id FROM foto_patroli f JOIN berkas b ON b.id=f.berkas_id WHERE b.dihapus_at IS NOT NULL LIMIT 1');
+    await A.evaluate((id) => { Alpine.$data(document.body).detailPatroli(id); }, idP);
+    ok(await tunggu(A, () => [...document.querySelectorAll('.g-arsip')].some((e) => e.offsetParent)), 'rincian patroli: foto terhapus bertanda "Sudah diarsipkan"'); await sleep(300);
+    await shot(A, `${nama}-52-admin-patroli-diarsipkan`); await A.evaluate(() => { Alpine.$data(document.body).rw.pat = null; });
     ok(galat.length === 0, 'tanpa galat JavaScript di console', galat.slice(0, 3).join(' | '));
   } catch (e) { ok(false, 'alur satpam tuntas', e.message); await shot(page, `${nama}-ERR`).catch(() => {}); }
   await ctx.close(); await ctxA?.close?.();

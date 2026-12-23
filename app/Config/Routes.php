@@ -17,6 +17,7 @@ $routes->get('offline', 'Web\Shell::offline');
 $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function ($routes) {
     $routes->get('waktu', 'AuthController::waktu');
     $routes->post('push/bukti', 'AuthController::pushBukti', ['filter' => 'throttle:120']); // laporan service worker (bertanda tangan, tanpa sesi)
+    $routes->get('arsip/(:num)/unduh/([0-9a-f]{48})', 'ArsipController::unduh/$1/$2', ['filter' => 'throttle:60']); // tautan sementara bertoken
     $routes->post('auth/login', 'AuthController::login', ['filter' => 'throttle:20']);
 
     // Boleh walau sesi idle > 12 jam (untuk memasukkan password ulang)
@@ -71,6 +72,11 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api'], static function
     // ---- SUPERADMIN: monitoring (dashboard, jadwal, tinjauan, dst.) ----
     $routes->group('admin', ['filter' => ['auth', 'role:SUPERADMIN']], static function ($routes) {
         $routes->post('berkas/(:num)/putar', 'BerkasController::putar/$1');
+        // Arsip patroli
+        $routes->get('arsip', 'ArsipController::daftar');
+        $routes->post('arsip', 'ArsipController::buat');
+        $routes->post('arsip/(:num)/tautan', 'ArsipController::tautan/$1');
+        $routes->post('arsip/(:num)/hapus-foto', 'ArsipController::hapusFoto/$1');
         // Penilaian kinerja (PRD §13)
         $routes->get('penilaian', 'PenilaianController::rekap');
         $routes->get('penilaian/(:num)', 'PenilaianController::detail/$1');

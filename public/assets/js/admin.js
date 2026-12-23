@@ -3,7 +3,7 @@ document.addEventListener('alpine:init', () => {
   const SEMUA = [
     { k: 'dashboard', t: 'Dashboard', s: 'Beranda', i: 'grid' }, { k: 'jadwal', t: 'Jadwal', s: 'Jadwal', i: 'calendar' },
     { k: 'penilaian', t: 'Penilaian Kinerja', s: 'Nilai', i: 'award' }, { k: 'sanksi', t: 'Sanksi & SP', s: 'SP', i: 'alert', su: true }, { k: 'tinjauan', t: 'Antrean Tinjauan', s: 'Tinjauan', i: 'shield' }, { k: 'foto', t: 'Foto per Unit', s: 'Foto', i: 'image' },
-    { k: 'riwayat', t: 'Riwayat', s: 'Riwayat', i: 'file' }, { k: 'cek', t: 'Cek Kehadiran', s: 'Cek', i: 'pin' },
+    { k: 'riwayat', t: 'Riwayat', s: 'Riwayat', i: 'file' }, { k: 'cek', t: 'Cek Kehadiran', s: 'Cek', i: 'pin' }, { k: 'arsip', t: 'Arsip', s: 'Arsip', i: 'box', su: true },
     { k: 'pengguna', t: 'Pengguna', s: 'Pengguna', i: 'users', su: true }, { k: 'rute', t: 'Rute & Unit', s: 'Rute', i: 'pin', su: true }, { k: 'inventaris', t: 'Inventaris Pos', s: 'Inventaris', i: 'box', su: true },
     { k: 'katalog', t: 'Katalog Temuan', s: 'Poin', i: 'file', su: true }, { k: 'pengaturan', t: 'Pengaturan', s: 'Atur', i: 'sliders', su: true },
   ];
@@ -11,7 +11,7 @@ document.addEventListener('alpine:init', () => {
   const GRUP_MENU = [
     { k: 'beranda', t: 'Beranda', i: 'grid', tabs: ['dashboard'] },
     { k: 'kinerja', t: 'Kinerja', i: 'award', tabs: ['penilaian', 'sanksi', 'tinjauan'] },
-    { k: 'bukti', t: 'Bukti', i: 'image', tabs: ['riwayat', 'foto', 'cek'] },
+    { k: 'bukti', t: 'Bukti', i: 'image', tabs: ['riwayat', 'foto', 'cek', 'arsip'] },
     { k: 'tim', t: 'Tim', i: 'users', tabs: ['jadwal', 'pengguna'] },
     { k: 'atur', t: 'Atur', i: 'sliders', tabs: ['rute', 'inventaris', 'katalog', 'pengaturan'] },
   ];
@@ -23,16 +23,16 @@ document.addEventListener('alpine:init', () => {
     reset: ['Ganti HP', 'HP rusak / hilang'],
     keputusan: ['Bukti cukup', 'Klarifikasi diterima', 'Pelanggaran pertama', 'Salah catat'],
   };
-  const GRUP = { notifikasi: 'Notifikasi', absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
+  const GRUP = { notifikasi: 'Notifikasi', absen: 'Absensi', patroli: 'Patroli', laporan: 'Laporan', serah_terima: 'Serah terima', cek_kehadiran: 'Cek kehadiran', sesi: 'Sesi & keamanan', login: 'Sesi & keamanan', keamanan: 'Sesi & keamanan', foto: 'Foto', arsip: 'Arsip', penilaian: 'Penilaian', offline: 'Mode sinyal lemah' };
 
   Alpine.data('admin', () => ({
-    UG, CATATAN, GRUP_MENU, FILTER_INBOX, ad: null, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
+    ar: { data: null, periode: '', hapus: null, _t: null }, UG, CATATAN, GRUP_MENU, FILTER_INBOX, ad: null, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
     rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { siap: [], preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get grupAktif() { return GRUP_MENU.find((g) => g.tabs.includes(this.tab)) || GRUP_MENU[0]; },
-    labelTab(k) { return { dashboard: 'Beranda', penilaian: 'Penilaian', sanksi: 'Sanksi & SP', tinjauan: 'Tinjauan', riwayat: 'Riwayat', foto: 'Foto per Unit', cek: 'Cek Kehadiran', jadwal: 'Jadwal', pengguna: 'Pengguna', rute: 'Rute & Unit', inventaris: 'Inventaris Pos', katalog: 'Katalog Temuan', pengaturan: 'Pengaturan' }[k] || k; },
+    labelTab(k) { return { dashboard: 'Beranda', penilaian: 'Penilaian', sanksi: 'Sanksi & SP', tinjauan: 'Tinjauan', riwayat: 'Riwayat', foto: 'Foto per Unit', cek: 'Cek Kehadiran', arsip: 'Arsip', jadwal: 'Jadwal', pengguna: 'Pengguna', rute: 'Rute & Unit', inventaris: 'Inventaris Pos', katalog: 'Katalog Temuan', pengaturan: 'Pengaturan' }[k] || k; },
     jmlGrup(g) { return g.k === 'beranda' ? this.inboxAktif.length : (g.k === 'kinerja' ? this.jmlTinjauan : 0); },
     /* ---- pencarian cepat: menu + satpam ---- */
     get hasilCari() {
@@ -168,7 +168,7 @@ document.addEventListener('alpine:init', () => {
     keluar() { UG.api('POST', 'auth/logout').catch(() => {}).finally(() => { UG.store.token = null; UG.store.user = null; location.replace('/'); }); },
 
     buka(t) { this.tab = t; this.msg.err = ''; this.menu = false; this.muatTab(); window.scrollTo({ top: 0 }); },
-    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), inventaris: () => this.muatInv(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
+    muatTab() { return ({ dashboard: () => this.muatDashboard(), penilaian: () => this.muatPenilaian(), jadwal: () => this.muatJadwal(), foto: () => this.muatUnit(), riwayat: () => this.muatRiwayat(), tinjauan: () => this.muatTinjauan(), cek: () => this.muatCek(), arsip: () => this.muatArsip(), pengguna: () => this.muatPengguna(), rute: () => this.muatRute(), inventaris: () => this.muatInv(), sanksi: () => this.muatSanksi(), katalog: () => this.muatKatalog(), pengaturan: () => this.muatPengaturan() }[this.tab] || (() => {}))(); },
 
     /* dashboard */
     muatDashboard() { return this.c(async () => { this.d = await UG.api('GET', 'admin/dashboard'); this.ib.pergi = {}; const f = this.d.foto || {}; if (JSON.stringify(f) !== JSON.stringify(this.fotoMap)) this.fotoMap = f; }); },
@@ -204,6 +204,31 @@ document.addEventListener('alpine:init', () => {
 
     /* foto unit */
     muatUnit() { if (!this.units.length) return this.c(async () => { this.units = await UG.api('GET', 'admin/unit'); }); },
+    /* arsip patroli */
+    ukuran(b) { b = +b || 0; const n = (x, d) => x.toLocaleString('id-ID', { maximumFractionDigits: d }); return b >= 1073741824 ? n(b / 1073741824, 1) + ' GB' : b >= 1048576 ? n(b / 1048576, b < 10485760 ? 1 : 0) + ' MB' : n(b / 1024, 0) + ' KB'; },
+    tglBln: (t) => new Date(t.substring(0, 10) + 'T12:00:00+07:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }),
+    muatArsip() { return this.c(async () => { await this.ambilArsip(); }); },
+    async ambilArsip() {
+      clearTimeout(this.ar._t);
+      const d = await UG.api('GET', 'admin/arsip' + (this.ar.periode ? '?periode=' + this.ar.periode : '')); this.ar.data = d; this.ar.periode = d.periode;
+      if (d.minggu.some((m) => ['ANTRE', 'DIBUAT'].includes(m.arsip?.status))) this.ar._t = setTimeout(() => { if (this.tab === 'arsip') this.ambilArsip().catch(() => {}); }, 5000);
+    },
+    buatArsip(m) { return this.c(async () => { await UG.api('POST', 'admin/arsip', { json: { dari: m.dari } }); this.ok('Arsip sedang dibuat. Halaman ini boleh ditutup.'); await this.ambilArsip(); }); },
+    unduhArsip(m) { return this.c(async () => { const r = await UG.api('POST', 'admin/arsip/' + m.arsip.id + '/tautan', { json: {} }); const a = document.createElement('a'); a.href = UG.BASE + r.path; a.download = r.nama_file; document.body.appendChild(a); a.click(); a.remove(); this.ok('Unduhan dimulai: ' + r.nama_file); m.arsip.diunduh_at ||= UG.clock.fmt(); }); },
+    bukaHapusArsip(m) { this.ar.hapus = { m, cek: '', sha: '', dua: false, ketik: '', err: '', sibuk: false }; },
+    /** Sidik ZIP dihitung di komputer ini (file tidak diunggah), lalu dicocokkan dengan sidik di server. */
+    async cekZip(file) {
+      const h = this.ar.hapus; if (!h || !file) return; h.err = ''; h.sha = ''; h.cek = 'hitung';
+      try {
+        if (file.size !== h.m.arsip.ukuran_byte) throw 0;
+        const s = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        if (s !== h.m.arsip.sha256) throw 0; h.sha = s; h.cek = 'cocok';
+      } catch (e) { h.cek = 'beda'; h.err = e === 0 ? 'File ini bukan arsip minggu tersebut, atau unduhannya tidak lengkap.' : 'File tidak bisa dibaca di perangkat ini. Coba dari laptop.'; }
+    },
+    async hapusFotoArsip() {
+      const h = this.ar.hapus; if (!h || h.sibuk || h.cek !== 'cocok' || !h.dua || h.ketik.trim().toUpperCase() !== 'HAPUS') return; h.sibuk = true; h.err = '';
+      try { const r = await UG.api('POST', 'admin/arsip/' + h.m.arsip.id + '/hapus-foto', { json: { sha256: h.sha, konfirmasi: 'HAPUS' } }); this.ar.hapus = null; this.ok(r.dihapus + ' foto dihapus dari server (' + this.ukuran(r.byte) + ').'); await this.ambilArsip(); } catch (e) { h.err = e.pesan || String(e); } finally { h.sibuk = false; }
+    },
     cariFoto() { return this.c(async () => { this.fu.hasil = await UG.api('GET', 'admin/foto-unit?unit=' + encodeURIComponent(this.fu.unit) + '&dari=' + this.fu.dari + '&sampai=' + this.fu.sampai); }); },
 
     /* riwayat */

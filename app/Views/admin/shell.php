@@ -284,6 +284,30 @@
         <div class="empty card" x-show="fu.hasil && !fu.hasil.jumlah"><svg class="i"><use href="#i-image"/></svg><div>Tidak ada foto untuk unit & tanggal ini.</div></div>
       </section>
 
+      <!-- ===== ARSIP PATROLI ===== -->
+      <section x-show="tab==='arsip'" class="stack">
+        <template x-if="ar.data"><div class="stack">
+          <div class="card stack-s">
+            <div class="row between wrap"><div><b>Foto di server</b><div class="sm muted" x-text="ar.data.penyimpanan.foto_jumlah.toLocaleString('id-ID')+' foto · '+ukuran(ar.data.penyimpanan.foto_byte)"></div></div>
+              <div style="text-align:right"><b x-text="'Sisa '+ukuran(ar.data.penyimpanan.sisa_byte)"></b><div class="sm muted" x-text="'dari '+ukuran(ar.data.penyimpanan.total_byte)+' penyimpanan VPS'"></div></div></div>
+            <div class="field" style="max-width:340px"><label for="ar-p">Periode</label><select id="ar-p" x-model="ar.periode" @change="muatArsip()"><template x-for="p in ar.data.periode_opsi" :key="p.periode"><option :value="p.periode" :selected="p.periode===ar.periode" x-text="p.label+(p.berjalan?' (berjalan)':'')"></option></template></select></div>
+          </div>
+          <template x-for="m in ar.data.minggu" :key="m.dari"><div class="card stack-s ar-minggu">
+            <div class="row between wrap"><div><b x-text="tglBln(m.dari)+' – '+tglBln(m.sampai)"></b><div class="sm muted" x-text="m.patroli ? m.patroli+' patroli · '+m.foto_server+' foto di server ('+ukuran(m.byte_server)+')' : 'Tidak ada patroli'"></div></div>
+              <span class="pill" x-show="m.patroli" :class="!m.arsip ? '' : (m.arsip.status==='GAGAL' ? 'bad' : (m.arsip.status==='SIAP' ? 'ok' : 'warn'))" x-text="!m.selesai ? 'Belum selesai' : (!m.arsip ? 'Belum diarsipkan' : ({ANTRE:'Menunggu dibuat',DIBUAT:'Sedang dibuat…',GAGAL:'Gagal dibuat',SIAP: m.arsip.foto_dihapus_at ? 'Foto sudah dikosongkan' : 'Arsip siap'}[m.arsip.status]))"></span></div>
+            <div class="sm err" x-show="m.arsip?.status==='GAGAL'" x-text="m.arsip?.galat"></div>
+            <div class="sm muted" x-show="m.arsip?.status==='SIAP'" x-text="m.arsip ? m.arsip.nama_file+' · '+ukuran(m.arsip.ukuran_byte)+' · '+m.arsip.jumlah_foto+' foto'+(m.arsip.foto_dihapus_at ? ' · '+m.arsip.foto_dihapus_jumlah+' foto dihapus dari server ('+ukuran(m.arsip.foto_dihapus_byte)+')' : '') : ''"></div>
+            <div class="sm muted" x-show="m.arsip?.status==='SIAP' && m.arsip?.dilindungi" x-text="(m.arsip?.dilindungi||0)+' foto tetap di server karena terkait temuan atau belum ditinjau.'"></div>
+            <div class="row wrap" x-show="m.selesai && m.patroli">
+              <button class="btn btn-primary" x-show="!m.arsip || m.arsip.status==='GAGAL'" :disabled="memuat" @click="buatArsip(m)"><svg class="i"><use href="#i-box"/></svg><span x-text="m.arsip ? 'Coba lagi' : 'Buat arsip'"></span></button>
+              <button class="btn btn-primary" x-show="m.arsip?.zip_ada" :disabled="memuat" @click="unduhArsip(m)"><svg class="i"><use href="#i-download"/></svg>Unduh ZIP</button>
+              <button class="btn" x-show="m.arsip?.status==='SIAP' && !m.arsip?.zip_ada && !m.arsip?.foto_dihapus_at" :disabled="memuat" @click="buatArsip(m)"><svg class="i"><use href="#i-refresh"/></svg>Buat ulang ZIP</button>
+              <button class="btn btn-bad" x-show="m.arsip?.bisa_dihapus" @click="bukaHapusArsip(m)"><svg class="i"><use href="#i-x"/></svg>Hapus foto dari server</button></div>
+          </div></template>
+          <div class="xs muted">Arsip berisi rekap Excel, foto tegak, dan galeri yang bisa dibuka tanpa internet. File ZIP dibersihkan dari server setelah beberapa hari; foto aslinya hanya terhapus bila Anda yang menghapus.</div>
+        </div></template>
+      </section>
+
       <!-- ===== RIWAYAT: baca + CRUD dengan jejak (khusus Superadmin) ===== -->
       <section x-show="tab==='riwayat'" class="stack">
         <div class="chips" style="padding:0"><template x-for="j in [['absensi','Absensi'],['patroli','Patroli'],['laporan','Laporan'],['serah-terima','Serah terima'],['kendala','Kendala']]"><button class="chip" style="min-width:auto" :class="rw.jenis===j[0]?'cur':''" @click="rw.jenis=j[0];muatRiwayat()" x-text="j[1]"></button></template></div>
@@ -599,7 +623,7 @@
     <template x-if="rw.pat"><div class="stack">
       <div class="row between"><div><h2 x-text="'Patroli #'+rw.pat.id"></h2><div class="sm muted" x-text="(rw.pat.mulai_at||'')+' · '+(rw.pat.kondisi||'berjalan')+' · '+rw.pat.terisi+'/'+rw.pat.total+' foto'"></div></div><button class="icon-btn plain" @click="rw.pat=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
       <div class="banner bad" x-show="rw.pat.narasi"><svg class="i"><use href="#i-alert"/></svg><div x-text="rw.pat.narasi"></div></div>
-      <div class="galeri"><template x-for="t in [...rw.pat.titik,...rw.pat.foto_temuan]" :key="t.id"><figure><img x-show="t.berkas_id" alt="" x-init="t.berkas_id && foto(t.berkas_id,$el)" @click="besar($el.src,t.nama_titik)"><figcaption><b x-text="t.nama_titik"></b><br><span class="muted" x-text="(t.diambil_at||'').substring(11,16)"></span></figcaption></figure></template></div>
+      <div class="galeri"><template x-for="t in [...rw.pat.titik,...rw.pat.foto_temuan]" :key="t.id"><figure><img x-show="t.berkas_id" alt="" x-init="t.berkas_id && foto(t.berkas_id,$el)" @click="besar($el.src,t.nama_titik)"><div class="g-arsip" x-show="t.diarsipkan">Sudah diarsipkan</div><figcaption><b x-text="t.nama_titik"></b><br><span class="muted" x-text="(t.diambil_at||'').substring(11,16)"></span></figcaption></figure></template></div>
     </div></template></div></div>
 </div>
 </template>
@@ -682,6 +706,18 @@
   <p class="err" x-show="spf.err" x-text="spf.err"></p>
   <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat">Simpan &amp; beri tahu satpam</button>
 </form></div>
+
+<!-- kosongkan foto yang sudah diarsipkan -->
+<div class="scrim" x-show="ar.hapus" x-cloak @click.self="!ar.hapus?.sibuk && (ar.hapus=null)" @keydown.escape.window="!ar.hapus?.sibuk && (ar.hapus=null)"><template x-if="ar.hapus"><form class="sheet stack" @submit.prevent="hapusFotoArsip()" role="dialog" aria-label="Hapus foto dari server">
+  <div class="row between"><h2>Hapus foto dari server</h2><button type="button" class="icon-btn plain" @click="ar.hapus=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="banner bad"><svg class="i"><use href="#i-alert"/></svg><div x-text="ar.hapus.m.arsip.bisa_dihapus+' foto patroli '+tglBln(ar.hapus.m.dari)+' – '+tglBln(ar.hapus.m.sampai)+' akan dihapus dari server. Setelah itu ZIP Anda menjadi satu-satunya salinan. Data patroli, jam, dan nilai tetap ada.'"></div></div>
+  <div class="field"><label for="ar-f">1. Pilih file ZIP yang sudah Anda simpan</label><input id="ar-f" type="file" accept=".zip,application/zip" style="min-height:48px" @change="cekZip($event.target.files[0])"><div class="xs muted" x-text="ar.hapus.m.arsip.nama_file+' · hanya dicocokkan di perangkat ini, tidak diunggah'"></div></div>
+  <div class="sm" x-show="ar.hapus.cek==='hitung'">Memeriksa file…</div><div class="banner ok" x-show="ar.hapus.cek==='cocok'"><svg class="i"><use href="#i-check"/></svg><div>File cocok dan utuh.</div></div>
+  <label class="row sm" style="gap:10px;cursor:pointer"><input type="checkbox" x-model="ar.hapus.dua" style="width:22px;height:22px;flex:0 0 auto"><span>2. ZIP ini sudah saya simpan di dua tempat</span></label>
+  <div class="field"><label for="ar-k">3. Ketik HAPUS</label><input id="ar-k" type="text" autocomplete="off" x-model="ar.hapus.ketik"></div>
+  <p class="err" x-show="ar.hapus.err" x-text="ar.hapus.err"></p>
+  <button class="btn btn-bad btn-block" style="min-height:50px" :disabled="ar.hapus.sibuk || ar.hapus.cek!=='cocok' || !ar.hapus.dua || ar.hapus.ketik.trim().toUpperCase()!=='HAPUS'" x-text="ar.hapus.sibuk ? 'Menghapus…' : 'Hapus foto dari server'"></button>
+</form></template></div>
 
 <!-- ekspor Excel absensi (penggajian) -->
 <div class="scrim" x-show="ek.buka" x-cloak @click.self="ek.buka=false" @keydown.escape.window="ek.buka=false"><form class="sheet stack" @submit.prevent="unduhEkspor()" role="dialog" aria-label="Ekspor absensi">
@@ -772,7 +808,7 @@
           <template x-if="tp.pat"><div class="stack-s">
             <div class="sm muted" x-text="(tp.pat.mulai_at||'').substring(11,16)+(tp.pat.selesai_at?'–'+tp.pat.selesai_at.substring(11,16):'')+' · '+tp.pat.terisi+'/'+tp.pat.total+' foto · '+(tp.pat.kondisi||'')"></div>
             <div class="banner bad" x-show="tp.pat.narasi"><svg class="i"><use href="#i-alert"/></svg><div x-text="tp.pat.narasi"></div></div>
-            <div class="galeri"><template x-for="t in [...tp.pat.titik,...tp.pat.foto_temuan]" :key="t.id"><figure><img x-show="t.berkas_id" alt="" x-init="t.berkas_id && foto(t.berkas_id,$el)" @click="besar($el.src,t.nama_titik)"><figcaption><b x-text="t.nama_titik"></b><br><span class="muted" x-text="(t.diambil_at||'').substring(11,16)"></span></figcaption></figure></template></div>
+            <div class="galeri"><template x-for="t in [...tp.pat.titik,...tp.pat.foto_temuan]" :key="t.id"><figure><img x-show="t.berkas_id" alt="" x-init="t.berkas_id && foto(t.berkas_id,$el)" @click="besar($el.src,t.nama_titik)"><div class="g-arsip" x-show="t.diarsipkan">Sudah diarsipkan</div><figcaption><b x-text="t.nama_titik"></b><br><span class="muted" x-text="(t.diambil_at||'').substring(11,16)"></span></figcaption></figure></template></div>
           </div></template>
         </div></template>
         <template x-if="tpX.sub!=='patroli'"><div class="center">

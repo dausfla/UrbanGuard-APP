@@ -89,8 +89,8 @@ class PatroliService
             throw new BusinessException('PATROLI_TIDAK_ADA', 'Patroli tidak ditemukan.', 404);
         }
         $rows = $db->query(
-            "SELECT f.id, f.jenis, f.nama_titik, f.urutan_rute, f.unit_id, u.kode AS unit_kode, f.berkas_id, f.diambil_at, f.percobaan
-             FROM foto_patroli f LEFT JOIN unit u ON u.id=f.unit_id WHERE f.patroli_id=? ORDER BY f.jenis='TEMUAN', f.urutan_rute, f.id",
+            "SELECT f.id, f.jenis, f.nama_titik, f.urutan_rute, f.unit_id, u.kode AS unit_kode, f.berkas_id, f.diambil_at, f.percobaan, b.dihapus_at IS NOT NULL AS diarsipkan
+             FROM foto_patroli f LEFT JOIN unit u ON u.id=f.unit_id LEFT JOIN berkas b ON b.id=f.berkas_id WHERE f.patroli_id=? ORDER BY f.jenis='TEMUAN', f.urutan_rute, f.id",
             [$patroliId]
         )->getResultArray();
         $titik = [];
@@ -99,6 +99,10 @@ class PatroliService
         foreach ($rows as $r) {
             $r['id'] = (int) $r['id'];
             $r['terfoto'] = $r['berkas_id'] !== null;
+            $r['diarsipkan'] = (bool) $r['diarsipkan']; // file sudah dihapus dari server setelah diarsipkan
+            if ($r['diarsipkan']) {
+                $r['berkas_id'] = null;
+            }
             if ($r['jenis'] === 'TITIK') {
                 $terisi += $r['terfoto'] ? 1 : 0;
                 $titik[] = $r;

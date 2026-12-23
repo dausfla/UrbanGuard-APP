@@ -72,6 +72,8 @@ class SanksiService
         $alasan = [];
         $dasar = [];
         $ringanKe = 0;
+        $hitung = [];  // keterangan tingkat per temuan
+        $sebab = [];   // [tingkat, kalimat]: yang setingkat usulan akhir menjadi "Kenapa"
         foreach ($temuan as $t) {
             $efektif = $t['tingkat'];
             if ($efektif === 'RINGAN') {
@@ -80,6 +82,7 @@ class SanksiService
                     $efektif = 'SEDANG';
                 }
             }
+            $hitung[(int) $t['id']] = $t['tingkat'] === 'RINGAN' ? 'Ringan ke-' . $ringanKe . ($efektif === 'SEDANG' ? ' → dihitung sedang' : '') : ucfirst(strtolower(str_replace('_', ' ', $t['tingkat'])));
             $baru = ! $t['dirujuk'] && (! $terakhir || $t['dibuat_at'] > $terakhir);
             if (! $baru) {
                 continue;
@@ -91,13 +94,22 @@ class SanksiService
                 'SANGAT_BERAT' => 5,
             };
             $ket = $t['kode'] . ' ' . $t['nama'] . ' (' . strtolower(str_replace('_', ' ', $t['tingkat'])) . ($efektif !== $t['tingkat'] ? ', ringan ke-' . $ringanKe . ' → dihitung sedang' : '') . ')';
+            $kalimat = match (true) {
+                $efektif !== $t['tingkat']                => $ringanKe . ' pelanggaran ringan dalam satu periode dihitung sedang',
+                $efektif === 'RINGAN' && $ringanKe >= 2   => 'Pelanggaran ringan ke-' . $ringanKe . ' dalam satu periode',
+                $efektif === 'RINGAN' && $lisan6          => 'Pelanggaran ringan, padahal sudah pernah teguran lisan dalam 6 bulan terakhir',
+                $efektif === 'RINGAN'                     => 'Pelanggaran ringan pertama dalam periode ini',
+                default                                   => 'Pelanggaran ' . strtolower(str_replace('_', ' ', $efektif)) . ': ' . PenilaianService::namaPendek($t['kode'], $t['nama']),
+            };
             if (in_array($efektif, ['SEDANG', 'BERAT'], true) && $rankSp >= 3) {
+                $kalimat .= ', saat ' . self::LABEL[$berlaku['tingkat']] . ' masih berlaku';
                 $lv = max($lv, min(5, $rankSp + 1));
                 $ket .= ' saat ' . self::LABEL[$berlaku['tingkat']] . ' masih berlaku';
             }
             if ($efektif === 'BERAT') {
                 $potong = 10;
             }
+            $sebab[] = [$lv, $kalimat];
             $level = max($level, $lv);
             $alasan[] = $ket;
             $dasar[] = (int) $t['id'];
@@ -113,16 +125,28 @@ class SanksiService
             $lv = ($k === 'D' || $duaC) ? min(5, max(3, $rankSp + 1)) : 2;
             $level = max($level, $lv);
             $periodeKat = $tutup[0]['periode'];
+            $sebab[] = [$lv, 'Nilai periode ' . PenilaianService::label($periodeKat) . ' kategori ' . $k . ($duaC ? ' dua periode berturut-turut' : '') . ($lv > 3 && $berlaku ? ', saat ' . self::LABEL[$berlaku['tingkat']] . ' masih berlaku' : '')];
             $alasan[] = 'Nilai periode ' . PenilaianService::label($tutup[0]['periode']) . ' kategori ' . $k . ($duaC ? ' dua periode berturut-turut' : '');
         }
         if (! $level) {
             return null;
         }
         $tingkat = self::URUT[$level];
+        // Rincian untuk GM: semua pelanggaran periode berjalan (yang sudah ditindak diberi label) + pelanggaran periode tertutup yang nilainya jadi dasar
+        $ids = $dasar ? array_map('intval', array_column($temuan, 'id')) : [];
+        $belum = $dasar;
+        if ($periodeKat) {
+            $lalu = array_map('intval', array_column($db->query("SELECT id FROM temuan WHERE proyek_id=? AND pengguna_id=? AND periode=? AND status<>'DIBATALKAN' AND poin_efektif>0", [$pid, $uid, $periodeKat])->getResultArray(), 'id'));
+            $ids = array_merge($ids, $lalu);
+            $belum = array_merge($belum, $lalu);
+        }
+        $kenapa = array_map(static fn ($s) => $s[1] . ' → ' . self::LABEL[$tingkat] . '.', array_values(array_filter($sebab, static fn ($s) => $s[0] === $level)));
+        $rincian = RincianSanksiService::susun($pid, $uid, $ids, $belum, $hitung, array_merge($periodeKat ? [$periodeKat] : [], $dasar ? [$periode] : []), $kenapa, self::LABEL[$tingkat]);
 
         return [
             'tingkat' => $tingkat, 'label' => self::LABEL[$tingkat], 'potongan_gaji_persen' => $tingkat === 'SP2' ? ($potong ?? 10) : null,
             'alasan' => $alasan, 'temuan_ids' => $dasar, 'temuan_id' => $dasar ? end($dasar) : null, 'periode_penilaian' => $periodeKat,
+            'rincian' => $rincian, 'teks' => RincianSanksiService::teks($rincian),
             'sp_berlaku' => $berlaku ? ['tingkat' => $berlaku['tingkat'], 'label' => self::LABEL[$berlaku['tingkat']], 'berlaku_sampai' => $berlaku['berlaku_sampai']] : null,
         ];
     }
@@ -145,9 +169,9 @@ class SanksiService
 
     public static function daftar(int $pid, array $in = [], ?int $uid = null): array
     {
-        $q = "SELECT s.*, u.nama_lengkap AS nama, o.nama_lengkap AS dicatat_oleh_nama, b.mime AS berkas_mime, t.kode AS temuan_kode
+        $q = "SELECT s.*, u.nama_lengkap AS nama, o.nama_lengkap AS dicatat_oleh_nama, b.mime AS berkas_mime, t.kode AS temuan_kode, sr.rincian_json
               FROM sp s JOIN pengguna u ON u.id=s.pengguna_id JOIN pengguna o ON o.id=s.dicatat_oleh
-              LEFT JOIN berkas b ON b.id=s.berkas_id LEFT JOIN temuan t ON t.id=s.temuan_id WHERE s.proyek_id=?";
+              LEFT JOIN berkas b ON b.id=s.berkas_id LEFT JOIN temuan t ON t.id=s.temuan_id LEFT JOIN sp_rincian sr ON sr.sp_id=s.id WHERE s.proyek_id=?";
         $arg = [$pid];
         if ($uid ?? (! empty($in['pengguna_id']) ? (int) $in['pengguna_id'] : null)) {
             $q .= ' AND s.pengguna_id=?';
@@ -158,10 +182,12 @@ class SanksiService
         }
         $hari = self::hariIni();
 
-        return array_map(static function ($r) use ($hari) {
+        return array_map(static function ($r) use ($hari, $pid) {
             $r['id'] = (int) $r['id'];
             $r['pengguna_id'] = (int) $r['pengguna_id'];
             $r['label'] = self::LABEL[$r['tingkat']];
+            $r['rincian'] = $r['rincian_json'] ? json_decode($r['rincian_json'], true) : ($r['temuan_id'] ? RincianSanksiService::lama($pid, $r['pengguna_id'], (int) $r['temuan_id']) : null);
+            unset($r['rincian_json']);
             $r['status'] = $r['dibatalkan_at'] ? 'DIBATALKAN' : (in_array($r['tingkat'], ['SP1', 'SP2', 'SP3'], true) ? ($r['berlaku_sampai'] && $r['berlaku_sampai'] < $hari ? 'BERAKHIR' : 'BERLAKU') : 'TERCATAT');
 
             return $r;
@@ -208,20 +234,33 @@ class SanksiService
             throw new BusinessException('TEMUAN', 'Temuan rujukan tidak milik satpam ini.', 422);
         }
         $periode = preg_match('/^\d{4}-\d{2}$/', (string) ($in['periode_penilaian'] ?? '')) ? $in['periode_penilaian'] : null;
+        // Dicatat dari rekomendasi: bekukan rincian pelanggarannya. Bila dasarnya berubah sejak form dibuka, GM diminta memeriksa lagi.
+        $rincian = null;
+        if ($temuanId || $periode) {
+            $rek = self::rekomendasi($pid, $uid);
+            $cocok = $rek && $rek['temuan_id'] === $temuanId && $rek['periode_penilaian'] === $periode;
+            if (isset($in['temuan_ids']) && (! $cocok || implode(',', $rek['temuan_ids']) !== (string) $in['temuan_ids'])) {
+                throw new BusinessException('RINCIAN_BERUBAH', 'Data pelanggaran berubah sejak form ini dibuka. Tutup form, periksa rincian terbaru, lalu catat lagi.', 409);
+            }
+            $rincian = $cocok ? $rek['rincian'] : null;
+        }
         $berkasId = $surat && $surat->isValid() ? FotoService::simpanDokumen($surat, 'SP') : null;
         // BR-20: SP berlaku 6 bulan sejak tanggal surat (teguran tidak punya masa berlaku)
         $sampai = $sp ? ClockService::parse($tanggal . ' 00:00:00')->modify('+6 months')->modify('-1 day')->format('Y-m-d') : null;
 
-        return Tx::run(function ($db) use ($pid, $uid, $u, $tingkat, $nomor, $tanggal, $sampai, $potong, $temuanId, $periode, $alasan, $berkasId) {
+        return Tx::run(function ($db) use ($pid, $uid, $u, $tingkat, $nomor, $tanggal, $sampai, $potong, $temuanId, $periode, $alasan, $berkasId, $rincian) {
             $db->table('sp')->insert([
                 'proyek_id' => $pid, 'pengguna_id' => $uid, 'tingkat' => $tingkat, 'nomor' => $nomor ?: null, 'tanggal' => $tanggal, 'berlaku_sampai' => $sampai,
                 'potongan_gaji_persen' => $potong ?: null, 'temuan_id' => $temuanId, 'periode_penilaian' => $periode, 'alasan' => $alasan, 'berkas_id' => $berkasId,
                 'dicatat_oleh' => Ctx::uid(), 'dicatat_at' => ClockService::fmt(),
             ]);
             $id = (int) $db->insertID();
+            if ($rincian) {
+                $db->table('sp_rincian')->insert(['sp_id' => $id, 'rincian_json' => json_encode($rincian, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'dibuat_at' => ClockService::fmt()]);
+            }
             AuditService::log('SP_DICATAT', 'sp', $id, null, ['pengguna_id' => $uid, 'tingkat' => $tingkat, 'nomor' => $nomor, 'tanggal' => $tanggal, 'berlaku_sampai' => $sampai, 'potongan' => $potong], $alasan, $pid);
             $isi = ($nomor ? 'No. ' . $nomor . ', ' : '') . NotifikasiService::waktu($tanggal . ' 00:00:00', false) . ($sampai ? ', berlaku sampai ' . NotifikasiService::waktu($sampai . ' 00:00:00', false) : '') . '. '
-                . ($alasan !== \App\Support\Catatan::KOSONG ? mb_substr($alasan, 0, 100) . ' ' : '') . 'Lihat di menu Nilai.';
+                . (! empty($rincian['ringkas']) ? $rincian['ringkas'] . '. ' : ($alasan !== \App\Support\Catatan::KOSONG ? mb_substr($alasan, 0, 100) . ' ' : '')) . 'Lihat di menu Nilai.';
             NotifikasiService::kirim($pid, $uid, 'SP_DICATAT', self::LABEL[$tingkat] . ' untuk Anda', $isi, ['url' => '/#nilai', 'sp_id' => $id], 'TINGGI');
 
             return self::satu($pid, $id) + ['nama' => $u['nama_lengkap']];

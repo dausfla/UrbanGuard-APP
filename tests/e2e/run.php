@@ -1099,9 +1099,15 @@ ok(($r1['tingkat'] ?? '') === 'TEGURAN_TERTULIS', 'Ringan ke-2 → teguran tertu
 $catat('T-17', '09:30', 'Aduan penghuni A3: petugas tidak sopan.');
 $r1 = array_column(api('superadmin', 'GET', 'admin/sanksi', [], $TS)['d']['rekomendasi'], null, 'pengguna_id')[$IDS['satpam1']] ?? null;
 ok(($r1['tingkat'] ?? '') === 'SP1' && str_contains(implode(' ', $r1['alasan']), 'ringan ke-3'), 'Ringan ke-3 dalam satu periode dihitung sedang → SP 1', $r1);
-$f = ['pengguna_id' => $IDS['satpam1'], 'tingkat' => 'SP1', 'tanggal' => substr($TS, 0, 10), 'alasan' => 'Tiga pelanggaran ringan dalam satu periode.', 'temuan_id' => $r1['temuan_id'] ?? ''];
+$rc = $r1['rincian'];
+ok(count($rc['pelanggaran']) >= 3 && $rc['poin'] == 9 && str_contains($rc['ringkas'], 'eragam/sikap/aduan penghuni 2x') && str_contains($rc['kenapa'][0], '3 pelanggaran ringan') && str_contains($rc['kenapa'][0], 'SP 1'), 'Rincian: ringkasan, total poin −9, dan alasan tingkat', $rc);
+$p3 = end($rc['pelanggaran']);
+ok($p3['poin'] == 3 && str_ends_with($p3['waktu_teks'], '09.30 WIB') && str_contains($p3['waktu_teks'], substr($TS, 0, 4)) && $p3['tingkat'] === 'Ringan ke-3 → dihitung sedang' && $p3['narasi'] === 'Aduan penghuni A3: petugas tidak sopan.' && $p3['bukti'] && str_contains($p3['klarifikasi']['teks'], 'Belum diajukan'), 'Rincian per pelanggaran: tanggal lengkap, poin, uraian, bukti, klarifikasi', $p3);
+ok(abs(100 - $rc['nilai'][0]['kurang'] - $rc['nilai'][0]['total']) < 0.01 && array_sum(array_column($rc['nilai'][0]['aspek'], 'kurang')) == $rc['nilai'][0]['kurang'], 'Rincian nilai per aspek cocok dengan nilai akhir', $rc['nilai']);
+$f = ['temuan_ids' => implode(',', $r1['temuan_ids']), 'pengguna_id' => $IDS['satpam1'], 'tingkat' => 'SP1', 'tanggal' => substr($TS, 0, 10), 'alasan' => 'Tiga pelanggaran ringan dalam satu periode.', 'temuan_id' => $r1['temuan_id'] ?? ''];
 ok(api('superadmin', 'POST', 'admin/sanksi', ['form' => $f], $TS)['kode'] === 'NOMOR', 'SP wajib nomor surat');
 ok(api('superadmin', 'POST', 'admin/sanksi', ['form' => ['tanggal' => date('Y-m-d', strtotime($TS . ' +1 day')), 'nomor' => '001/SP/UJI'] + $f], $TS)['kode'] === 'TANGGAL', 'Tanggal surat di masa depan ditolak');
+ok(api('superadmin', 'POST', 'admin/sanksi', ['form' => ['temuan_ids' => '1', 'nomor' => '001/SP/UJI'] + $f], $TS)['kode'] === 'RINCIAN_BERUBAH', 'Dasar pelanggaran berubah sejak form dibuka → diminta periksa lagi');
 $pdf = $TMP . '/sp.pdf'; file_put_contents($pdf, "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 $r = api('superadmin', 'POST', 'admin/sanksi', ['form' => ['nomor' => '001/SP/UJI', 'surat' => new CURLFile($pdf, 'application/pdf', 'sp.pdf')] + $f], $TS);
 $sp1 = $r['d']['id'] ?? 0;
@@ -1111,6 +1117,11 @@ ok(!isset(array_column(api('superadmin', 'GET', 'admin/sanksi', [], $TS)['d']['r
 lg('satpam1', $TS);
 $ns = api('satpam1', 'GET', 'satpam/nilai', [], $TS)['d'];
 ok(count($ns['sp']) === 1 && $ns['sp'][0]['label'] === 'SP 1' && $ns['sp'][0]['status'] === 'BERLAKU' && !isset($ns['sp'][0]['dicatat_oleh']), 'Satpam melihat SP miliknya di menu Nilai');
+ok(count($ns['sp'][0]['rincian']['pelanggaran'] ?? []) === count($rc['pelanggaran']) && $ns['sp'][0]['rincian']['poin'] == 9, 'Satpam melihat rincian pelanggaran SP miliknya');
+$tid = (int) end($rc['pelanggaran'])['id']; $db->query("UPDATE temuan SET poin_efektif=1 WHERE id=$tid");
+$bekuan = array_column(api('superadmin', 'GET', 'admin/sanksi', [], $TS)['d']['daftar'], null, 'id')[$sp1]['rincian'];
+ok(end($bekuan['pelanggaran'])['poin'] == 3, 'Rincian SP dibekukan: tidak berubah walau poin temuan diubah');
+$db->query("UPDATE temuan SET poin_efektif=3 WHERE id=$tid");
 $bk = api('satpam1', 'GET', 'berkas/' . $ns['sp'][0]['berkas_id'], [], $TS);
 ok($bk['s'] === 200 && str_starts_with($bk['raw'], '%PDF'), 'Satpam dapat membuka scan surat SP miliknya');
 lg('satpam2', $TS, 'baru12345'); // password satpam2 diganti di uji CRUD pengguna
@@ -1121,6 +1132,7 @@ $TS2 = substr($TS, 0, 11) . '10:30:00';
 $catat('T-12', '10:20', 'Tidak menanyai tamu yang masuk ke area unit B8.', $TS2);
 $r1 = array_column(api('superadmin', 'GET', 'admin/sanksi', [], $TS2)['d']['rekomendasi'], null, 'pengguna_id')[$IDS['satpam1']] ?? null;
 ok(($r1['tingkat'] ?? '') === 'SP2' && ($r1['sp_berlaku']['tingkat'] ?? '') === 'SP1' && $r1['potongan_gaji_persen'] === 10, 'Pelanggaran sedang saat SP 1 berlaku → naik ke SP 2 (+ usulan potong gaji 10%)', $r1);
+ok(count(array_filter($r1['rincian']['pelanggaran'], fn ($x) => str_starts_with((string) $x['sudah_ditindak'], 'SP 1'))) >= 3 && $r1['rincian']['poin'] == 5, 'Pelanggaran lama tampil berlabel sudah ditindak dan tidak ikut total poin baru', $r1['rincian']);
 $f2 = ['pengguna_id' => $IDS['satpam1'], 'tingkat' => 'SP2', 'tanggal' => substr($TS, 0, 10), 'nomor' => '002/SP/UJI', 'alasan' => 'Pelanggaran sedang saat SP 1 berlaku.'];
 ok(api('superadmin', 'POST', 'admin/sanksi', ['form' => $f2 + ['potongan_gaji_persen' => 45]], $TS)['s'] === 201, 'SP 2 dengan potong gaji 45% tercatat');
 $r = api('superadmin', 'POST', 'admin/sanksi', ['form' => ['tingkat' => 'TEGURAN_TERTULIS', 'nomor' => '', 'potongan_gaji_persen' => 10] + $f2], $TS);

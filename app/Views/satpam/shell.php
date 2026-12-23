@@ -191,7 +191,8 @@
           <template x-for="s in (nl.sp||[])" :key="s.id"><div class="kotak">
             <div class="row between"><b x-text="s.label+(s.nomor?' · '+s.nomor:'')"></b><span class="pill" :class="s.status==='BERLAKU'?'bad':''" x-text="{BERLAKU:'Berlaku',BERAKHIR:'Berakhir',TERCATAT:'Tercatat'}[s.status]"></span></div>
             <div class="xs muted" x-text="'Tanggal '+s.tanggal+(s.berlaku_sampai?' · berlaku sampai '+s.berlaku_sampai:'')+(s.potongan_gaji_persen?' · potong gaji '+s.potongan_gaji_persen+'%':'')"></div>
-            <div class="sm" x-text="s.alasan"></div>
+            <div class="sm multibaris" x-text="s.rincian?.ringkas||s.alasan"></div>
+            <template x-if="s.rincian"><details><summary class="b" style="cursor:pointer;padding:10px 0">Lihat rincian pelanggaran</summary><?= view('partials_rincian', ['v' => 's.rincian']) ?></details></template>
             <button class="btn btn-sm" style="align-self:flex-start" x-show="s.berkas_id" @click="UG.blobUrl(s.berkas_id).then(u=>u&&window.open(u,'_blank'))"><svg class="i"><use href="#i-eye"/></svg>Lihat surat</button></div></template>
         </section>
         <div class="card-title" style="margin:6px 2px 0"><svg class="i"><use href="#i-file"/></svg>Temuan saya <span class="pill" x-text="nl.temuan.length"></span></div>

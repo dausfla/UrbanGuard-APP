@@ -28,7 +28,7 @@ document.addEventListener('alpine:init', () => {
   Alpine.data('admin', () => ({
     ar: { data: null, periode: '', hapus: null, _t: null }, UG, CATATAN, GRUP_MENU, FILTER_INBOX, ad: null, cari: '', ibF: 'semua', ib: { pergi: {}, tutup: bacaTutup() }, tema: UG.ui?.tema?.label?.() || '', view: 'boot', loading: false, err: '', f: { username: '', password: '', tampil: false }, user: null, tab: 'dashboard', jam: '', msg: { err: '' }, zoom: null, menu: false, memuat: false,
     d: null, nl: { periode: '', data: null, detail: null, form: { buka: false, err: '' }, kep: { buka: false, t: null, aksi: 'TETAP', poin: '', alasan: '', err: '' } }, jd: { bulan: new Date().toISOString().substring(0, 7), g: null, sel: null, berkas: null, tampilPeringatan: false }, units: [], fu: { unit: '', dari: '', sampai: '', hasil: null },
-    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { siap: [], preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, alasanRek: [], surat: null, err: '' }, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
+    rw: { jenis: 'absensi', rentang: 'hari', tanggal: '', cari: '', batal: false, info: null, data: [], pat: null, jejak: null }, ek: { buka: false, preset: 'periode', dari: '', sampai: '', pengguna_id: '', satpam: [], err: '' }, rf: { buka: false, mode: 'tambah', jenis: '', row: null, fields: [], v: {}, awal: {}, opsi: {}, err: '' }, tj: null, cekRiwayat: [], ck: { siap: [], preset: 'periode', dari: '', sampai: '', pengguna_id: '', stat: null }, sk: null, skf: { pengguna_id: '', batal: false }, spf: { buka: false, pengguna_id: '', tingkat: 'TEGURAN_LISAN', tanggal: '', nomor: '', potongan_gaji_persen: '', potongManual: false, alasan: '', temuan_id: null, periode_penilaian: null, temuan_ids: null, rek: null, surat: null, err: '' }, spd: null, pengguna: [], pf: { cari: '', peran: '', status: '' }, pg: { buka: false, id: null, nama: '', username: '', no_hp: '', peran: 'SATPAM', peranAsli: null, password: '', err: '' }, pd: null, ps: null, ca: [], rute: null, rt: { buka: false, id: null, pos_id: null, pos: '', tipe: 'UNIT', kode_unit: '', nama: '', unit: false, err: '' }, kat: null, kf: { buka: false, id: null, kode: '', nama: '', poin: 0, tingkat: 'RINGAN', aspek: '', aktif: 1, usulan: 1, konfirmasi: false, alasan: '', err: '' },
 
     get tabs() { return SEMUA.filter((t) => !t.su || this.user?.peran === 'SUPERADMIN'); },
     get grupAktif() { return GRUP_MENU.find((g) => g.tabs.includes(this.tab)) || GRUP_MENU[0]; },
@@ -379,7 +379,7 @@ document.addEventListener('alpine:init', () => {
       return this.c(async () => {
         try { await UG.api('POST', 'admin/temuan/' + k.t.id + '/keputusan', { json: { aksi: k.aksi, poin: k.poin, alasan: k.alasan } }); } catch (e) { k.err = e.pesan || 'Gagal menyimpan.'; return; }
         k.buka = false; this.ok('Keputusan tersimpan dan satpam diberi tahu.');
-        const uid = this.nl.detail?.pengguna?.id; await this.muatPenilaian(); if (uid) await this.bukaNilai(uid);
+        const uid = this.nl.detail?.pengguna?.id; if (this.tab === 'sanksi') return this.muatSanksi(); await this.muatPenilaian(); if (uid) await this.bukaNilai(uid);
       });
     },
     async tutupBuku() {
@@ -416,14 +416,20 @@ document.addEventListener('alpine:init', () => {
     async bukaSp(r) {
       if (!this.sk) await this.muatSanksi();
       this.spf = { buka: true, pengguna_id: r ? String(r.pengguna_id) : '', tingkat: r?.tingkat || 'TEGURAN_LISAN', tanggal: this.sk?.hari_ini || UG.clock.fmt().substring(0, 10), nomor: '', potongan_gaji_persen: r?.potongan_gaji_persen ?? '', potongManual: false,
-        alasan: r ? r.alasan.join('; ') : '', temuan_id: r?.temuan_id || null, periode_penilaian: r?.periode_penilaian || null, alasanRek: r?.alasan || [], surat: null, err: '' };
+        alasan: r?.teks || '', temuan_id: r?.temuan_id || null, periode_penilaian: r?.periode_penilaian || null, temuan_ids: r ? r.temuan_ids.join(',') : null, rek: r || null, surat: null, err: '' };
+    },
+    /** Satpam di form diganti: rincian & teks milik satpam sebelumnya tidak boleh terbawa. */
+    gantiSatpamSp() {
+      const f = this.spf; if (!f.rek || String(f.rek.pengguna_id) === f.pengguna_id) return;
+      if (f.alasan === f.rek.teks) f.alasan = '';
+      Object.assign(f, { rek: null, temuan_id: null, periode_penilaian: null, temuan_ids: null });
     },
     simpanSp() {
       const f = this.spf; f.err = '';
-      const fd = new FormData(); for (const k of ['pengguna_id', 'tingkat', 'tanggal', 'nomor', 'potongan_gaji_persen', 'alasan', 'temuan_id', 'periode_penilaian']) if (f[k] != null) fd.append(k, f[k]);
+      const fd = new FormData(); for (const k of ['pengguna_id', 'tingkat', 'tanggal', 'nomor', 'potongan_gaji_persen', 'alasan', 'temuan_id', 'periode_penilaian', 'temuan_ids']) if (f[k] != null) fd.append(k, f[k]);
       if (f.surat) fd.append('surat', f.surat);
       return this.c(async () => {
-        try { await UG.api('POST', 'admin/sanksi', { form: fd }); } catch (e) { f.err = e.pesan || 'Gagal menyimpan.'; return; }
+        try { await UG.api('POST', 'admin/sanksi', { form: fd }); } catch (e) { f.err = e.pesan || 'Gagal menyimpan.'; if (e.kode === 'RINCIAN_BERUBAH') await this.muatSanksi(); return; }
         f.buka = false; this.ok('Tercatat. Satpam diberi tahu lewat notifikasi.'); await this.muatSanksi();
       });
     },

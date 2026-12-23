@@ -110,7 +110,7 @@ class AdminController extends ApiController
         }
         foreach (SanksiService::ringkasan($pid)['rekomendasi'] as $r) {
             $out[] = ['kunci' => 'sp:' . $r['pengguna_id'] . ':' . $r['tingkat'] . ':' . implode('-', $r['temuan_ids']) . ':' . ($r['periode_penilaian'] ?? ''), 'tipe' => 'sp', 'id' => $r['pengguna_id'], 'nama' => $r['nama'],
-                'judul' => $r['label'] . ($r['potongan_gaji_persen'] ? ' + potong gaji ' . $r['potongan_gaji_persen'] . '%' : ''), 'detail' => implode(' · ', $r['alasan']), 'rek' => $r, 'waktu' => $now];
+                'judul' => $r['label'] . ($r['potongan_gaji_persen'] ? ' + potong gaji ' . $r['potongan_gaji_persen'] . '%' : ''), 'detail' => implode(' · ', array_filter([$r['rincian']['ringkas'] ?: implode(' · ', $r['rincian']['kenapa']), $r['rincian']['poin'] > 0 ? '−' . \App\Services\RincianSanksiService::angka($r['rincian']['poin']) . ' poin' : null, $r['rincian']['terakhir'] ? 'terakhir ' . $r['rincian']['terakhir'] : null])), 'rek' => $r, 'waktu' => $now];
         }
         foreach ($db->query("SELECT k.id,k.jenis,k.narasi,k.dibuat_at,k.tertunda,u.nama_lengkap AS nama FROM kendala k JOIN pengguna u ON u.id=k.pengguna_id WHERE k.proyek_id=? AND k.dibatalkan_at IS NULL AND k.manual=0 AND k.dibuat_at >= ? ORDER BY k.id DESC LIMIT 20",
             [$pid, ClockService::plus($now, '-48 hours')])->getResultArray() as $k) {

@@ -96,6 +96,7 @@
                     <button class="btn btn-sm" @click="ibPutus(x,'TETAP')">Tetap</button></span></template>
                   <template x-if="x.tipe==='sp'"><span class="a2-act">
                     <button class="btn btn-sm btn-primary" @click="buka('sanksi'); bukaSp(x.rek)">Catat SP</button>
+                    <button class="btn btn-sm" @click="spd={judul:x.judul,nama:x.nama,rincian:x.rek.rincian}">Lihat detail</button>
                     <button class="btn btn-sm" @click="ibTutup(x)">Nanti</button></span></template>
                   <template x-if="x.tipe==='kendala'"><span class="a2-act">
                     <button class="btn btn-sm" @click="ibTutup(x)">Tandai dibaca</button></span></template>
@@ -235,14 +236,17 @@
           <div class="muted sm" x-show="sk && !sk.rekomendasi.length">Tidak ada rekomendasi. Semua temuan periode berjalan sudah ditindaklanjuti atau belum mencapai tangga sanksi.</div>
           <template x-for="r in (sk?.rekomendasi||[])" :key="r.pengguna_id"><div class="row top wrap" style="padding:10px 0;border-top:1px solid var(--line)">
             <div class="grow" style="min-width:220px"><div class="row wrap"><b x-text="r.nama"></b><span class="pill" :class="r.tingkat.startsWith('SP')?'bad':'warn'" x-text="r.label+(r.potongan_gaji_persen?' + potong gaji '+r.potongan_gaji_persen+'%':'')"></span><span class="pill xs" x-show="r.sp_berlaku" x-text="r.sp_berlaku?.label+' berlaku s.d. '+tglPendek(r.sp_berlaku?.berlaku_sampai)"></span></div>
-              <ul class="sm" style="margin:6px 0 0 18px;padding:0"><template x-for="a in r.alasan"><li x-text="a"></li></template></ul></div>
-            <button class="btn btn-sm btn-primary" @click="bukaSp(r)">Catat</button></div></template>
+              <div class="b" style="margin:6px 0" x-text="r.rincian.ringkas"></div>
+              <?= view('partials_rincian', ['v' => 'r.rincian', 'admin' => 'putus', 'nama' => 'r.nama']) ?>
+              <div class="xs muted" style="margin-top:6px" x-show="r.tingkat.startsWith('SP')" x-text="'Jika dicatat hari ini, berlaku sampai '+tglPendek(berlakuSp(sk?.hari_ini))+'.'"></div>
+              <div class="sm t-warn b" style="margin-top:6px" x-show="r.rincian.menunggu" x-text="r.rincian.menunggu+' klarifikasi belum diputuskan. Sebaiknya putuskan dulu sebelum mencatat.'"></div>
+              <button class="btn btn-primary" style="margin-top:10px" @click="bukaSp(r)" x-text="'Catat '+r.label"></button></div></div></template>
         </div>
         <div class="row wrap"><select style="width:auto" x-model="skf.pengguna_id" @change="muatSanksi()" aria-label="Filter satpam"><option value="">Semua satpam</option><template x-for="s in (sk?.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select>
           <label class="row sm rw-batal" style="gap:8px;cursor:pointer"><input type="checkbox" x-model="skf.batal" @change="muatSanksi()" style="width:20px;height:20px">Tampilkan yang dibatalkan</label></div>
         <div class="card pad0"><div class="tbl-wrap"><table class="tbl rsp"><thead><tr><th>Tanggal</th><th>Satpam</th><th>Tingkat</th><th>Nomor</th><th>Berlaku s.d.</th><th>Potong gaji</th><th>Status</th><th>Surat</th><th></th></tr></thead><tbody>
           <template x-for="r in (sk?.daftar||[])" :key="r.id"><tr :style="r.status==='DIBATALKAN'?'opacity:.6':''">
-            <td data-l="Tanggal" class="mono" x-text="r.tanggal"></td><td data-l="Satpam"><b x-text="r.nama"></b><div class="xs muted" x-text="r.alasan"></div></td>
+            <td data-l="Tanggal" class="mono" x-text="r.tanggal"></td><td data-l="Satpam"><b x-text="r.nama"></b><div class="xs muted multibaris" x-text="r.rincian?.ringkas||r.alasan"></div><button class="btn btn-sm" style="margin-top:4px" @click="spd={judul:r.label+(r.nomor?' · '+r.nomor:''),nama:r.nama,alasan:r.alasan,rincian:r.rincian}">Detail</button></td>
             <td data-l="Tingkat"><span class="pill" :class="r.tingkat.startsWith('SP')?'bad':'warn'" x-text="r.label"></span></td><td data-l="Nomor" x-text="r.nomor||'—'"></td>
             <td data-l="Berlaku s.d." class="mono" x-text="r.berlaku_sampai||'—'"></td><td data-l="Potong gaji" x-text="r.potongan_gaji_persen?r.potongan_gaji_persen+'%':'—'"></td>
             <td data-l="Status"><span class="pill" :class="{BERLAKU:'bad',BERAKHIR:'',TERCATAT:'info',DIBATALKAN:''}[r.status]" x-text="{BERLAKU:'Berlaku',BERAKHIR:'Berakhir',TERCATAT:'Tercatat',DIBATALKAN:'Dibatalkan'}[r.status]" :title="r.alasan_batal||''"></span></td>
@@ -694,18 +698,27 @@
 <!-- catat SP / teguran (FR-42) -->
 <div class="scrim" x-show="spf.buka" x-cloak @click.self="spf.buka=false" @keydown.escape.window="spf.buka=false"><form class="sheet stack" @submit.prevent="simpanSp()" role="dialog" aria-label="Catat SP">
   <div class="row between"><h2>Catat SP / teguran</h2><button type="button" class="icon-btn plain" @click="spf.buka=false" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
-  <div class="kotak" x-show="spf.alasanRek.length"><div class="xs b muted">DASAR REKOMENDASI</div><template x-for="a in spf.alasanRek"><div class="sm" x-text="'• '+a"></div></template></div>
-  <div class="field"><label for="sp-s">Satpam</label><select id="sp-s" x-model="spf.pengguna_id"><option value="">— pilih —</option><template x-for="s in (sk?.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select></div>
+  <template x-if="spf.rek"><details open><summary class="b" style="cursor:pointer;padding:6px 0" x-text="spf.rek.rincian.ringkas||'Dasar usulan'"></summary><?= view('partials_rincian', ['v' => 'spf.rek.rincian', 'admin' => true]) ?></details></template>
+  <div class="sm t-warn b" x-show="spf.rek?.rincian.menunggu" x-text="(spf.rek?.rincian.menunggu||0)+' klarifikasi belum diputuskan. SP tetap bisa dicatat, tetapi sebaiknya putuskan dulu.'"></div>
+  <div class="field"><label for="sp-s">Satpam</label><select id="sp-s" x-model="spf.pengguna_id" @change="gantiSatpamSp()"><option value="">— pilih —</option><template x-for="s in (sk?.satpam||[])"><option :value="s.id" x-text="s.nama"></option></template></select></div>
   <div class="grid g2"><div class="field"><label for="sp-t">Tingkat</label><select id="sp-t" x-model="spf.tingkat" @change="if(spf.tingkat!=='SP2' && !spf.potongManual) spf.potongan_gaji_persen=''; if(spf.tingkat==='SP2' && spf.potongan_gaji_persen==='') spf.potongan_gaji_persen=10"><template x-for="[k,v] in Object.entries(sk?.tingkat||{})"><option :value="k" x-text="v"></option></template></select></div>
     <div class="field"><label for="sp-d">Tanggal surat</label><input id="sp-d" type="date" x-model="spf.tanggal" :max="sk?.hari_ini"></div></div>
   <div class="grid g2"><div class="field"><label for="sp-n" x-text="spf.tingkat.startsWith('SP')?'Nomor surat (wajib)':'Nomor surat (opsional)'"></label><input id="sp-n" type="text" x-model="spf.nomor" placeholder="mis. 012/SP/RBK/XII/2026"></div>
     <div class="field"><label for="sp-p">Potong gaji (%) · dicatat saja</label><input id="sp-p" type="number" min="0" max="50" x-model="spf.potongan_gaji_persen" @input="spf.potongManual=true"></div></div>
   <div class="sm" x-show="spf.tingkat.startsWith('SP') && spf.tanggal" x-text="'Berlaku 6 bulan: sampai '+tglPendek(berlakuSp(spf.tanggal))"></div>
-  <div class="field"><label for="sp-a">Pelanggaran / catatan (opsional)</label><textarea id="sp-a" x-model="spf.alasan" placeholder="mis. tiga kali terlambat dalam satu periode"></textarea></div>
+  <div class="field"><label for="sp-a">Pelanggaran / catatan (opsional)</label><textarea id="sp-a" rows="4" x-model="spf.alasan" placeholder="mis. tiga kali terlambat dalam satu periode"></textarea></div>
   <div class="field"><label for="sp-f">Scan surat bertanda tangan (PDF/foto, boleh menyusul)</label><input id="sp-f" type="file" accept="application/pdf,image/jpeg,image/png" @change="spf.surat=$event.target.files[0]||null"></div>
   <p class="err" x-show="spf.err" x-text="spf.err"></p>
   <button class="btn btn-primary btn-block" style="min-height:50px" :disabled="memuat">Simpan &amp; beri tahu satpam</button>
 </form></div>
+
+<!-- detail pelanggaran di balik SP / usulan -->
+<div class="scrim" x-show="spd" x-cloak @click.self="spd=null" @keydown.escape.window="spd=null"><template x-if="spd"><div class="sheet stack" style="max-width:640px" role="dialog" aria-label="Detail pelanggaran">
+  <div class="row between top"><div><h2 x-text="spd.nama"></h2><div class="sm muted" x-text="spd.judul"></div></div><button type="button" class="icon-btn plain" @click="spd=null" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="b" x-show="spd.rincian?.ringkas" x-text="spd.rincian?.ringkas"></div>
+  <?= view('partials_rincian', ['v' => 'spd.rincian', 'admin' => true]) ?>
+  <div class="kotak" x-show="spd.alasan"><div class="xs b muted">CATATAN DI RIWAYAT SP</div><div class="sm multibaris" x-text="spd.alasan"></div></div>
+</div></template></div>
 
 <!-- kosongkan foto yang sudah diarsipkan -->
 <div class="scrim" x-show="ar.hapus" x-cloak @click.self="!ar.hapus?.sibuk && (ar.hapus=null)" @keydown.escape.window="!ar.hapus?.sibuk && (ar.hapus=null)"><template x-if="ar.hapus"><form class="sheet stack" @submit.prevent="hapusFotoArsip()" role="dialog" aria-label="Hapus foto dari server">

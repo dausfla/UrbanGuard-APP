@@ -881,6 +881,15 @@ CREATE TABLE sp (
   CONSTRAINT fk_sp_oleh     FOREIGN KEY (dicatat_oleh) REFERENCES pengguna(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Rincian pelanggaran di balik SP, dibekukan saat SP dicatat (tidak berubah walau poin diubah kemudian)
+CREATE TABLE sp_rincian (
+  sp_id        BIGINT UNSIGNED NOT NULL,
+  rincian_json LONGTEXT NOT NULL,                  -- ringkasan, nilai, pelanggaran (tanggal, poin, bukti, klarifikasi), alasan tingkat
+  dibuat_at    DATETIME NOT NULL,
+  PRIMARY KEY (sp_id),
+  CONSTRAINT fk_sprinci_sp FOREIGN KEY (sp_id) REFERENCES sp(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- ---------------------------------------------------------------------
 -- 13. NOTIFIKASI & AUDIT LOG  (FR-47, FR-38)
 -- ---------------------------------------------------------------------

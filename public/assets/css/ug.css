@@ -403,3 +403,10 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
   .cam-live,.cam-pra{display:flex}.cam-live>*,.cam-pra>*{align-self:center}
   .cam-pra>*{width:100%}.cam-pra .cam-pakai{order:-1}
 }
+/* rincian pelanggaran sanksi */
+.rincian{min-width:0;width:100%}
+.langgar{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px;min-width:0}
+.langgar.lampau{opacity:.8}.langgar .pill{align-self:flex-start;white-space:normal}
+.langgar dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 10px;margin:0;font-size:.875rem}
+.langgar dt{color:var(--muted)}.langgar dd{margin:0;overflow-wrap:anywhere}
+.multibaris{white-space:pre-line;overflow-wrap:anywhere}

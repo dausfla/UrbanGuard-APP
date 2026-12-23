@@ -75,7 +75,7 @@ class SatpamController extends ApiController
             $per = preg_match('/^\d{4}-\d{2}$/', $p) ? $p : \App\Services\PenilaianService::periodeDari(ClockService::fmt());
 
             return $this->ok(['nilai' => \App\Services\PenilaianService::nilai($pid, Ctx::uid(), $per), 'temuan' => \App\Services\PenilaianService::daftarTemuan($pid, Ctx::uid(), $per), 'daftar_periode' => \App\Services\PenilaianService::daftarPeriode($pid),
-                'sp' => array_map(static fn ($r) => array_intersect_key($r, array_flip(['id', 'tingkat', 'label', 'nomor', 'tanggal', 'berlaku_sampai', 'potongan_gaji_persen', 'alasan', 'status', 'berkas_id', 'berkas_mime'])), \App\Services\SanksiService::daftar($pid, [], Ctx::uid()))]);
+                'sp' => array_map(static fn ($r) => array_intersect_key($r, array_flip(['id', 'tingkat', 'label', 'nomor', 'tanggal', 'berlaku_sampai', 'potongan_gaji_persen', 'alasan', 'status', 'berkas_id', 'berkas_mime', 'rincian'])), \App\Services\SanksiService::daftar($pid, [], Ctx::uid()))]);
         });
     }
 

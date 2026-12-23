@@ -59,6 +59,11 @@ try {
   await A.evaluate(() => { Alpine.$data(document.body).spf.nomor = '009/SP/UJI'; Alpine.$data(document.body).simpanSp(); });
   ok(await tunggu(A, () => !Alpine.$data(document.body).spf.buka && Alpine.$data(document.body).sk.daftar.length === 1 && !Alpine.$data(document.body).sk.rekomendasi.length), 'SP tersimpan, rekomendasi hilang', await A.evaluate(() => Alpine.$data(document.body).spf.err)); await sleep(300);
   await A.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Detail').click()); await sleep(300); await semua(A, 'riwayat detail');
+  // pengurangan melebihi bobot aspek: total poin ≠ pengurangan nilai, harus dijelaskan
+  const uid2 = +(await api('GET', 'superadmin/pengguna', { token: sa.token })).find((u) => u.username === 'satpam2').id;
+  for (const kode of ['T-11', 'T-10']) await api('POST', 'admin/temuan', { token: sa.token, form: { pengguna_id: uid2, kode, waktu: `${D0} 09:30` } });
+  await A.evaluate(() => { const d = Alpine.$data(document.body); d.spd = null; d.muatSanksi(); });
+  ok(await tunggu(A, () => /100 − 20 = 80/.test(document.body.innerText) && /−30 poin, tetapi nilai aspek ini hanya bisa berkurang maksimal 20/.test(document.body.innerText)), 'kartu: batas pengurangan per aspek dijelaskan');
   const P = await masuk('satpam1', 'uji-satpam-26', st.device_token); await tunggu(P, () => Alpine.$data(document.body).b);
   await sleep(1500); await P.evaluate(() => { const d = Alpine.$data(document.body); d.view = 'nilai'; d.muatNilai(); }); // tidak menunggu janji di halaman: login pertama bisa memuat ulang halaman
   ok(await tunggu(P, () => Alpine.$data(document.body).nl?.sp?.length === 1), 'HP satpam: SP termuat', await P.evaluate(() => location.pathname + ' ' + document.body.innerText.slice(0, 200))); await sleep(400);

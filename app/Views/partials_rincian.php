@@ -2,7 +2,8 @@
 <template x-if="<?= $v ?>"><div class="rincian stack-s">
   <template x-for="n in <?= $v ?>.nilai" :key="n.label"><div class="kotak">
     <div class="row between wrap"><span class="xs b muted" x-text="'NILAI '+n.label.toUpperCase()"></span><b x-text="'100 − '+angka(n.kurang)+' = '+angka(n.total)+' ('+n.kategori+', '+n.kategori_nama+')'"></b></div>
-    <template x-for="a in n.aspek" :key="a.nama"><div class="row between xs"><span x-text="a.nama"></span><span class="nowrap" x-text="'−'+angka(a.kurang)+' (sisa '+angka(a.skor)+' dari '+angka(a.bobot)+')'"></span></div></template></div></template>
+    <template x-for="a in n.aspek" :key="a.nama"><div class="row between xs"><span x-text="a.nama"></span><span class="nowrap" x-text="'−'+angka(a.kurang)+' (sisa '+angka(a.skor)+' dari '+angka(a.bobot)+')'"></span></div></template>
+    <template x-for="a in n.aspek.filter(a=>a.mentok)" :key="'m'+a.nama"><div class="xs t-warn" x-text="'Total pelanggaran '+a.nama+' −'+angka(a.poin)+' poin, tetapi nilai aspek ini hanya bisa berkurang maksimal '+angka(a.bobot)+'.'"></div></template></div></template>
   <div class="xs b muted" x-show="<?= $v ?>.pelanggaran.length" x-text="'PELANGGARAN ('+<?= $v ?>.pelanggaran.length+')'"></div>
   <template x-for="(p,i) in <?= $v ?>.pelanggaran" :key="p.id"><div class="temuan langgar" :class="p.sudah_ditindak?'lampau':''">
     <div class="row between top"><b class="grow" x-text="(i+1)+'. '+p.nama"></b><span class="poin" :class="p.poin>0?'':'nol'" x-text="p.poin>0?'−'+angka(p.poin)+' poin':'0 poin'"></span></div>

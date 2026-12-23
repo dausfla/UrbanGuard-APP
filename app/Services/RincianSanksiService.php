@@ -88,7 +88,8 @@ class RincianSanksiService
 
         return [
             'label' => $n['label'], 'total' => $n['total'], 'kategori' => $n['kategori'], 'kategori_nama' => $n['kategori_nama'], 'kurang' => round(100 - $n['total'], 2),
-            'aspek' => array_values(array_map(static fn ($a) => ['nama' => $a['nama'], 'bobot' => $a['bobot'], 'skor' => $a['skor'], 'kurang' => round($a['bobot'] - $a['skor'], 2)],
+            'aspek' => array_values(array_map(static fn ($a) => ['nama' => $a['nama'], 'bobot' => $a['bobot'], 'skor' => $a['skor'], 'kurang' => round($a['bobot'] - $a['skor'], 2),
+                'poin' => $a['potong'], 'mentok' => $a['potong'] > $a['bobot']],
                 array_filter($n['aspek'], static fn ($a) => $a['skor'] < $a['bobot']))),
         ];
     }

@@ -9,14 +9,14 @@
     <div class="pill" style="background:rgba(0,0,0,.45);color:#fff;align-self:flex-start"><svg class="i"><use href="#i-pin"/></svg><span x-text="$store.cam.gps"></span></div>
   </div>
   <div class="cam-msg" x-show="$store.cam.galat" x-text="$store.cam.galat"></div>
-  <div class="cam-bot" x-show="$store.cam.tahap==='live'">
+  <div class="cam-bot cam-live" x-show="$store.cam.tahap==='live'">
     <button class="btn" @click="$store.cam.batal()"><svg class="i"><use href="#i-x"/></svg>Batal</button>
     <button class="shutter" aria-label="Ambil foto" @click="$store.cam.jepret()" :disabled="!$store.cam.siap || $store.cam.sibuk || !!$store.cam.galat"></button>
     <button class="btn" aria-label="Balik kamera" @click="$store.cam.flip()"><svg class="i"><use href="#i-flip"/></svg>Balik</button>
   </div>
-  <div class="cam-bot" x-show="$store.cam.tahap==='pratinjau'">
+  <div class="cam-bot cam-pra" x-show="$store.cam.tahap==='pratinjau'">
     <button class="btn" @click="$store.cam.ulang()"><svg class="i"><use href="#i-refresh"/></svg>Ulangi</button>
     <button class="btn" aria-label="Putar foto" @click="$store.cam.putar()" :disabled="$store.cam.sibuk"><svg class="i"><use href="#i-flip"/></svg>Putar</button>
-    <button class="btn btn-ok" style="min-width:130px" @click="$store.cam.pakai()" :disabled="$store.cam.sibuk"><svg class="i"><use href="#i-check"/></svg><span x-text="$store.cam.sibuk ? 'Menunggu lokasi…' : 'Pakai foto'"></span></button>
+    <button class="btn btn-ok cam-pakai" @click="$store.cam.pakai()" :disabled="$store.cam.sibuk"><svg class="i"><use href="#i-check"/></svg><span x-text="$store.cam.sibuk ? 'Menunggu lokasi…' : 'Pakai foto'"></span></button>
   </div>
 </div>

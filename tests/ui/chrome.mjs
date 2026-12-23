@@ -140,6 +140,17 @@ async function tumpang(page, label) {
   ok(r.timpa.length === 0, `${label}: tidak ada elemen yang saling menimpa`, r.timpa.slice(0, 4).join(' | '));
 }
 
+/** Semua tombol utuh di layar & teksnya tidak terpotong, pada lebar viewport ini dan HP tersempit (320 px). */
+async function tombolRapi(page, label, vp) {
+  for (const w of vp.width < 500 ? [vp.width, 320] : [vp.width]) {
+    await page.setViewport({ ...vp, width: w }); await sleep(250);
+    const buruk = await page.evaluate(() => { const lapis = [...document.querySelectorAll('.cam')].find((e) => getComputedStyle(e).display !== 'none') || document; return [...lapis.querySelectorAll('button')].filter((b) => b.offsetParent !== null || b.getClientRects().length).filter((b) => !b.closest('.chips')).map((b) => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.ariaLabel || '').trim().replace(/\s+/g, ' ').slice(0, 30), l: Math.round(r.left), r: Math.round(r.right), h: r.height, lebih: b.scrollWidth - b.clientWidth }; }).filter((x) => x.h > 0 && (x.l < 0 || x.r > innerWidth + 1 || x.lebih > 1)); });
+    ok(buruk.length === 0, `${label} (${w}px): semua tombol utuh di layar`, JSON.stringify(buruk));
+    if (w === 320) await shot(page, `320-${label.replace(/\W+/g, '-')}`);
+  }
+  await page.setViewport(vp); await sleep(150);
+}
+
 /* =================== JALANKAN =================== */
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-first-run', '--disable-features=Translate', '--autoplay-policy=no-user-gesture-required'] });
 for (const nama of daftar) {
@@ -175,7 +186,7 @@ for (const nama of daftar) {
     await page.evaluate(() => { UG.kamera.henti(); document.dispatchEvent(new Event('visibilitychange')); }); await tunggu(page, () => Alpine.store('cam').siap);
     const l3 = await lihat(); await sleep(500); const l4 = await lihat();
     ok(l3 && l4 && l4.terang > 0.5 && l3.sidik !== l4.sidik, 'kamera diputus sistem lalu kembali ke aplikasi: tampilan hidup lagi', JSON.stringify([l3, l4]));
-    await shot(page, `${nama}-03-kamera`); await audit(page, 'kamera');
+    await tombolRapi(page, 'kamera', VIEWPORTS[nama]); await shot(page, `${nama}-03-kamera`); await audit(page, 'kamera');
     const infoTap = await tapSel(page, '.shutter');
     ok(await tungguTeks(page, 'Pakai foto'), 'jepret → pratinjau muncul', JSON.stringify(await page.evaluate(() => ({ galat: Alpine.store('cam').galat, tahap: Alpine.store('cam').tahap, sibuk: Alpine.store('cam').sibuk })))+' '+galat.join('|')+' tap='+JSON.stringify(infoTap)+' manual='+JSON.stringify(await page.evaluate(async () => { try { await Alpine.store('cam').jepret(); return {tahap: Alpine.store('cam').tahap, galat: Alpine.store('cam').galat}; } catch (e) { return String(e); } })));
     // --- foto tegak otomatis: sensor gravitasi ditiru ---
@@ -197,7 +208,7 @@ for (const nama of daftar) {
     const u0 = await ukur(); await tap(page, 'Putar', { tunggu: 100 }); await tunggu(page, () => !Alpine.store('cam').sibuk && Alpine.store('cam')._rot !== 0); const u1 = await ukur();
     ok(u1[0] === u0[1] && u1[1] === u0[0] && u1[2] === (u0[2] + 90) % 360, 'pratinjau: tombol Putar memutar foto 90°', JSON.stringify([u0, u1]));
     await page.evaluate(async () => { for (let i = 0; i < 3; i++) await Alpine.store('cam').putar(); });
-    await shot(page, `${nama}-04-pratinjau`);
+    await tombolRapi(page, 'pratinjau foto', VIEWPORTS[nama]); await shot(page, `${nama}-04-pratinjau`);
     await tap(page, 'Pakai foto', { tunggu: 900 });
     ok(await tungguTeks(page, 'Absen masuk tercatat') || await tunggu(page, () => /JAGA POS/.test(document.body.innerText)), 'foto dikompres & terkirim → absen tercatat');
     const ukuran = execSync(`${process.env.UG_MYSQLQ} "SELECT MAX(ukuran_byte) FROM berkas WHERE kategori='ABSEN'"`, { shell: '/bin/zsh' }).toString().trim();
@@ -209,9 +220,9 @@ for (const nama of daftar) {
     await page.setExtraHTTPHeaders({ 'X-UG-Now': at('08:05') }); await page.evaluate(() => UG.clock.sync()); await page.evaluate(() => Alpine.$data(document.body).refresh());
     ok(await tungguTeks(page, 'MULAI PATROLI') && !(await teksAda(page, 'IZIN')), 'beranda 08.05: MULAI PATROLI langsung (tanpa minta izin)');
     ok(await page.evaluate(() => /MULAI PATROLI/.test(document.querySelector('.sb-now .btn-giant')?.innerText || '') && !!document.querySelector('.sb-tugas li.aktif') && document.querySelectorAll('.sb-tugas li.nanti, .sb-tugas li.terkunci').length >= 2), 'tugas yang sudah waktunya jadi tombol besar; tugas berikutnya tetap tampil terkunci');
-    await shot(page, `${nama}-06-mulai-patroli`); await audit(page, 'beranda (mulai patroli)');
+    await tombolRapi(page, 'beranda mulai patroli', VIEWPORTS[nama]); await shot(page, `${nama}-06-mulai-patroli`); await audit(page, 'beranda (mulai patroli)');
     await tap(page, 'MULAI PATROLI'); ok(await tungguTeks(page, 'Patroli ·') , 'layar patroli terpandu terbuka');
-    await shot(page, `${nama}-07-patroli`); await audit(page, 'patroli');
+    await tombolRapi(page, 'patroli', VIEWPORTS[nama]); await shot(page, `${nama}-07-patroli`); await audit(page, 'patroli');
     // kamera berantai otomatis: tiap titik -> jepret -> pakai
     await tap(page, 'Ambil foto'); let n = 0;
     for (; n < 14; n++) {
@@ -274,7 +285,7 @@ for (const nama of daftar) {
     await page.evaluate(() => document.querySelector('section .seg[aria-label="Kondisi Kipas"]').scrollIntoView({ block: 'center' })); await sleep(300);
     await tapSel(page, 'section .seg[aria-label="Kondisi Kipas"] button.bad', 300); await page.type('input[aria-label="Catatan Kipas"]', 'Patah');
     ok(await page.evaluate(() => [...document.querySelectorAll('[data-uji=inv-qty]')].map((e) => e.textContent).join() + (document.querySelector('output[x-text="b.ada"]') ? '+stepper' : '')) === '4 buah,1 buah,1 buah', 'laporan akhir: jumlah barang dari Superadmin tampil, satpam tidak mengisi angka');
-    await tap(page, 'Sisanya lengkap'); await sleep(300); await shot(page, `${nama}-11b-akhir-inventaris`); await audit(page, 'laporan akhir inventaris');
+    await tap(page, 'Sisanya lengkap'); await sleep(300); await tombolRapi(page, 'laporan akhir', VIEWPORTS[nama]); await shot(page, `${nama}-11b-akhir-inventaris`); await audit(page, 'laporan akhir inventaris');
     ok(await kirimMati() === false && await page.evaluate(() => Alpine.$data(document.body).akhir.inv.map((b) => b.kondisi).join()) === 'LENGKAP,RUSAK,LENGKAP', 'laporan akhir: Rusak + catatan, sisanya Semua lengkap → tombol kirim aktif');
     await page.evaluate(() => { Alpine.$data(document.body).view = 'beranda'; }); await sleep(400);
     ok(await page.evaluate(() => [...document.querySelectorAll('.nav-b button')].filter((e) => e.getBoundingClientRect().width).map((e) => e.textContent.trim()).join(',')) === 'Beranda,Jadwal,Nilai,Saya', 'menu bawah tinggal 4: Beranda, Jadwal, Nilai, Saya');

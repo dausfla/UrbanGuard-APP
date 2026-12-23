@@ -375,3 +375,31 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .sb-tugas li.nanti .nm,.sb-tugas li.terkunci .nm{color:var(--muted)}
 .sb-nilai{display:flex;align-items:center;gap:12px;width:100%;text-align:left}
 
+/* ---------- tata letak tombol satpam (HP 320 px s.d. laptop) ---------- */
+.btn-lg{min-height:52px}
+.btn-giant .sub{text-wrap:balance}
+.sb-now .btn-giant{font-size:clamp(1.05rem,5.2vw,1.3rem)}
+.sticky-bar .btn-kirim{min-height:60px;padding:10px 16px;font-size:clamp(1rem,4.6vw,1.15rem);border-radius:16px}
+.bar-ket{text-align:center;font-size:.84rem;font-weight:600;color:var(--muted)}
+.saklar{display:flex;align-items:center;gap:14px;width:100%;min-height:48px;padding:4px 0;border:0;background:none;color:inherit;text-align:left}
+.saklar .grow{display:flex;flex-direction:column;gap:2px}
+.hitung{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px}
+.hitung>:first-child{flex:1 1 0;min-width:0}.hitung .stepper{flex:0 0 auto}
+.hitung.garis{padding-bottom:10px;border-bottom:1px solid var(--line)}
+.banner-aksi{align-items:center}.banner-aksi>.grow{flex:1 1 0}.banner-aksi>.btn{flex:0 0 auto;white-space:nowrap}
+.cam-live{display:grid;grid-template-columns:1fr auto 1fr}
+.cam-live>:first-child{justify-self:start}.cam-live>:last-child{justify-self:end}
+.cam-pra{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cam-pra .cam-pakai{grid-column:1/-1;grid-row:1;min-height:58px;font-size:1.08rem;font-weight:800}
+@media (max-width:480px){.banner-aksi{flex-wrap:wrap}.banner-aksi>.btn{flex:1 1 100%;min-height:44px}}
+@media (max-width:374px){.stepper{gap:4px}.stepper button{width:44px}.stepper output{min-width:38px}.cam-bot .btn{padding:10px 12px}}
+@media (min-width:1000px){.page.nonav{padding-bottom:calc(120px + var(--sab))}}
+@media (orientation:landscape) and (max-height:520px){
+  .sticky-bar{padding:8px 14px calc(8px + var(--sab))}
+  .sticky-bar .stack-s{flex-direction:row;align-items:center;gap:12px}
+  .sticky-bar .stack-s>*{flex:1 1 0;min-width:0}
+  .sticky-bar .btn-kirim,.sticky-bar .btn-lg{min-height:48px;padding:8px 14px}
+  .bar-ket{text-align:left}
+  .cam-live,.cam-pra{display:flex}.cam-live>*,.cam-pra>*{align-self:center}
+  .cam-pra>*{width:100%}.cam-pra .cam-pakai{order:-1}
+}

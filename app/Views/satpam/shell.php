@@ -62,7 +62,7 @@
     <!-- BERANDA -->
     <main class="page beranda" x-show="view==='beranda'">
       <div class="banner bad" x-show="!online" role="alert"><svg class="i"><use href="#i-wifi-off"/></svg><div>Tidak ada sinyal. Foto patroli tetap bisa diambil — tersimpan di HP dan dikirim otomatis. Absen butuh sinyal.</div></div>
-      <div class="banner info" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
+      <div class="banner info banner-aksi" x-show="antre>0" role="status"><svg class="i"><use href="#i-upload"/></svg><div class="grow"><b x-text="antre+' data tersimpan di HP'"></b><div class="xs" style="font-weight:500">Dikirim otomatis saat ada sinyal. Jangan hapus data Chrome.</div></div><button class="btn btn-sm" :disabled="busy" @click="kirimAntre()">Kirim sekarang</button></div>
       <div class="banner bad" x-show="antreGagal.length" role="alert"><svg class="i"><use href="#i-alert"/></svg><div class="grow"><b>Data tertunda ditolak server</b><template x-for="g in antreGagal.slice(0,3)"><div class="xs" style="font-weight:500" x-text="g.label+' ('+g.dibuat.substring(11,16)+'): '+g.galat"></div></template></div><button class="icon-btn plain" @click="UG.antre.gagal=[];antreGagal=[]" aria-label="Tutup"><svg class="i"><use href="#i-x"/></svg></button></div>
 
       <template x-if="!b"><div class="skel" style="height:260px;border-radius:20px"></div></template>
@@ -274,7 +274,7 @@
           <div class="grow"><div class="xs muted b" style="text-transform:uppercase;letter-spacing:.4px" x-text="cur?.unit_kode ? 'Tampak depan unit' : (/^Swafoto/i.test(cur?.nama_titik||'') ? 'Swafoto berseragam' : 'Foto area')"></div>
             <div class="b" style="font-size:1.35rem;line-height:1.2" x-text="cur?.nama_titik"></div></div></div>
         <button class="btn-giant gb-main" :disabled="busy" @click="fotoTitik(cur, idxNext)"><span class="row"><svg class="i" style="width:28px;height:28px"><use href="#i-camera"/></svg><span>Ambil foto</span></span></button>
-        <button class="row sm" style="background:none;border:0;justify-content:space-between;padding:6px 2px" @click="toggleAuto()" role="switch" :aria-checked="autoNext"><span><b>Lanjut otomatis</b> <span class="muted">— kamera terbuka lagi untuk titik berikutnya</span></span><span class="sw" :class="autoNext?'on':''"></span></button>
+        <button class="saklar" @click="toggleAuto()" role="switch" :aria-checked="autoNext"><span class="grow"><b>Lanjut otomatis</b><span class="xs muted">Kamera terbuka lagi untuk titik berikutnya</span></span><span class="sw" :class="autoNext?'on':''"></span></button>
       </section>
 
       <section class="card stack" x-show="p.siap_selesai">
@@ -283,16 +283,16 @@
         <div class="stack" x-show="pf.kondisi==='ADA_TEMUAN'">
           <div class="field"><label for="nr">Temuan (apa, di mana, tindakan)</label><textarea id="nr" x-model="pf.narasi" placeholder="Minimal 20 karakter"></textarea>
             <span class="xs" :class="pf.narasi.trim().length>=20?'t-ok':'t-bad'" x-text="pf.narasi.trim().length+' / 20 karakter'"></span></div>
-          <button class="btn btn-block" style="min-height:52px" @click="fotoTemuan()"><svg class="i"><use href="#i-camera"/></svg><span x-text="'Tambah foto temuan ('+p.foto_temuan.length+')'"></span></button>
+          <button class="btn btn-block" style="min-height:52px" @click="fotoTemuan()"><svg class="i"><use href="#i-camera"/></svg><span x-text="'Tambah foto temuan'+(p.foto_temuan.length?' ('+p.foto_temuan.length+')':'')"></span></button>
         </div>
-        <div class="row between" x-show="butuhPaket"><div><div class="b">Paket belum diambil</div><div class="xs muted">Hitung di rak paket</div></div>
+        <div class="hitung" x-show="butuhPaket"><div><div class="b">Paket belum diambil</div><div class="xs muted">Hitung di rak paket</div></div>
           <div class="stepper"><button @click="pf.paket=Math.max(0,pf.paket-1)" aria-label="Kurangi">−</button><output x-text="pf.paket"></output><button @click="pf.paket++" aria-label="Tambah">+</button></div></div>
       </section>
-      <button class="btn btn-block" x-show="!p.siap_selesai" @click="fotoTemuan()"><svg class="i"><use href="#i-alert"/></svg><span x-text="'Ada temuan? Tambah foto temuan ('+p.foto_temuan.length+')'"></span></button>
+      <button class="btn btn-block btn-lg" x-show="!p.siap_selesai" @click="fotoTemuan()"><svg class="i"><use href="#i-alert"/></svg><span x-text="'Tambah foto temuan'+(p.foto_temuan.length?' ('+p.foto_temuan.length+')':'')"></span></button>
     </main>
     <div class="sticky-bar"><div class="stack-s">
-      <div class="center sm t-bad b" x-show="alasanPatroli" x-text="alasanPatroli"></div>
-      <button class="btn-giant gb-ok" style="min-height:68px" :disabled="busy || !bisaKirimPatroli" @click="selesaiPatroli()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Selesai & kirim laporan</span></span></button>
+      <div class="bar-ket" x-show="alasanPatroli" x-text="alasanPatroli"></div>
+      <button class="btn-giant btn-kirim gb-ok" :disabled="busy || !bisaKirimPatroli" @click="selesaiPatroli()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Selesai & kirim laporan</span></span></button>
     </div></div>
   </div>
 </template>
@@ -306,7 +306,7 @@
       <section class="card stack" x-show="akhir.pos1">
         <div class="card-title"><svg class="i"><use href="#i-box"/></svg>Paket & pintu kamar</div>
         <template x-for="f in [['paket_masuk','Paket masuk'],['paket_diambil','Paket diambil'],['paket_sisa','Paket sisa di rak'],['pintu_kamar_dibukakan','Pintu kamar dibukakan']]" :key="f[0]">
-          <div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="b" x-text="f[1]"></span>
+          <div class="hitung garis"><span class="b" x-text="f[1]"></span>
             <div class="stepper"><button @click="akhir[f[0]]=Math.max(0,akhir[f[0]]-1)" aria-label="Kurangi">−</button><output x-text="akhir[f[0]]"></output><button @click="akhir[f[0]]++" aria-label="Tambah">+</button></div></div></template>
         <div class="stack-s"><div class="b">Foto rak paket <span class="t-bad">*</span></div>
           <img class="photo" :src="akhir.rakUrl" x-show="akhir.rakUrl" alt="Foto rak paket">
@@ -328,13 +328,13 @@
         </template>
       </section>
       <section class="card stack">
-        <div class="row between"><span class="b">Jumlah tamu</span><div class="stepper"><button @click="akhir.jumlah_tamu=Math.max(0,akhir.jumlah_tamu-1)" aria-label="Kurangi">−</button><output x-text="akhir.jumlah_tamu"></output><button @click="akhir.jumlah_tamu++" aria-label="Tambah">+</button></div></div>
+        <div class="hitung"><span class="b">Jumlah tamu</span><div class="stepper"><button @click="akhir.jumlah_tamu=Math.max(0,akhir.jumlah_tamu-1)" aria-label="Kurangi">−</button><output x-text="akhir.jumlah_tamu"></output><button @click="akhir.jumlah_tamu++" aria-label="Tambah">+</button></div></div>
         <div class="field"><label for="kj2">Kejadian (opsional)</label><textarea id="kj2" x-model="akhir.kejadian" style="min-height:80px"></textarea></div>
         <div class="field"><label for="ps2">Pesan untuk petugas baru (opsional)</label><textarea id="ps2" x-model="akhir.pesan" style="min-height:80px"></textarea></div>
       </section>
     </main>
-    <div class="sticky-bar"><div class="stack-s"><div class="center sm t-bad b" x-show="akhir.pos1 && !akhir.rak">Foto rak paket wajib diambil.</div><div class="center sm t-bad b" x-show="!invSiap">Lengkapi cek inventaris pos.</div>
-      <button class="btn-giant gb-main" style="min-height:68px" :disabled="busy || (akhir.pos1 && !akhir.rak) || !invSiap" @click="kirimAkhir()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Kirim laporan akhir</span></span></button></div></div>
+    <div class="sticky-bar"><div class="stack-s"><div class="bar-ket" x-show="akhir.pos1 && !akhir.rak">Foto rak paket wajib diambil.</div><div class="bar-ket" x-show="!invSiap && !(akhir.pos1 && !akhir.rak)">Lengkapi cek inventaris pos.</div>
+      <button class="btn-giant btn-kirim gb-main" :disabled="busy || (akhir.pos1 && !akhir.rak) || !invSiap" @click="kirimAkhir()"><span class="row"><svg class="i"><use href="#i-send"/></svg><span>Kirim laporan akhir</span></span></button></div></div>
   </div>
 </template>
 
@@ -360,10 +360,10 @@
       <section class="card stack" x-show="catat"><div class="field"><label for="ct">Catatan (apa yang tidak sesuai)</label><textarea id="ct" x-model="catatan"></textarea></div></section>
     </main>
     <div class="sticky-bar"><div class="stack-s">
-      <button class="btn-giant gb-ok" style="min-height:64px" :disabled="busy" x-show="!catat" @click="konfirmasi('DITERIMA')"><span class="row"><svg class="i"><use href="#i-check"/></svg><span>DITERIMA</span></span></button>
-      <button class="btn btn-warn btn-block" style="min-height:52px" x-show="!catat" @click="catat=true">Diterima dengan catatan</button>
-      <button class="btn-giant gb-warn" style="min-height:64px" x-show="catat" :disabled="busy||catatan.trim().length<5" @click="konfirmasi('DITERIMA_DENGAN_CATATAN')">Kirim: diterima dengan catatan</button>
-      <button class="btn btn-ghost btn-block" x-show="catat" @click="catat=false">Batal</button>
+      <button class="btn-giant btn-kirim gb-ok" :disabled="busy" x-show="!catat" @click="konfirmasi('DITERIMA')"><span class="row"><svg class="i"><use href="#i-check"/></svg><span>DITERIMA</span></span></button>
+      <button class="btn btn-warn btn-block btn-lg" x-show="!catat" @click="catat=true">Diterima dengan catatan</button>
+      <button class="btn-giant btn-kirim gb-warn" x-show="catat" :disabled="busy||catatan.trim().length<5" @click="konfirmasi('DITERIMA_DENGAN_CATATAN')">Kirim: diterima dengan catatan</button>
+      <button class="btn btn-ghost btn-block btn-lg" x-show="catat" @click="catat=false">Batal</button>
     </div></div>
   </div>
 </template>

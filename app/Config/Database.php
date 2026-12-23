@@ -205,5 +205,8 @@ class Database extends Config
         if (ENVIRONMENT !== 'production' && ($ug = getenv('UG_DB'))) {
             $this->default['database'] = $ug;
         }
+        if (ENVIRONMENT !== 'production' && ($port = getenv('UG_DB_PORT'))) {
+            $this->default['port'] = (int) $port;
+        }
     }
 }

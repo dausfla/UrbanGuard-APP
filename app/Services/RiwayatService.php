@@ -8,7 +8,7 @@ use App\Support\Tx;
 
 /**
  * Modul Riwayat (Superadmin): baca + CRUD DENGAN JEJAK.
- * - Tambah  : absen manual, laporan manual (slot terlewat), kendala — wajib alasan.
+ * - Tambah  : absen manual, laporan manual (slot terlewat), kendala — alasan opsional (kosong = "Tanpa catatan").
  * - Ubah    : koreksi kolom tertentu; nilai lama & baru disimpan di koreksi_riwayat (permanen).
  * - Hapus   : "dibatalkan" (dibatalkan_at) — hilang dari riwayat & temuan berpoin terkait dibatalkan; bisa dipulihkan.
  * Data bukti tetap dikunci trigger DB; UPDATE hanya lewat jalur ini (variabel sesi @ug_koreksi setelah jejak ditulis).
@@ -56,15 +56,15 @@ class RiwayatService
         $cari = trim((string) ($in['cari'] ?? ''));
         $semua = ! empty($in['batal']);
         $sql = [
-            'absensi' => ['SELECT a.id,a.jenis,a.waktu_server AS waktu,a.status_waktu,a.menit_terlambat,a.jarak_m,a.di_luar_area,a.tinjauan_status,a.berkas_id,a.manual,a.dikoreksi_at,a.dibatalkan_at,a.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos
+            'absensi' => ['SELECT a.id,a.jadwal_id,a.jenis,a.waktu_server AS waktu,a.status_waktu,a.menit_terlambat,a.jarak_m,a.di_luar_area,a.tinjauan_status,a.berkas_id,a.manual,a.dikoreksi_at,a.dibatalkan_at,a.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos
                            FROM absensi a JOIN pengguna u ON u.id=a.pengguna_id JOIN jadwal j ON j.id=a.jadwal_id JOIN pos p ON p.id=j.pos_id WHERE a.proyek_id=?', 'a.waktu_server', 'a.dibatalkan_at', 'u.nama_lengkap'],
-            'patroli' => ['SELECT pa.id,pa.status,pa.mulai_at AS waktu,pa.selesai_at,pa.durasi_detik,pa.kondisi,pa.narasi,pa.melebihi_batas,pa.terlalu_singkat,pa.manual,pa.dikoreksi_at,pa.dibatalkan_at,pa.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,s.jenis AS slot
+            'patroli' => ['SELECT pa.id,pa.status,pa.mulai_at AS waktu,pa.selesai_at,pa.durasi_detik,(SELECT l2.tertunda FROM laporan l2 WHERE l2.patroli_id=pa.id LIMIT 1) AS tertunda,(SELECT TIMESTAMPDIFF(SECOND,l2.dikirim_at,l2.diterima_server_at) FROM laporan l2 WHERE l2.patroli_id=pa.id LIMIT 1) AS tertunda_detik,(SELECT COUNT(*) FROM foto_patroli f2 JOIN berkas b2 ON b2.id=f2.berkas_id WHERE f2.patroli_id=pa.id AND b2.tertunda=1) AS foto_tertunda,pa.kondisi,pa.narasi,pa.melebihi_batas,pa.terlalu_singkat,pa.manual,pa.dikoreksi_at,pa.dibatalkan_at,pa.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,s.jenis AS slot
                            FROM patroli pa JOIN pengguna u ON u.id=pa.pengguna_id JOIN pos p ON p.id=pa.pos_id JOIN slot_laporan s ON s.id=pa.slot_laporan_id WHERE pa.proyek_id=?', 'pa.mulai_at', 'pa.dibatalkan_at', 'u.nama_lengkap'],
-            'laporan' => ['SELECT l.id,l.jenis,l.kondisi,l.status_waktu,l.menit_terlambat,l.dikirim_at AS waktu,l.narasi,l.paket_belum_diambil,l.manual,l.dikoreksi_at,l.dibatalkan_at,l.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,(SELECT COUNT(*) FROM catatan_tambahan c WHERE c.laporan_id=l.id) AS catatan
+            'laporan' => ['SELECT l.id,l.jenis,l.kondisi,l.status_waktu,l.menit_terlambat,l.dikirim_at AS waktu,l.tertunda,TIMESTAMPDIFF(SECOND,l.dikirim_at,l.diterima_server_at) AS tertunda_detik,l.narasi,l.paket_belum_diambil,l.manual,l.dikoreksi_at,l.dibatalkan_at,l.pengguna_id,u.nama_lengkap AS nama,p.kode AS pos,(SELECT COUNT(*) FROM catatan_tambahan c WHERE c.laporan_id=l.id) AS catatan
                            FROM laporan l JOIN pengguna u ON u.id=l.pengguna_id JOIN pos p ON p.id=l.pos_id WHERE l.proyek_id=?', 'l.dikirim_at', 'l.dibatalkan_at', 'u.nama_lengkap'],
-            'serah-terima' => ['SELECT st.id,st.status,st.dikirim_at AS waktu,st.dikonfirmasi_at,st.catatan_penerima,st.paket_masuk,st.paket_diambil,st.paket_sisa,st.pintu_kamar_dibukakan,st.jumlah_tamu,st.kejadian_teks,st.pesan_petugas_baru,st.foto_rak_berkas_id,st.manual,st.dikoreksi_at,st.dibatalkan_at,jl.pengguna_id,ul.nama_lengkap AS nama,ub.nama_lengkap AS ke,p.kode AS pos
+            'serah-terima' => ['SELECT st.id,st.status,st.perlengkapan_json,st.dikirim_at AS waktu,st.dikonfirmasi_at,st.catatan_penerima,st.paket_masuk,st.paket_diambil,st.paket_sisa,st.pintu_kamar_dibukakan,st.jumlah_tamu,st.kejadian_teks,st.pesan_petugas_baru,st.foto_rak_berkas_id,st.manual,st.dikoreksi_at,st.dibatalkan_at,jl.pengguna_id,ul.nama_lengkap AS nama,ub.nama_lengkap AS ke,p.kode AS pos
                            FROM serah_terima st JOIN jadwal jl ON jl.id=st.jadwal_lama_id JOIN pengguna ul ON ul.id=jl.pengguna_id LEFT JOIN jadwal jb ON jb.id=st.jadwal_baru_id LEFT JOIN pengguna ub ON ub.id=jb.pengguna_id JOIN pos p ON p.id=st.pos_id WHERE st.proyek_id=?', 'st.dikirim_at', 'st.dibatalkan_at', "CONCAT(ul.nama_lengkap,' ',IFNULL(ub.nama_lengkap,''))"],
-            'kendala' => ['SELECT k.id,k.jenis,k.narasi,k.dibuat_at AS waktu,k.manual,k.dikoreksi_at,k.dibatalkan_at,k.pengguna_id,u.nama_lengkap AS nama
+            'kendala' => ['SELECT k.id,k.jenis,k.narasi,k.dibuat_at AS waktu,k.tertunda,TIMESTAMPDIFF(SECOND,k.dibuat_at,k.diterima_server_at) AS tertunda_detik,k.manual,k.dikoreksi_at,k.dibatalkan_at,k.pengguna_id,u.nama_lengkap AS nama
                            FROM kendala k JOIN pengguna u ON u.id=k.pengguna_id WHERE k.proyek_id=?', 'k.dibuat_at', 'k.dibatalkan_at', 'u.nama_lengkap'],
         ][$jenis];
         [$q, $kolWaktu, $kolBatal, $kolNama] = $sql;
@@ -80,6 +80,15 @@ class RiwayatService
         }
         $q .= " ORDER BY {$kolWaktu} DESC LIMIT 500";
         $rows = db_connect()->query($q, $arg)->getResultArray();
+        if ($jenis === 'serah-terima') { // ringkasan cek inventaris pos
+            foreach ($rows as &$r) {
+                $snap = json_decode($r['perlengkapan_json'] ?? 'null', true);
+                $mas  = is_array($snap) ? InventarisService::masalah($snap) : [];
+                $r['inventaris'] = ! is_array($snap) || ! $snap ? null : ($mas ? count($mas) . ' tidak sesuai: ' . InventarisService::teks($mas) : 'Lengkap');
+                unset($r['perlengkapan_json']);
+            }
+            unset($r);
+        }
 
         return ['dari' => $dari, 'sampai' => $sampai, 'label' => $label, 'jumlah' => count($rows), 'data' => $rows, 'boleh_tambah' => in_array($jenis, ['absensi', 'laporan', 'kendala'], true)];
     }
@@ -115,12 +124,7 @@ class RiwayatService
 
     private static function alasan(array $in): string
     {
-        $a = trim((string) ($in['alasan'] ?? ''));
-        if (mb_strlen($a) < 10) {
-            throw new BusinessException('ALASAN', 'Alasan wajib diisi (minimal 10 karakter).', 422);
-        }
-
-        return $a;
+        return \App\Support\Catatan::atau($in['alasan'] ?? ''); // opsional
     }
 
     private static function waktu(?string $v, string $label = 'Waktu'): string
@@ -369,7 +373,7 @@ class RiwayatService
     private static function statusMasuk(int $jadwalId, string $w): array
     {
         $j = db_connect()->table('jadwal')->where('id', $jadwalId)->get()->getRowArray();
-        $batas = ClockService::plus($j['mulai_at'], '-' . SettingService::int('absen.wajib_datang_menit', 10) . ' minutes');
+        $batas = ClockService::plus($j['mulai_at'], '-' . SettingService::int('absen.wajib_datang_menit', 0) . ' minutes');
         $telat = ClockService::diffSeconds($w, $batas);
         $ringan = SettingService::int('absen.terlambat_ringan_menit', 15) * 60;
 

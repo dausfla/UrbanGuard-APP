@@ -14,15 +14,20 @@ class GeoService
         return (int) round($r * 2 * atan2(sqrt($a), sqrt(1 - $a)));
     }
 
-    /** @return array{jarak:?int, di_luar:bool} FR-09: tidak pernah menolak, hanya menandai. */
+    /**
+     * @return array{jarak:?int, di_luar:bool} FR-09: tidak pernah menolak.
+     * Keputusan PO 30 Nov 2026: absen & cek kehadiran TIDAK wajib sesuai koordinat. Jarak tetap dihitung
+     * (untuk Detail di panel Superadmin), tetapi `di_luar` hanya true bila Pengaturan `lokasi.wajib_area` = true.
+     */
     public static function evaluasi(?float $lat, ?float $lng, int $proyekId): array
     {
         $p = db_connect()->table('proyek')->select('pusat_lat,pusat_lng,radius_m')->where('id', $proyekId)->get()->getRowArray();
+        $wajib = (bool) SettingService::get('lokasi.wajib_area', false, $proyekId);
         if ($lat === null || $lng === null || ! $p || $p['pusat_lat'] === null) {
-            return ['jarak' => null, 'di_luar' => true]; // tak bisa diverifikasi -> ditinjau Admin
+            return ['jarak' => null, 'di_luar' => $wajib]; // tak bisa diverifikasi -> ditinjau hanya bila area diwajibkan
         }
         $j = self::jarakM($lat, $lng, (float) $p['pusat_lat'], (float) $p['pusat_lng']);
 
-        return ['jarak' => $j, 'di_luar' => $j > (int) $p['radius_m']];
+        return ['jarak' => $j, 'di_luar' => $wajib && $j > (int) $p['radius_m']];
     }
 }

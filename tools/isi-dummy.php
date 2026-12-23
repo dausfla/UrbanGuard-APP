@@ -17,8 +17,8 @@ $TMP  = $ROOT . '/writable/tmp-dummy';
 $db = new mysqli('127.0.0.1', 'root', '', 'urbanguard', 3306);
 $db->query("SET time_zone='+07:00'");
 
-const PUSAT_LAT = -6.5944000;   // koordinat FIKTIF Pos 1 (ganti lewat Admin → Pengaturan → "Pakai lokasi saya")
-const PUSAT_LNG = 106.7892000;
+const PUSAT_LAT = -6.5674757;   // Pos 1 Casa Nawasena (pin Google Maps); ubah lewat Superadmin → Pengaturan → Area absen
+const PUSAT_LNG = 106.7299187;
 $JUMLAH_HARI = 14;
 
 /* ---------------- alat dasar ---------------- */
@@ -185,7 +185,7 @@ foreach (['superadmin', 'satpam1', 'satpam2'] as $k) if (!isset($id[$k])) { fwri
 
 // 1. Pengaturan + jadwal (satpam1 = Pagi, satpam2 = Malam, setiap hari, dari $awal sampai +7 hari)
 lg('superadmin');
-perlu(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['proyek' => ['pusat_lat' => PUSAT_LAT, 'pusat_lng' => PUSAT_LNG, 'radius_m' => 150]]]), 'geofence');
+perlu(api('superadmin', 'PUT', 'superadmin/pengaturan', ['json' => ['proyek' => ['pusat_lat' => PUSAT_LAT, 'pusat_lng' => PUSAT_LNG, 'radius_m' => 150], 'pengaturan' => ['notifikasi.wajib_absen' => 0]]]), 'geofence');
 $tJadwal = hm($awal, '00:05');
 for ($d = $awal; $d <= date('Y-m-d', strtotime('+7 day')); $d = date('Y-m-d', strtotime("$d +1 day"))) {
     if ($d > $awal) perlu(api('superadmin', 'PUT', 'admin/jadwal', ['json' => ['pengguna_id' => $id['satpam1'], 'tanggal' => $d, 'kode' => 'P']], $tJadwal), "jadwal P $d");

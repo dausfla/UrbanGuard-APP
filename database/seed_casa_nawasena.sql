@@ -9,7 +9,7 @@ SET NAMES utf8mb4;
 SET @p := NULL;
 
 INSERT INTO proyek (kode, nama, pusat_lat, pusat_lng, radius_m)
-VALUES ('CASA', 'Casa Nawasena', NULL, NULL, 150);   -- TODO: isi koordinat Pos 1
+VALUES ('CASA', 'Casa Nawasena', -6.5674757, 106.7299187, 150);   -- Pos 1: pin Google Maps "Kost Putri Casa Nawasena - IPB Dramaga Bogor" (https://maps.app.goo.gl/YhYh9DTNvzD6UrJT8)
 SET @p := LAST_INSERT_ID();
 
 INSERT INTO pos (proyek_id, kode, nama, urutan_patroli) VALUES
@@ -61,7 +61,7 @@ INSERT INTO aspek_penilaian (proyek_id, kode, nama, bobot) VALUES
 
 -- Katalog temuan = PRD §13.3 (dikonfirmasi PO 26 Nov 2026). Poin = pengurang. T-08 nonaktif: fitur izin rekan dihapus.
 INSERT INTO katalog_temuan (proyek_id, kode, nama, deteksi, aspek, poin, tingkat, usulan, aktif) VALUES
- (@p,'T-01','Terlambat ≤ 15 menit dari jam wajib datang (dicatat)','OTOMATIS','A',0,'RINGAN',0,1),
+ (@p,'T-01','Terlambat ≤ 15 menit dari jam mulai shift (dicatat)','OTOMATIS','A',0,'RINGAN',0,1),
  (@p,'T-02','Terlambat > 15 menit','OTOMATIS','A',5,'RINGAN',0,1),
  (@p,'T-03','Mangkir (tidak absen 2 jam tanpa izin)','OTOMATIS','A',20,'BERAT',0,1),
  (@p,'T-04','Serah terima tidak dikonfirmasi dalam 15 menit (petugas baru)','OTOMATIS','A',3,'RINGAN',0,1),
@@ -90,20 +90,32 @@ INSERT INTO cek_kehadiran_aturan (proyek_id, kode_shift, maks_per_shift, mulai_o
 -- Pengaturan dinamis (FR-48). nilai = JSON.
 INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'absen.buka_menit_sebelum',        '60',  'Absen masuk terbuka H-60 menit'),
- (@p,'absen.wajib_datang_menit',        '10',  'Jam wajib datang = H-10 menit (07.50 / 19.50)'),
+ (@p,'absen.wajib_datang_menit',        '0',   'Batas tepat waktu = jam mulai shift dikurangi nilai ini (0 = tepat jam 08.00 / 20.00)'),
  (@p,'absen.terlambat_ringan_menit',    '15',  'T-01 bila <= nilai ini, selebihnya T-02'),
  (@p,'absen.mangkir_jam_setelah_mulai', '2',   'BR-04 (usulan)'),
  (@p,'absen.notif_belum_masuk_menit',   '30',  'FR-11'),
+ (@p,'lokasi.wajib_area',             'false', 'Bila aktif: absen & cek kehadiran di luar radius ditandai dan masuk antrean tinjauan. Mati: lokasi hanya dicatat (lihat Detail absensi).'),
+ (@p,'notifikasi.simpan_hari',         '14',  'Notifikasi lebih lama dari sekian hari dihapus otomatis'),
+ (@p,'absen.pulang_otomatis_jam',      '2',   'Shift yang lupa absen pulang ditutup otomatis sekian jam setelah jam selesai (tercatat "tidak absen pulang")'),
  (@p,'patroli.maks_menit',              '30',  'Batas timer patroli (BR-09)'),
  (@p,'patroli.min_menit_tinjau',        '10',  'Di bawah ini ditandai tinjauan (usulan)'),
+ (@p,'patroli.giliran_aktif',          '1',   '1 = giliran patroli aktif: hanya satu satpam patroli dalam satu waktu dan Pos 1 duluan (0 = mati)'),
+ (@p,'patroli.pengingat_tutup_gerbang','["14:00","02:00"]', 'FR-20: jam patroli Pos 1 yang menampilkan pengingat tutup gerbang'),
+ (@p,'offline.maks_tertunda_menit',     '240', 'FR-49: isian dari HP tanpa sinyal diterima bila waktu di HP paling lama sekian menit sebelum terkirim'),
  (@p,'laporan.batas_kirim_menit',       '60',  'BR-10'),
  (@p,'laporan.maks_terlambat_menit',    '180', 'USULAN: laporan masih bisa dikirim (berstatus Terlambat) sampai jam lapor + nilai ini'),
  (@p,'laporan.akhir_buka_menit_sebelum','60',  'Laporan akhir dibuka sekian menit sebelum shift selesai (lebih awal bila pengganti sudah absen masuk)'),
+ (@p,'pengingat.sebelum_menit',        '10',  'Pengingat ke HP satpam sekian menit sebelum absen masuk, patroli, dan laporan akhir dibuka (0 = mati)'),
+ (@p,'pengingat.hampir_telat_menit',    '10',  'Pengingat "hampir terlambat" sekian menit sebelum batas kirim patroli / shift selesai (0 = mati)'),
+ (@p,'pengingat.patroli_belum_mulai_menit','15','Pengingat bila patroli belum dimulai sekian menit setelah jamnya (0 = mati)'),
  (@p,'serah_terima.pengingat_menit',    '15',  'FR-28'),
  (@p,'cek_kehadiran.batas_respons_menit','10', 'FR-53'),
+ (@p,'notifikasi.wajib_absen',          '1',   '1 = notifikasi HP wajib aktif sebelum absen masuk (0 = tidak wajib). Pengecualian per satpam diatur di menu Cek Kehadiran'),
+ (@p,'arsip.hapus_min_hari',           '0',   'Foto patroli baru boleh dihapus dari server setelah berumur sekian hari sejak akhir minggu arsip (0 = kapan saja setelah arsip dicocokkan)'),
+ (@p,'arsip.simpan_zip_hari',          '7',   'File ZIP arsip dibersihkan otomatis dari server setelah sekian hari (foto aslinya tidak ikut terhapus)'),
  (@p,'keamanan.kunci_perangkat',     'true', 'FR-02: 1 akun satpam = 1 HP. Matikan (false) HANYA selama pengembangan/uji coba.'),
  (@p,'sesi.masa_hari',                  '30',  'FR-01'),
- (@p,'sesi.idle_jam_minta_password',         '12',  'FR-01'),
+ (@p,'sesi.idle_jam_minta_password',         '12',  'FR-01: hanya Superadmin (satpam tidak diminta password ulang); 0 = mati'),
  (@p,'login.maks_gagal',                '5',   'NFR-05'),
  (@p,'login.kunci_menit',               '15',  'NFR-05'),
  (@p,'foto.maks_kb',                    '300', 'NFR-02'),
@@ -112,3 +124,25 @@ INSERT INTO pengaturan (proyek_id, kunci, nilai, deskripsi) VALUES
  (@p,'penilaian.masa_adaptasi_sampai',  'null','Isi tanggal go-live + 7 hari (§15.1 butir 8)'),
  (@p,'penilaian.periode_pertama',       '"2026-11-26"','§13.1: periode 26 s.d. 25; periode pertama mulai tanggal ini'),
  (@p,'klarifikasi.batas_hari',          '3',   '§13.2: batas mengajukan klarifikasi sejak temuan dicatat');
+
+-- Inventaris pos (9 Des 2026): dicek tiap pergantian satpam di Laporan Akhir
+INSERT INTO inventaris_pos (proyek_id, pos_id, nama, jumlah, urutan) VALUES
+ (@p,@pos1,'Keranjang paket',4,1),
+ (@p,@pos1,'Meja',1,2),
+ (@p,@pos1,'Kursi',1,3),
+ (@p,@pos1,'Senter besar',1,4),
+ (@p,@pos1,'Buku log paket',1,5),
+ (@p,@pos1,'Penggaris',1,6),
+ (@p,@pos1,'APAR',1,7),
+ (@p,@pos1,'Dispenser',1,8),
+ (@p,@pos1,'Kipas',1,9),
+ (@p,@pos1,'Kunci gerbang',1,10),
+ (@p,@pos2,'Keranjang paket',3,1),
+ (@p,@pos2,'Kipas',1,2),
+ (@p,@pos2,'Tabung gas',5,3),
+ (@p,@pos2,'Payung',1,4),
+ (@p,@pos2,'Senter kecil',1,5),
+ (@p,@pos2,'Meja',1,6),
+ (@p,@pos2,'Kursi',2,7),
+ (@p,@pos2,'Buku log paket',1,8),
+ (@p,@pos2,'Kunci gerbang',1,9);

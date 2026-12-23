@@ -90,6 +90,8 @@ CREATE TABLE pengguna (
   peran            ENUM('SATPAM','SUPERADMIN') NOT NULL,
   password_hash    VARCHAR(255) NOT NULL,             -- password_hash(); login = username + password (semua peran)
   no_hp            VARCHAR(20)  NULL,
+  foto_profil      VARCHAR(40)  NULL,                 -- nama file di writable/uploads/profil (diatur Superadmin)
+  notif_dikecualikan TINYINT(1) NOT NULL DEFAULT 0,   -- 1 = boleh absen masuk walau notifikasi HP tidak aktif
   aktif            TINYINT(1) NOT NULL DEFAULT 1,
   gagal_login      TINYINT UNSIGNED NOT NULL DEFAULT 0,
   terkunci_sampai  DATETIME NULL,                     -- 5x salah = kunci 15 menit (NFR-05)
@@ -179,6 +181,8 @@ CREATE TABLE push_subscription (
   auth          VARCHAR(255) NOT NULL,
   aktif         TINYINT(1) NOT NULL DEFAULT 1,
   gagal_berturut TINYINT UNSIGNED NOT NULL DEFAULT 0, -- nonaktifkan bila 404/410
+  mati_at       DATETIME NULL,                        -- endpoint mati permanen: HP harus membuat langganan baru
+  terakhir_tampil_at DATETIME NULL,                   -- bukti terakhir notifikasi tampil di HP ini
   dibuat_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_push_endpoint (endpoint_hash),
@@ -202,6 +206,7 @@ CREATE TABLE berkas (
   ukuran_byte       INT UNSIGNED NOT NULL,
   lebar             SMALLINT UNSIGNED NULL,
   tinggi            SMALLINT UNSIGNED NULL,
+  rotasi            SMALLINT UNSIGNED NOT NULL DEFAULT 0, -- arah tampil: 0/90/180/270 searah jarum jam (file asli tidak diubah)
   sha256            CHAR(64) NOT NULL,                -- deteksi foto identik/dipakai ulang (RSK-04)
   phash             BIGINT UNSIGNED NULL,             -- dHash 64-bit: deteksi foto mirip
   duplikat_dari_id  BIGINT UNSIGNED NULL,             -- diisi bila sha256/phash sama dgn foto lama pengguna yg sama
@@ -534,7 +539,9 @@ CREATE TABLE laporan (
   isi_json         JSON NULL,                         -- checklist perlengkapan pos, dsb (fleksibel)
   status_waktu     ENUM('TEPAT_WAKTU','TERLAMBAT') NOT NULL,
   menit_terlambat  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
-  dikirim_at       DATETIME NOT NULL,                 -- waktu server
+  dikirim_at       DATETIME NOT NULL,                 -- waktu server; bila tertunda = waktu di HP (jam tersinkron server)
+  tertunda         TINYINT(1) NOT NULL DEFAULT 0,     -- dikirim dari antrean HP tanpa sinyal (FR-49)
+  diterima_server_at DATETIME NULL,                   -- bila tertunda: saat server menerima (selisih = ini - dikirim_at)
   klien_uuid       CHAR(36) NULL,
   manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
   dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
@@ -579,6 +586,8 @@ CREATE TABLE kendala (
   jenis            ENUM('HP_MATI','SINYAL','MENANGANI_KEJADIAN','SAKIT','LAINNYA') NOT NULL,
   narasi           TEXT NOT NULL,
   dibuat_at        DATETIME NOT NULL,
+  tertunda         TINYINT(1) NOT NULL DEFAULT 0,     -- FR-49
+  diterima_server_at DATETIME NULL,
   klien_uuid       CHAR(36) NULL,
   manual           TINYINT(1) NOT NULL DEFAULT 0,     -- dicatat manual oleh Superadmin (modul Riwayat)
   dikoreksi_at     DATETIME NULL,                     -- terakhir dikoreksi (jejak di koreksi_riwayat)
@@ -599,10 +608,10 @@ CREATE TABLE serah_terima (
   jadwal_lama_id     BIGINT UNSIGNED NOT NULL,
   jadwal_baru_id     BIGINT UNSIGNED NULL,            -- NULL bila pengganti tidak ada/OFF (butuh override)
   laporan_akhir_id   BIGINT UNSIGNED NOT NULL,        -- laporan AKHIR (immutable) milik petugas lama
-  perlengkapan_json  JSON NULL,
+  perlengkapan_json  JSON NULL,                       -- snapshot cek inventaris pos [{id,nama,standar,kondisi,ada,catatan}]
   kejadian_teks      TEXT NULL,
   pesan_petugas_baru TEXT NULL,
-  paket_masuk        SMALLINT UNSIGNED NULL,          -- angka; khusus Pos 1 (FR-26)
+  paket_masuk        SMALLINT UNSIGNED NULL,          -- angka; semua pos (keranjang paket di Pos 1 & 2)
   paket_diambil      SMALLINT UNSIGNED NULL,
   paket_sisa         SMALLINT UNSIGNED NULL,
   pintu_kamar_dibukakan SMALLINT UNSIGNED NULL,
@@ -698,7 +707,12 @@ CREATE TABLE cek_kehadiran_target (
   jarak_m          INT UNSIGNED NULL,
   di_luar_area     TINYINT(1) NOT NULL DEFAULT 0,
   tinjauan_status  ENUM('TIDAK_PERLU','MENUNGGU','DITERIMA','DIJADIKAN_TEMUAN') NOT NULL DEFAULT 'TIDAK_PERLU',
-  push_terkirim_at DATETIME NULL,
+  push_terkirim_at DATETIME NULL,                     -- diterima server push (Google/Apple), BELUM tentu sampai di HP
+  push_antre_at    DATETIME NULL,                     -- terakhir kali push diantrekan (jeda kirim ulang)
+  push_percobaan   SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  tampil_at        DATETIME NULL,                     -- bukti: notifikasi tampil di HP (laporan service worker)
+  dibuka_at        DATETIME NULL,                     -- bukti: notifikasi ditekan
+  layar_at         DATETIME NULL,                     -- bukti: layar cek kehadiran tampil di aplikasi
   klien_uuid       CHAR(36) NULL,
   PRIMARY KEY (id),
   UNIQUE KEY uq_cekt (cek_id, pengguna_id),
@@ -855,6 +869,9 @@ CREATE TABLE sp (
   berkas_id        BIGINT UNSIGNED NULL,              -- scan surat bertanda tangan
   dicatat_oleh     BIGINT UNSIGNED NOT NULL,
   dicatat_at       DATETIME NOT NULL,
+  dibatalkan_at    DATETIME NULL,                     -- salah catat: dibatalkan dengan alasan, baris tetap ada
+  dibatalkan_oleh  BIGINT UNSIGNED NULL,
+  alasan_batal     TEXT NULL,
   PRIMARY KEY (id),
   KEY ix_sp_orang (pengguna_id, berlaku_sampai),
   CONSTRAINT fk_sp_proyek   FOREIGN KEY (proyek_id)    REFERENCES proyek(id),
@@ -862,6 +879,15 @@ CREATE TABLE sp (
   CONSTRAINT fk_sp_temuan   FOREIGN KEY (temuan_id)    REFERENCES temuan(id),
   CONSTRAINT fk_sp_berkas   FOREIGN KEY (berkas_id)    REFERENCES berkas(id),
   CONSTRAINT fk_sp_oleh     FOREIGN KEY (dicatat_oleh) REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Rincian pelanggaran di balik SP, dibekukan saat SP dicatat (tidak berubah walau poin diubah kemudian)
+CREATE TABLE sp_rincian (
+  sp_id        BIGINT UNSIGNED NOT NULL,
+  rincian_json LONGTEXT NOT NULL,                  -- ringkasan, nilai, pelanggaran (tanggal, poin, bukti, klarifikasi), alasan tingkat
+  dibuat_at    DATETIME NOT NULL,
+  PRIMARY KEY (sp_id),
+  CONSTRAINT fk_sprinci_sp FOREIGN KEY (sp_id) REFERENCES sp(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------
@@ -879,7 +905,7 @@ CREATE TABLE notifikasi (
   kunci_ganti    VARCHAR(80) NULL,                    -- collapse key (notifikasi usang diganti)
   dibuat_at      DATETIME NOT NULL,
   dibaca_at      DATETIME NULL,
-  push_status    ENUM('ANTRE','TERKIRIM','GAGAL','TIDAK_ADA_SUBSCRIPTION') NOT NULL DEFAULT 'ANTRE',
+  push_status    ENUM('ANTRE','TERKIRIM','GAGAL','TIDAK_ADA_SUBSCRIPTION','KEDALUWARSA') NOT NULL DEFAULT 'ANTRE',
   push_dikirim_at DATETIME NULL,
   PRIMARY KEY (id),
   KEY ix_notif_orang (pengguna_id, dibaca_at, dibuat_at),
@@ -905,6 +931,48 @@ CREATE TABLE koreksi_riwayat (
   KEY ix_koreksi_entitas (entitas, entitas_id),
   CONSTRAINT fk_koreksi_proyek FOREIGN KEY (proyek_id) REFERENCES proyek(id),
   CONSTRAINT fk_koreksi_oleh   FOREIGN KEY (oleh)      REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Arsip patroli per minggu (ZIP) dan daftar foto di dalamnya.
+CREATE TABLE arsip (
+  id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  proyek_id        BIGINT UNSIGNED NOT NULL,
+  periode          CHAR(7) NOT NULL,                  -- 'YYYY-MM' (periode 26-25)
+  dari             DATE NOT NULL,
+  sampai           DATE NOT NULL,
+  status           ENUM('ANTRE','DIBUAT','SIAP','GAGAL') NOT NULL DEFAULT 'ANTRE',
+  percobaan        TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  galat            VARCHAR(255) NULL,
+  jumlah_patroli   INT UNSIGNED NOT NULL DEFAULT 0,
+  jumlah_foto      INT UNSIGNED NOT NULL DEFAULT 0,
+  nama_file        VARCHAR(120) NULL,                 -- di writable/arsip
+  ukuran_byte      BIGINT UNSIGNED NULL,
+  sha256           CHAR(64) NULL,                     -- sidik ZIP; dicocokkan dengan file di komputer Superadmin sebelum foto dihapus
+  token_hash       CHAR(64) NULL,                     -- tautan unduh sementara
+  token_sampai     DATETIME NULL,
+  dibuat_oleh      BIGINT UNSIGNED NOT NULL,
+  dibuat_at        DATETIME NOT NULL,
+  siap_at          DATETIME NULL,
+  diunduh_at       DATETIME NULL,
+  zip_dihapus_at   DATETIME NULL,                     -- ZIP dibersihkan dari server (sidik & daftar foto tetap)
+  foto_dihapus_at  DATETIME NULL,
+  foto_dihapus_oleh BIGINT UNSIGNED NULL,
+  foto_dihapus_jumlah INT UNSIGNED NOT NULL DEFAULT 0,
+  foto_dihapus_byte BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_arsip_rentang (proyek_id, dari),
+  KEY ix_arsip_status (status),
+  CONSTRAINT fk_arsip_proyek FOREIGN KEY (proyek_id) REFERENCES proyek(id),
+  CONSTRAINT fk_arsip_oleh   FOREIGN KEY (dibuat_oleh) REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE arsip_berkas (             -- foto yang TERBUKTI ada di dalam ZIP; hanya ini yang boleh dihapus
+  arsip_id   BIGINT UNSIGNED NOT NULL,
+  berkas_id  BIGINT UNSIGNED NOT NULL,
+  patroli_id BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (arsip_id, berkas_id),
+  KEY ix_ab_berkas (berkas_id),
+  CONSTRAINT fk_ab_arsip  FOREIGN KEY (arsip_id)  REFERENCES arsip(id),
+  CONSTRAINT fk_ab_berkas FOREIGN KEY (berkas_id) REFERENCES berkas(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE audit_log (
@@ -1006,6 +1074,33 @@ CREATE TABLE kejadian (
   KEY ix_kejadian (proyek_id, dilaporkan_at),
   CONSTRAINT fk_kej_proyek FOREIGN KEY (proyek_id)       REFERENCES proyek(id),
   CONSTRAINT fk_kej_oleh   FOREIGN KEY (dilaporkan_oleh) REFERENCES pengguna(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Inventaris barang per pos (dicek tiap pergantian satpam di Laporan Akhir; 9 Des 2026).
+-- Hasil cek disimpan sebagai SNAPSHOT di serah_terima.perlengkapan_json, jadi mengubah daftar ini tidak mengubah riwayat.
+CREATE TABLE inventaris_pos (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  proyek_id  BIGINT UNSIGNED NOT NULL,
+  pos_id     BIGINT UNSIGNED NOT NULL,
+  nama       VARCHAR(100) NOT NULL,
+  jumlah     SMALLINT UNSIGNED NOT NULL DEFAULT 1,      -- jumlah standar
+  urutan     SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  aktif      TINYINT(1) NOT NULL DEFAULT 1,
+  dibuat_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  diubah_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY ix_inv_pos (pos_id, aktif, urutan),
+  CONSTRAINT fk_inv_proyek FOREIGN KEY (proyek_id) REFERENCES proyek(id),
+  CONSTRAINT fk_inv_pos    FOREIGN KEY (pos_id)    REFERENCES pos(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pengingat yang sudah dikirim ke HP satpam (1 kali per kunci; 9 Des 2026). Dibersihkan otomatis setelah 14 hari.
+CREATE TABLE pengingat_terkirim (
+  kunci       VARCHAR(80) NOT NULL,                  -- mis. patroli:123, akhir-telat:45
+  pengguna_id BIGINT UNSIGNED NOT NULL,
+  dibuat_at   DATETIME NOT NULL,
+  PRIMARY KEY (kunci),
+  KEY ix_pengingat_waktu (dibuat_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

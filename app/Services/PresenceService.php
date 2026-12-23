@@ -11,7 +11,7 @@ class PresenceService
      */
     public static function bertugas(int $proyekId, bool $kunci = false): array
     {
-        $sql = "SELECT sp.*, j.kode_shift, j.mulai_at, j.selesai_at, u.nama_lengkap AS nama, p.kode AS pos_kode, p.nama AS pos_nama, p.urutan_patroli
+        $sql = "SELECT sp.*, j.kode_shift, j.mulai_at, j.selesai_at, u.nama_lengkap AS nama, u.foto_profil AS foto, p.kode AS pos_kode, p.nama AS pos_nama, p.urutan_patroli
                 FROM status_petugas sp
                 JOIN jadwal j ON j.id = sp.jadwal_id AND j.status = 'BERTUGAS'
                 JOIN pengguna u ON u.id = sp.pengguna_id

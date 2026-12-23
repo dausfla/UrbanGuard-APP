@@ -21,7 +21,8 @@ class SatpamController extends ApiController
         $f  = static fn ($k) => isset($in[$k]) && $in[$k] !== '' ? (float) $in[$k] : null;
 
         return ['lat' => $f('lat'), 'lng' => $f('lng'), 'akurasi' => $f('akurasi'), 'watermark' => $in['watermark'] ?? null,
-            'klien_diambil_at' => $in['klien_diambil_at'] ?? null, 'klien_uuid' => $in['klien_uuid'] ?? null, 'tertunda' => ! empty($in['tertunda'])];
+            'klien_diambil_at' => $in['klien_diambil_at'] ?? null, 'klien_uuid' => $in['klien_uuid'] ?? null, 'tertunda' => ! empty($in['tertunda']),
+            'klien_at' => $in['klien_at'] ?? ($in['klien_diambil_at'] ?? null)];
     }
 
     public function beranda()
@@ -73,7 +74,8 @@ class SatpamController extends ApiController
             $p = (string) ($this->in()['periode'] ?? '');
             $per = preg_match('/^\d{4}-\d{2}$/', $p) ? $p : \App\Services\PenilaianService::periodeDari(ClockService::fmt());
 
-            return $this->ok(['nilai' => \App\Services\PenilaianService::nilai($pid, Ctx::uid(), $per), 'temuan' => \App\Services\PenilaianService::daftarTemuan($pid, Ctx::uid(), $per), 'daftar_periode' => \App\Services\PenilaianService::daftarPeriode($pid)]);
+            return $this->ok(['nilai' => \App\Services\PenilaianService::nilai($pid, Ctx::uid(), $per), 'temuan' => \App\Services\PenilaianService::daftarTemuan($pid, Ctx::uid(), $per), 'daftar_periode' => \App\Services\PenilaianService::daftarPeriode($pid),
+                'sp' => array_map(static fn ($r) => array_intersect_key($r, array_flip(['id', 'tingkat', 'label', 'nomor', 'tanggal', 'berlaku_sampai', 'potongan_gaji_persen', 'alasan', 'status', 'berkas_id', 'berkas_mime', 'rincian'])), \App\Services\SanksiService::daftar($pid, [], Ctx::uid()))]);
         });
     }
 
@@ -102,7 +104,7 @@ class SatpamController extends ApiController
         return $this->run(function () {
             $in = $this->in();
 
-            return $this->ok(LaporanService::kendala((string) ($in['jenis'] ?? ''), (string) ($in['narasi'] ?? ''), ! empty($in['slot_id']) ? (int) $in['slot_id'] : null, $in['klien_uuid'] ?? null), 201);
+            return $this->ok(LaporanService::kendala((string) ($in['jenis'] ?? ''), (string) ($in['narasi'] ?? ''), ! empty($in['slot_id']) ? (int) $in['slot_id'] : null, $in['klien_uuid'] ?? null, $in), 201);
         });
     }
 
@@ -132,6 +134,11 @@ class SatpamController extends ApiController
         return $this->run(fn () => $this->ok(CekKehadiranService::respons($id, $this->request->getFile('foto'), $this->meta())));
     }
 
+    public function cekTampil(int $id)
+    {
+        return $this->run(fn () => $this->ok(CekKehadiranService::layarTampil($id)));
+    }
+
     // ---- Jadwal & notifikasi
     public function jadwalSaya()
     {
@@ -150,10 +157,17 @@ class SatpamController extends ApiController
     {
         return $this->run(function () {
             $db = db_connect();
-            $rows = $db->query('SELECT id,tipe,judul,isi,data_json,prioritas,dibuat_at,dibaca_at FROM notifikasi WHERE pengguna_id=? ORDER BY id DESC LIMIT 40', [Ctx::uid()])->getResultArray();
+            \App\Services\NotifikasiService::bersihkanLama($this->proyek(), Ctx::uid()); // tidak menumpuk: > 14 hari dihapus
+            $rows = $db->query('SELECT id,tipe,judul,isi,data_json,prioritas,dibuat_at,dibaca_at FROM notifikasi WHERE pengguna_id=? ORDER BY id DESC LIMIT 30', [Ctx::uid()])->getResultArray();
 
             return $this->ok(['belum_dibaca' => $db->table('notifikasi')->where(['pengguna_id' => Ctx::uid(), 'dibaca_at' => null])->countAllResults(), 'daftar' => $rows]);
         });
+    }
+
+    /** "Bersihkan notifikasi": satpam menghapus semua notifikasinya sendiri. */
+    public function notifikasiBersihkan()
+    {
+        return $this->run(fn () => $this->ok(['dihapus' => \App\Services\NotifikasiService::bersihkan($this->proyek(), Ctx::uid())]));
     }
 
     public function notifikasiBaca()
@@ -175,13 +189,50 @@ class SatpamController extends ApiController
             if (! $ep || empty($k['p256dh']) || empty($k['auth'])) {
                 throw new BusinessException('SUBSCRIPTION', 'Data langganan push tidak lengkap.', 422);
             }
+            // Endpoint yang sudah dinyatakan mati oleh server push tidak bisa dipakai lagi: HP diminta membuat langganan baru
+            if (db_connect()->table('push_subscription')->where('endpoint_hash', hash('sha256', $ep))->where('mati_at IS NOT NULL', null, false)->countAllResults()) {
+                return $this->ok(['tersimpan' => false, 'perbarui' => true]);
+            }
             db_connect()->query(
                 'INSERT INTO push_subscription (pengguna_id,perangkat_id,endpoint,endpoint_hash,p256dh,auth,aktif) VALUES (?,?,?,?,?,?,1)
                  ON DUPLICATE KEY UPDATE pengguna_id=VALUES(pengguna_id), perangkat_id=VALUES(perangkat_id), p256dh=VALUES(p256dh), auth=VALUES(auth), aktif=1, gagal_berturut=0',
                 [Ctx::uid(), Ctx::$sesi['perangkat_id'], $ep, hash('sha256', $ep), $k['p256dh'], $k['auth']]
             );
 
-            return $this->ok(['tersimpan' => true]);
+            return $this->ok(['tersimpan' => true, 'perbarui' => false]);
+        });
+    }
+
+    /** HP melapor: izin notifikasi dicabut / langganan hilang. */
+    public function pushLepas()
+    {
+        return $this->run(function () {
+            db_connect()->table('push_subscription')->where(['pengguna_id' => Ctx::uid(), 'perangkat_id' => Ctx::$sesi['perangkat_id']])->update(['aktif' => 0]);
+
+            return $this->ok(['ok' => true]);
+        });
+    }
+
+    /** Tes notifikasi: HP menunggu `terakhir_tampil_at` >= `sejak`. */
+    public function pushTes()
+    {
+        return $this->run(function () {
+            if (! \App\Services\PushService::aktif(Ctx::uid(), Ctx::$sesi['perangkat_id'] ? (int) Ctx::$sesi['perangkat_id'] : null)) {
+                throw new BusinessException('NOTIFIKASI_MATI', 'Notifikasi di HP ini belum aktif.', 409);
+            }
+            $now = ClockService::fmt();
+            \App\Services\NotifikasiService::kirim($this->proyek(), Ctx::uid(), 'TES', 'Tes notifikasi berhasil', 'HP Anda siap menerima cek kehadiran.', ['url' => '/'], 'TINGGI', 'tes:' . Ctx::uid());
+
+            return $this->ok(['sejak' => $now]);
+        });
+    }
+
+    public function pushStatus()
+    {
+        return $this->run(function () {
+            $r = db_connect()->table('push_subscription')->selectMax('terakhir_tampil_at')->where(['pengguna_id' => Ctx::uid(), 'perangkat_id' => Ctx::$sesi['perangkat_id'], 'aktif' => 1])->get()->getRowArray();
+
+            return $this->ok(['terakhir_tampil_at' => $r['terakhir_tampil_at'] ?? null]);
         });
     }
 }

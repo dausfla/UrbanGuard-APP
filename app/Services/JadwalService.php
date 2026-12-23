@@ -51,8 +51,8 @@ class JadwalService
         if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) || ! checkdate((int) substr($tanggal, 5, 2), (int) substr($tanggal, 8, 2), (int) substr($tanggal, 0, 4))) {
             throw new BusinessException('TANGGAL', 'Tanggal tidak valid.', 422);
         }
-        if (! in_array($jenis, ['INPUT', 'IMPOR'], true) && trim((string) $alasan) === '') {
-            throw new BusinessException('ALASAN_WAJIB', 'Perubahan jadwal wajib disertai alasan.', 422);
+        if (! in_array($jenis, ['INPUT', 'IMPOR'], true)) {
+            $alasan = \App\Support\Catatan::atau($alasan); // opsional (keputusan PO 29 Nov 2026)
         }
         $db = db_connect();
         $u  = $db->query("SELECT p.id FROM pengguna p JOIN akses_proyek a ON a.pengguna_id=p.id AND a.proyek_id=? WHERE p.id=? AND p.peran='SATPAM' AND p.aktif=1 AND p.deleted_at IS NULL", [$proyekId, $userId])->getRowArray();
@@ -95,7 +95,7 @@ class JadwalService
             }
             if ($ada) {
                 AuditService::log('JADWAL_DIUBAH', 'jadwal', $id, ['kode' => $ada['kode_shift']], ['kode' => $kode], $alasan, $proyekId);
-                NotifikasiService::kirim($proyekId, $userId, 'JADWAL_BERUBAH', 'Jadwal Anda berubah', "$tanggal: {$ada['kode_shift']} → $kode", ['url' => '/']);
+                NotifikasiService::kirim($proyekId, $userId, 'JADWAL_BERUBAH', 'Jadwal Anda diubah', NotifikasiService::waktu($tanggal . ' 00:00:00', false) . ': ' . NotifikasiService::shift($ada['kode_shift']) . ' → ' . NotifikasiService::shift($kode) . '.', ['url' => '/']);
             }
 
             return ['id' => $id, 'berubah' => true];

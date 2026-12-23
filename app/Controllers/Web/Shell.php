@@ -17,6 +17,12 @@ class Shell extends BaseController
         return view('admin/shell');
     }
 
+    /** Mockup tampilan baru panel Superadmin (data contoh statis, belum terhubung API). */
+    public function mockupAdmin()
+    {
+        return view('mockup/admin');
+    }
+
     public function panduan()
     {
         return view('panduan');

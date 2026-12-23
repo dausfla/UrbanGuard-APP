@@ -1,4 +1,4 @@
-# Test Case Uji Fungsional & Demo — Urban Guard (Tahap 1 + Penilaian Kinerja)
+# Test Case Uji Fungsional & Demo — Urban Guard (Tahap 1–3 + Penilaian Kinerja)
 
 Dokumen ini untuk menguji alur aplikasi langsung dengan jam sungguhan, sekaligus menjadi naskah demo ke tim. Kerjakan berurutan; tiap baris punya kolom **Hasil** untuk dicentang (✓ sesuai / ✗ tidak sesuai + catatan).
 
@@ -55,17 +55,17 @@ Dokumen ini untuk menguji alur aplikasi langsung dengan jam sungguhan, sekaligus
 | B-03 | Klik satu sel Desember → ganti kode **tanpa alasan** → Simpan. | Ditolak: wajib alasan. Isi alasan → tersimpan. **Kembalikan** ke nilai PDF. | |
 | B-04 | Klik sel tanggal yang sudah lewat. | Tidak bisa diubah. | |
 | B-05 | **Template Excel** → unduh. | Berkas .xlsx berisi nama satpam & tanggal. | |
-| B-06 | **Pengaturan → Area absen**: berdiri di lokasi uji (atau Pos 1), tekan **Pakai lokasi saya** → Simpan. *(Koordinat sekarang masih fiktif — tanpa langkah ini semua absen ditandai "di luar area".)* | Titik pusat & radius tersimpan. | |
+| B-06 | **Pengaturan → Area absen**: periksa titik pusat **−6.5674757, 106.7299187** (pin Google Maps Casa Nawasena), radius 150 m. Absen dari Pos 1 & Pos 2. Bila masih "di luar area", berdiri di Pos 1 → **Pakai lokasi saya** → Simpan. | Absen di pos tidak ditandai "di luar area". | |
 
 ## C. Satpam — satu shift penuh (malam ini: **Robby**, shift M 26 Nov)
 
 | ID | Waktu | Langkah | Hasil yang diharapkan | Hasil |
 |---|---|---|---|---|
-| C-01 | sebelum 19.00 | Login `robby` di HP. | Tidak ada tombol; info "Shift berikutnya M mulai 20:00 … Absen Masuk muncul 60 menit sebelumnya". | |
+| C-01 | sebelum 19.00 | Login `robby` di HP. | Semua tombol shift M tampil tetapi terkunci (Absen masuk pukul 19:00, Patroli 20:00 & 02:00, Laporan akhir 07:00, Absen pulang 08:00) + hitung mundur. | |
 | C-02 | ≥ 19.00 | Kartu **Siapkan HP Anda** → Izinkan Kamera, Lokasi, Notifikasi. | Tiga titik berubah hijau. | |
 | C-03 | ≥ 19.00 | Tekan **ABSEN MASUK** → swafoto → **Pakai foto**. | "Absen masuk tercatat". Status **JAGA POS**. Muncul daftar **Tugas shift ini** (Absen masuk ✓, Patroli 20:00, Patroli 02:00, Laporan akhir, Absen pulang). | |
 | C-04 | ≥ 19.00 | Laptop Superadmin → **Dashboard**. | Kartu Pos 1 berisi **Pak Robby**, jam masuk. Pos 2 **KOSONG** (memang tak ada shift L hari ini). | |
-| C-05 | 19.00–19.59 | Lihat Beranda Robby. | Tulisan **Jaga pos** + hitung mundur ke 20:00. Tidak ada tombol patroli. | |
+| C-05 | 19.00–19.59 | Lihat Beranda Robby. | Kartu **Tugas shift ini**: Absen masuk ✓; **MULAI PATROLI**, **KIRIM LAPORAN AKHIR**, **ABSEN PULANG** tampil abu-abu bergembok (tidak bisa ditekan) dengan jam bukanya; **Jaga pos** + hitung mundur ke 20:00. | |
 | C-06 | ≥ 20.00 | Tekan **MULAI PATROLI** (langsung, **tanpa izin rekan**). | Layar patroli: "0 dari 13 titik", timer 30 menit. Dashboard: status **PATROLI**. | |
 | C-07 | patroli | Ambil 2–3 foto, lalu lihat tombol **Selesai & kirim laporan**. | Tombol terkunci + tulisan "Masih ada X titik…". | |
 | C-08 | patroli | Ambil semua 13 foto (Lanjut otomatis menyala → kamera terbuka lagi sendiri). Ketuk nomor titik yang sudah ✓. | Bisa mengulang foto titik itu. | |
@@ -108,7 +108,7 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 |---|---|---|---|
 | F-01 | Satpam absen dari lokasi > radius (atau sebelum B-06). | Absen **tetap tercatat**, ditandai "di luar area", masuk **Antrean Tinjauan** → coba **Terima** dan **Jadikan temuan** (wajib catatan). | |
 | F-02 | Petugas terjadwal **tidak absen** sampai +30 menit. | Superadmin dapat notifikasi "belum absen masuk". +2 jam → jadwal **MANGKIR**. | |
-| F-03 | Satpam tidak bisa kirim Laporan Akhir (mis. HP rusak) setelah jam shift selesai → Dashboard kartu petugas → **Buka Absen Pulang** (alasan ≥ 10 huruf). | Satpam bisa Absen Pulang; tercatat di audit. | |
+| F-03 | Satpam belum kirim Laporan Akhir, jam shift sudah selesai → tekan **ABSEN PULANG**. Lalu: satpam lain sengaja **tidak** absen pulang. | Tombol pulang sudah terbuka otomatis (ada pengingat laporan akhir; tetap bisa pulang). Yang lupa absen pulang: shift ditutup otomatis 2 jam setelah selesai, tercatat "tidak absen pulang", satpam dapat notifikasi. **Tidak ada langkah Superadmin.** | |
 | F-04 | **Rute & Unit**: geser satu titik, nonaktifkan, aktifkan lagi. | Berlaku di patroli **berikutnya**; patroli yang sedang jalan tidak berubah. | |
 | F-05 | **Katalog Temuan**: ubah poin T-07, centang "Sudah dikonfirmasi PO". | Tanda USULAN hilang. *(Poin baru dipakai di Tahap 2.)* | |
 | F-06 | **Pengaturan**: ubah `laporan.akhir_buka_menit_sebelum` jadi 30. | Tombol Laporan Akhir baru muncul 30 menit sebelum shift selesai. **Kembalikan ke 60.** | |
@@ -124,6 +124,10 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | G-05 | Putar HP mendatar; coba di tablet & laptop. | Tata letak menyesuaikan, tidak ada geser ke samping. | |
 | G-06 | Pukul ≥ 18.00 (tampilan Otomatis). | Tema gelap otomatis. | |
 | G-07 | Matikan data/wifi sebentar. | Banner "Tidak ada sinyal". Nyalakan → hilang & data segar. | |
+| G-08 | **Sinyal lemah saat patroli (FR-49):** mulai patroli dengan sinyal, foto beberapa titik, lalu **mode pesawat** → foto sisa titik → Selesai & kirim. | Foto tetap tersimpan (kotak nomor bergaris putus-putus), muncul "Tanpa sinyal: … disimpan di HP". Beranda: "N data tersimpan di HP". | |
+| G-09 | Matikan mode pesawat (atau tekan **Kirim sekarang**). | Banner hilang, "Semua data tertunda sudah terkirim". Superadmin → Riwayat → Laporan/Patroli: pil **tertunda N mnt**; status tepat waktu dihitung dari jam saat diisi. | |
+| G-10 | Mode pesawat → **Kendala** → kirim → nyalakan lagi. | Kendala tersimpan lalu terkirim; Superadmin dapat notifikasi berisi "tertunda …". | |
+| G-11 | Mode pesawat → coba **Absen masuk** / jawab cek kehadiran. | Ditolak dengan pesan sinyal: absen & cek kehadiran tetap butuh sinyal. | |
 
 ## P. Penilaian kinerja (PRD §13)
 
@@ -175,6 +179,36 @@ Pelaku: **Robby** (M, pulang) · **Ilham** (P, Pos 1) · **Juan** (L, Pos 2). Si
 | X-05 | Koreksi jam absen di Riwayat (R-03), ekspor lagi. | Rekap & Detail memakai jam hasil koreksi; Keterangan "jam dikoreksi Superadmin". Data yang dihapus (dibatalkan) tidak dihitung. | |
 | X-06 | Pilih satu satpam → Unduh. | Hanya satpam itu; nama berkas berakhiran `-<username>.xlsx`. | |
 | X-07 | Rentang > 93 hari / Dari setelah Sampai. | Ditolak dengan pesan jelas. | |
+
+## T. Tahap 3 — SP, rekap Excel kinerja, statistik cek, tutup gerbang
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| T-01 | Patroli **Pos 1** pukul **14.00** atau **02.00**. | Kotak kuning **Tutup gerbang** di layar patroli. Patroli 08.00/20.00 dan Pos 2 tidak menampilkannya. | |
+| T-02 | Superadmin → **Cek Kehadiran** → Statistik: ganti rentang (periode berjalan / periode lalu / 7 hari / tanggal sendiri). | Per satpam: jumlah, direspons, terlewat, % respons, rata-rata/tercepat/terlama, di luar area; total di atas. **Riwayat** pada baris = saring daftar cek satpam itu. | |
+| T-03 | Catat 1 temuan ringan (mis. T-17) untuk satu satpam → menu **Sanksi & SP**. | Rekomendasi **Teguran lisan** + dasar temuannya. Temuan ringan ke-2 → **Teguran tertulis**; ke-3 dalam periode → **SP 1** ("ringan ke-3 → dihitung sedang"). | |
+| T-04 | **Catat** dari rekomendasi SP 1: tanpa nomor → simpan; lalu isi nomor, tanggal, unggah PDF/foto surat. | Tanpa nomor ditolak. Tersimpan: **berlaku 6 bulan** otomatis, status Berlaku, rekomendasi hilang. Satpam dapat notifikasi; di menu **Nilai** satpam ada kartu SP + **Lihat surat**. | |
+| T-05 | Catat temuan sedang (mis. T-12) untuk satpam yang sama saat SP 1 berlaku. | Rekomendasi naik ke **SP 2** (+ usulan potong gaji 10%). | |
+| T-06 | Catat SP dengan potong gaji 45%, lalu catatan lain di bulan sama dengan 10%. | Yang kedua ditolak: maksimal 50% per bulan (BR-20). | |
+| T-07 | Baris SP → **Unggah/Ganti** surat (coba berkas .txt, lalu PDF). Lalu **Batalkan** (alasan). | .txt ditolak. Batal: hilang dari daftar; centang **Tampilkan yang dibatalkan** → tampil berstatus Dibatalkan. | |
+| T-08 | Setelah tutup buku: satpam kategori **C** / **D**. | Rekomendasi: C → teguran tertulis; D (atau C dua periode) → SP naik satu tingkat. | |
+| T-09 | Penilaian Kinerja → pilih periode → **Ekspor Excel**. | `rekap-kinerja-YYYY-MM.xlsx`: **Rekap Kinerja** (nilai & peringkat = tutup buku, aspek A–E, laporan tepat/terlambat/tidak dikirim, laporan tertunda, cek kehadiran, SP berlaku, tindak lanjut), **Temuan**, **SP & Teguran**. | |
+
+## S. Penyederhanaan Superadmin (29 Nov 2026)
+
+| ID | Langkah | Hasil yang diharapkan | Hasil |
+|---|---|---|---|
+| S-01 | Catat temuan tanpa sumber bukti & uraian; Putuskan temuan tanpa catatan; Jadikan temuan dari tinjauan tanpa catatan; ubah/hapus Riwayat tanpa catatan. | Semua tersimpan. Jejak/keputusan tertulis "Tanpa catatan". Pilihan catatan sekali ketuk bisa dipakai. | |
+| S-02 | Penilaian → rincian satpam yang nilainya < 100 → **Kembalikan ke 100**. | Nilai jadi 100; temuan tetap tampil berstatus Dibatalkan; satpam dapat notifikasi. Toast punya tombol **Urungkan**. | |
+| S-03 | Tekan **Urungkan** (di toast atau di rincian). | Semua temuan berlaku lagi dengan poin persis seperti sebelumnya. Urungkan kedua kali ditolak. | |
+| S-04 | Panel admin: sidebar & menu HP. | Tidak ada lagi item "Tampilan"; ganti tema lewat ikon matahari/bulan di navbar atas (semua ukuran layar). | |
+| S-06 | Panel admin baru: menu **Beranda · Kinerja · Bukti · Tim · Atur**, sub-menu di atas konten. Coba di HP & laptop, terang & gelap. | Tidak ada elemen bertumpuk; navigasi bawah tidak menutupi konten paling bawah; kartu muncul dengan animasi halus. | |
+| S-07 | Beranda → **Perlu tindakan**: Terima / Jadikan temuan / Batalkan poin / Tetap / Catat SP / Tandai dibaca. | Item hilang dengan animasi dan data diperbarui; "Terima yang wajar" menerima semua absen/cek di luar area ≤ 300 m sekaligus. | |
+| S-08 | Satpam absen dari luar pos (mis. 400 m). | Absen tercatat biasa, **tanpa** pesan "di luar area" di HP, tidak masuk Antrean Tinjauan. Superadmin → Riwayat → Absensi → **Detail**: foto masuk/pulang, jarak dari Pos 1, tombol Google Maps. | |
+| S-09 | Satpam → Notifikasi → **Bersihkan**. Superadmin → Tim → Pengguna → **Bersihkan notifikasi satpam** / detail satpam → Bersihkan. | Daftar kosong; jumlah notifikasi di detail satpam jadi 0. Teks notifikasi pendek & jelas (tanpa "â‰¤" / kode T-xx di depan). | |
+| S-10 | Tinjauan → **Jadikan temuan** → tekan **Urungkan** di toast. Ulangi untuk Picu cek kehadiran, Batalkan SP, Nonaktifkan akun. | Aksi langsung jalan tanpa dialog; Urungkan mengembalikan keadaan (temuan batal, notifikasi satpam ditarik). | |
+| S-11 | HP Android (Chrome) → Pengaturan → **Aktifkan notifikasi**, lalu picu cek kehadiran dari panel. | Notifikasi push muncul walau aplikasi tertutup. iPhone: hanya lewat Safari → Tambahkan ke Layar Utama. | |
+| S-05 | Buka `/mockup/admin` (terang & gelap). | Mockup tampilan baru: Perlu tindakan, Bertugas sekarang, Kehadiran 7 hari, Hari ini, Terbaik, Nilai satpam. | |
 
 ## N. Navigasi bawah
 

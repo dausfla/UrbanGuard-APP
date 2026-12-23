@@ -1,6 +1,7 @@
 -- Migrasi 26 Nov 2026: CRUD modul Riwayat dengan jejak (Superadmin). Jalankan SEKALI, lalu muat ulang trigger:
 --   mysql DB < database/migrasi/2026-11-26-riwayat-crud.sql
 --   (hapus semua trigger lama)  lalu  mysql DB < database/triggers.sql
+SET NAMES utf8mb4;
 ALTER TABLE absensi      MODIFY berkas_id BIGINT UNSIGNED NULL,
   ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN dikoreksi_at DATETIME NULL, ADD COLUMN dibatalkan_at DATETIME NULL;
 ALTER TABLE laporan      ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN dikoreksi_at DATETIME NULL, ADD COLUMN dibatalkan_at DATETIME NULL;

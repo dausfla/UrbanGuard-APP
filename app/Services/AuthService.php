@@ -129,13 +129,18 @@ class AuthService
             }
         }
 
+        // Satpam TIDAK diminta password ulang selama belum menekan Keluar (keputusan PO 3 Des 2026);
+        // HP-nya sudah dijaga kunci perangkat. Superadmin tetap: idle > N jam -> password ulang.
         $idleJam  = SettingService::int('sesi.idle_jam_minta_password', 12, $proyekId);
-        $idle     = ClockService::diffSeconds($now, $sesi['terakhir_aktif_at']) > $idleJam * 3600;
+        $idle     = $user['peran'] !== 'SATPAM' && $idleJam > 0
+            && ClockService::diffSeconds($now, $sesi['terakhir_aktif_at']) > $idleJam * 3600;
         if ($idle && ! $allowIdle) {
             throw new BusinessException('PASSWORD_REQUIRED', 'Masukkan password Anda untuk melanjutkan.', 401);
         }
         if (! $idle && ClockService::diffSeconds($now, $sesi['terakhir_aktif_at']) >= 60) {
-            $db->table('sesi_login')->where('id', $sesi['id'])->update(['terakhir_aktif_at' => $now]);
+            // Masa berlaku bergeser: dihitung sejak terakhir dipakai, bukan sejak login.
+            $hari = SettingService::int('sesi.masa_hari', 30, $proyekId);
+            $db->table('sesi_login')->where('id', $sesi['id'])->update(['terakhir_aktif_at' => $now, 'kadaluarsa_at' => ClockService::plus($now, "+{$hari} days")]);
         }
 
         Ctx::$user     = $user;
@@ -165,7 +170,7 @@ class AuthService
 
     public static function publik(array $u): array
     {
-        return ['id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'peran' => $u['peran']];
+        return ['id' => (int) $u['id'], 'username' => $u['username'], 'nama' => $u['nama_lengkap'], 'peran' => $u['peran'], 'foto' => $u['foto_profil'] ?? null];
     }
 
     private static function gagal(array $user, ?string $ip): never

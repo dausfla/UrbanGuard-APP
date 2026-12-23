@@ -44,7 +44,7 @@ class PenilaianController extends ApiController
             $per = $this->periode();
             $u = db_connect()->table('pengguna')->select('id, nama_lengkap')->where('id', $uid)->get()->getRowArray() ?? throw new BusinessException('TIDAK_ADA', 'Satpam tidak ditemukan.', 404);
 
-            return $this->ok(['pengguna' => ['id' => (int) $u['id'], 'nama' => $u['nama_lengkap']], 'nilai' => PenilaianService::nilai($pid, $uid, $per), 'temuan' => PenilaianService::daftarTemuan($pid, $uid, $per)]);
+            return $this->ok(['pengguna' => ['id' => (int) $u['id'], 'nama' => $u['nama_lengkap']], 'nilai' => PenilaianService::nilai($pid, $uid, $per), 'temuan' => PenilaianService::daftarTemuan($pid, $uid, $per), 'pengembalian' => PenilaianService::pengembalianTerakhir($pid, $uid, $per)]);
         });
     }
 
@@ -65,6 +65,17 @@ class PenilaianController extends ApiController
 
             return $this->ok(PenilaianService::putuskan($id, (string) ($in['aksi'] ?? ''), $poin, (string) ($in['alasan'] ?? '')));
         });
+    }
+
+    /** Kembalikan nilai satu satpam ke 100 pada periode (bawaan: berjalan). */
+    public function kembalikan(int $uid)
+    {
+        return $this->run(fn () => $this->ok(PenilaianService::kembalikan100($this->proyek(), $uid, $this->periode(), $this->in()['alasan'] ?? '')));
+    }
+
+    public function urungkan(int $auditId)
+    {
+        return $this->run(fn () => $this->ok(PenilaianService::urungkan100($this->proyek(), $auditId)));
     }
 
     public function tutup()

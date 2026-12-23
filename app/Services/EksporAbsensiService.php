@@ -154,14 +154,14 @@ class EksporAbsensiService
         return $r['mulai_at'] > $now ? 'BELUM DIMULAI' : 'BELUM ABSEN';
     }
 
-    private static function tgl(string $d): string
+    public static function tgl(string $d): string
     {
         $b = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
         return (int) substr($d, 8, 2) . ' ' . $b[(int) substr($d, 5, 2)] . ' ' . substr($d, 0, 4);
     }
 
-    private static function kepala(Worksheet $ws, string $judul, string $periode, array $kolom, int $baris = 4): void
+    public static function kepala(Worksheet $ws, string $judul, string $periode, array $kolom, int $baris = 4): void
     {
         $akhir = Coordinate::stringFromColumnIndex(count($kolom));
         $ws->setCellValue('A1', $judul)->setCellValue('A2', $periode);
@@ -178,7 +178,7 @@ class EksporAbsensiService
         $ws->freezePane('B' . ($baris + 1));
     }
 
-    private static function bingkai(Worksheet $ws, string $rentang): void
+    public static function bingkai(Worksheet $ws, string $rentang): void
     {
         $ws->getStyle($rentang)->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D5DCE5');
     }

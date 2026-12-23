@@ -19,6 +19,10 @@ class AbsensiService
         if (! empty($meta['klien_uuid']) && ($a = $db->table('absensi')->where('klien_uuid', $meta['klien_uuid'])->get()->getRowArray())) {
             return self::ringkas($a);
         }
+        $hp = PushService::statusHp($uid, isset(Ctx::$sesi['perangkat_id']) ? (int) Ctx::$sesi['perangkat_id'] : null, $pid);
+        if ($hp['wajib'] && ! $hp['aktif']) {
+            throw new BusinessException('NOTIFIKASI_WAJIB', 'Aktifkan notifikasi HP dulu, baru absen masuk. Bila HP bermasalah, hubungi Superadmin.', 409);
+        }
         $fotoId = FotoService::simpan($foto, 'ABSEN', $meta);
 
         return Tx::run(function ($db) use ($jadwalId, $uid, $pid, $fotoId, $meta) {
@@ -31,7 +35,7 @@ class AbsensiService
             }
             $now   = ClockService::fmt();
             $buka  = SettingService::int('absen.buka_menit_sebelum', 60);
-            $wajib = SettingService::int('absen.wajib_datang_menit', 10);
+            $wajib = SettingService::int('absen.wajib_datang_menit', 0); // 0 = tepat waktu s.d. jam mulai shift (keputusan PO 3 Des 2026)
             if ($now < ClockService::plus($j['mulai_at'], "-{$buka} minutes")) {
                 throw new BusinessException('BELUM_DIBUKA', 'Absen masuk belum dibuka.', 409, ['buka_at' => ClockService::plus($j['mulai_at'], "-{$buka} minutes")]);
             }
@@ -58,15 +62,15 @@ class AbsensiService
             CekKehadiranService::jadwalkanUntukJadwal($j['id'], $j['kode_shift'], $j['mulai_at'], $j['selesai_at']);
 
             if ($statusW !== 'TEPAT_WAKTU') { // T-01 (≤15 mnt, dicatat 0 poin) / T-02 (> 15 mnt)
-                PenilaianService::catat($pid, $uid, $statusW === 'TERLAMBAT' ? 'T-02' : 'T-01', $now, ['rujukan_tipe' => 'absensi', 'rujukan_id' => $absenId, 'jadwal_id' => $jadwalId, 'narasi' => 'Absen masuk terlambat ' . max(0, (int) floor($telat / 60)) . ' menit dari jam wajib datang.', 'dedupe' => 'T-0x:absen:' . $absenId]);
+                PenilaianService::catat($pid, $uid, $statusW === 'TERLAMBAT' ? 'T-02' : 'T-01', $now, ['rujukan_tipe' => 'absensi', 'rujukan_id' => $absenId, 'jadwal_id' => $jadwalId, 'narasi' => 'Absen masuk terlambat ' . max(0, (int) floor($telat / 60)) . ' menit dari jam mulai shift.', 'dedupe' => 'T-0x:absen:' . $absenId]);
             }
             $pend = PresenceService::pendahulu($j);
             if ($pend && $pend['status'] === 'BERTUGAS') {
-                NotifikasiService::kirim($pid, (int) $pend['pengguna_id'], 'PENGGANTI_TIBA', 'Pengganti sudah tiba', 'Silakan kirim Laporan Akhir & Serah Terima.', ['url' => '/'], 'TINGGI', 'pengganti:' . $j['id']);
+                NotifikasiService::kirim($pid, (int) $pend['pengguna_id'], 'PENGGANTI_TIBA', 'Pengganti sudah datang', Ctx::$user['nama_lengkap'] . ' sudah absen masuk. Kirim laporan akhir, lalu absen pulang.', ['url' => '/'], 'TINGGI', 'pengganti:' . $j['id']);
             }
             if ($geo['di_luar']) {
                 $u = Ctx::$user['nama_lengkap'];
-                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'ABSEN_DI_LUAR_AREA', 'Absen di luar area', "$u absen masuk di luar radius" . ($geo['jarak'] !== null ? " ({$geo['jarak']} m)." : ' (GPS tidak tersedia).'), ['url' => '/admin#tinjauan']);
+                NotifikasiService::kirim($pid, NotifikasiService::adminIds($pid), 'ABSEN_DI_LUAR_AREA', 'Absen di luar area: ' . $u, $geo['jarak'] !== null ? "Absen masuk {$geo['jarak']} m dari pos." : 'Absen masuk tanpa lokasi GPS.', ['url' => '/admin#tinjauan']);
             }
 
             return self::ringkas($db->table('absensi')->where('id', $absenId)->get()->getRowArray());

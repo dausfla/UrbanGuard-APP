@@ -32,6 +32,12 @@ class SlotGenerator
         $n   = 0;
         foreach ($tpl as $t) {
             $jam   = ClockService::parse($j['tanggal'] . ' ' . $t['jam'])->modify('+' . (int) $t['hari_offset'] . ' day')->format('Y-m-d H:i:s');
+            // Shift yang jam mulainya digeser: jangan buat slot sebelum shift mulai, dan jangan
+            // ada dua slot di jam yang sama (dulu muncul 2 tombol patroli 20.00, 2 Des 2026).
+            if (($j['mulai_at'] && $jam < $j['mulai_at'])
+                || $db->table('slot_laporan')->where(['jadwal_id' => $j['id'], 'jam_lapor' => $jam])->countAllResults()) {
+                continue;
+            }
             $batas = ClockService::plus($jam, '+' . (int) $t['batas_kirim_menit'] . ' minutes');
             $db->query(
                 'INSERT IGNORE INTO slot_laporan (proyek_id,jadwal_id,pengguna_id,pos_id,jenis,patroli,pos1_dulu,jam_lapor,batas_kirim_at)

@@ -1,0 +1,4 @@
+# Urban Guard — penjadwal (tiap menit) & backup harian 02.30
+* * * * * root docker exec -u www-data urbanguard-app php spark ug:tick >/dev/null 2>&1
+* * * * * root docker exec -u www-data urbanguard-app nice -n 19 php spark ug:arsip >/dev/null 2>&1
+30 2 * * * root /opt/urbanguard/backup.sh >>/opt/urbanguard/backup/backup.log 2>&1

@@ -14,6 +14,17 @@ class FotoService
 {
     public const MAKS_BYTE_UPLOAD = 1_500_000; // klien menargetkan <= 300 KB; server longgar utk HP lama
 
+    /**
+     * Folder unggahan di bawah WRITEPATH. Uji otomatis memakai folder TERPISAH (env UG_UPLOADS, mis. "uploads-test",
+     * hanya di luar production) supaya tidak pernah menyentuh/menghapus foto asli di writable/uploads.
+     */
+    public static function folder(): string
+    {
+        $f = ENVIRONMENT !== 'production' ? (string) getenv('UG_UPLOADS') : '';
+
+        return preg_match('/^[A-Za-z0-9_-]+$/', $f) ? $f : 'uploads';
+    }
+
     /** @param array{lat?:?float,lng?:?float,akurasi?:?float,watermark?:?string,klien_diambil_at?:?string,klien_uuid?:?string,unit?:bool,tertunda?:bool} $meta */
     public static function simpan(?UploadedFile $file, string $kategori, array $meta = []): int
     {
@@ -27,7 +38,7 @@ class FotoService
         if (! $file || ! $file->isValid() || $file->hasMoved()) {
             throw new BusinessException('FOTO_WAJIB', 'Foto dari kamera wajib dilampirkan.', 422);
         }
-        $bukti = $kategori === 'BUKTI'; // bukti temuan dari Superadmin: boleh tangkapan layar (PNG/WebP), lebih besar
+        $bukti = in_array($kategori, ['BUKTI', 'SP'], true); // unggahan Superadmin (bukti temuan / scan surat): boleh PNG/WebP, lebih besar
         if ($file->getSize() > ($bukti ? 6_000_000 : self::MAKS_BYTE_UPLOAD)) {
             throw new BusinessException('FOTO_TERLALU_BESAR', 'Ukuran foto terlalu besar.', 413);
         }
@@ -62,6 +73,9 @@ class FotoService
 
         // Stempel server (di-render server, tak bisa dipalsukan klien)
         $stempel = 'UG ' . $now . ' WIB #' . Ctx::uid();
+        if (! empty($meta['tertunda']) && ! empty($meta['klien_diambil_at']) && strtotime($meta['klien_diambil_at'])) {
+            $stempel .= ' | diambil ' . date('H:i', strtotime($meta['klien_diambil_at'])) . ' (tertunda)'; // FR-49
+        }
         $band    = imagecolorallocatealpha($img, 0, 0, 0, 40);
         imagefilledrectangle($img, 0, $h - 22, $w, $h, $band);
         imagestring($img, 4, 6, $h - 19, $stempel, imagecolorallocate($img, 255, 255, 255));
@@ -71,7 +85,7 @@ class FotoService
         $out = ob_get_clean();
         imagedestroy($img);
 
-        $dir = WRITEPATH . 'uploads/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        $dir = WRITEPATH . self::folder() . '/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
         if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
             throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan foto.', 500);
         }
@@ -115,6 +129,46 @@ class FotoService
         return (int) $db->insertID();
     }
 
+    /**
+     * Dokumen unggahan Superadmin (mis. scan surat SP bertanda tangan, FR-42): PDF disimpan apa adanya,
+     * gambar (JPEG/PNG/WebP) lewat jalur foto biasa (di-encode ulang + stempel server).
+     */
+    public static function simpanDokumen(?UploadedFile $file, string $kategori): int
+    {
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            throw new BusinessException('BERKAS_WAJIB', 'Pilih berkas surat (PDF atau foto).', 422);
+        }
+        if ($file->getSize() > 8_000_000) {
+            throw new BusinessException('BERKAS_TERLALU_BESAR', 'Ukuran berkas maksimal 8 MB.', 413);
+        }
+        $raw  = file_get_contents($file->getTempName());
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+        if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            $id = self::simpan($file, $kategori, ['watermark' => 'DOKUMEN ' . $kategori]);
+            db_connect()->table('berkas')->where('id', $id)->update(['jenis' => 'DOKUMEN', 'retensi_sampai' => null]);
+
+            return $id;
+        }
+        if ($mime !== 'application/pdf' || ! str_starts_with($raw, '%PDF')) {
+            throw new BusinessException('BERKAS_FORMAT', 'Format berkas harus PDF, JPEG, atau PNG.', 422);
+        }
+        $dir = WRITEPATH . self::folder() . '/' . Ctx::$proyekId . '/' . date('Y/m/d', ClockService::now()->getTimestamp());
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan berkas.', 500);
+        }
+        $nama = bin2hex(random_bytes(12)) . '.pdf';
+        file_put_contents($dir . '/' . $nama, $raw);
+        $db = db_connect();
+        $db->table('berkas')->insert([
+            'proyek_id' => Ctx::$proyekId, 'pemilik_id' => Ctx::uid(), 'jenis' => 'DOKUMEN', 'kategori' => $kategori,
+            'path_relatif' => substr($dir . '/' . $nama, strlen(WRITEPATH)), 'mime' => 'application/pdf', 'ukuran_byte' => strlen($raw),
+            'sha256' => hash('sha256', $raw), 'diterima_at' => ClockService::fmt(),
+            'retensi_sampai' => null, // dokumen kepegawaian: tidak dihapus otomatis
+        ]);
+
+        return (int) $db->insertID();
+    }
+
     /** dHash 63-bit (muat di BIGINT bertanda positif). */
     private static function dhash(\GdImage $img): int
     {
@@ -134,6 +188,69 @@ class FotoService
         }
 
         return $bits;
+    }
+
+    /* ---------- foto profil (diatur Superadmin; tidak ikut retensi/pembersihan foto kerja) ---------- */
+    public static function dirProfil(): string
+    {
+        return WRITEPATH . self::folder() . '/profil';
+    }
+
+    /** Simpan foto profil: JPEG/PNG/WebP ≤ 8 MB → dipotong persegi tengah 400×400 JPEG. Mengembalikan nama file. */
+    public static function simpanProfil(?UploadedFile $file): string
+    {
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            throw new BusinessException('FOTO_WAJIB', 'Pilih foto terlebih dahulu.', 422);
+        }
+        if ($file->getSize() > 8_000_000) {
+            throw new BusinessException('FOTO_TERLALU_BESAR', 'Ukuran foto maksimal 8 MB.', 413);
+        }
+        $raw  = file_get_contents($file->getTempName());
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            throw new BusinessException('FOTO_FORMAT', 'Format foto harus JPG, PNG, atau WebP.', 422);
+        }
+        $img = @imagecreatefromstring($raw);
+        if (! $img) {
+            throw new BusinessException('FOTO_RUSAK', 'Foto tidak dapat dibaca.', 422);
+        }
+        $w = imagesx($img);
+        $h = imagesy($img);
+        if (min($w, $h) < 80) {
+            throw new BusinessException('FOTO_KECIL', 'Resolusi foto terlalu kecil.', 422);
+        }
+        $s   = min($w, $h);
+        $sisi = min(400, $s);
+        $out = imagecreatetruecolor($sisi, $sisi);
+        imagefill($out, 0, 0, imagecolorallocate($out, 255, 255, 255)); // latar putih untuk PNG transparan
+        imagecopyresampled($out, $img, 0, 0, (int) (($w - $s) / 2), (int) (($h - $s) / 2), $sisi, $sisi, $s, $s);
+        imagedestroy($img);
+        $dir = self::dirProfil();
+        if (! is_dir($dir) && ! mkdir($dir, 0775, true) && ! is_dir($dir)) {
+            throw new BusinessException('SIMPAN_GAGAL', 'Gagal menyimpan foto.', 500);
+        }
+        $nama = bin2hex(random_bytes(12)) . '.jpg';
+        imagejpeg($out, $dir . '/' . $nama, 85);
+        imagedestroy($out);
+
+        return $nama;
+    }
+
+    public static function pathProfil(?string $nama): ?string
+    {
+        if (! $nama || ! preg_match('/^[a-f0-9]{24}\.jpg$/', $nama)) {
+            return null;
+        }
+        $p = self::dirProfil() . '/' . $nama;
+
+        return is_file($p) ? $p : null;
+    }
+
+    public static function hapusProfil(?string $nama): void
+    {
+        if ($p = self::pathProfil($nama)) {
+            @unlink($p);
+        }
     }
 
     /** Baca berkas (kontrol akses dilakukan pemanggil). */

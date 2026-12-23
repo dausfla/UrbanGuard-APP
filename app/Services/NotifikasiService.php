@@ -29,6 +29,37 @@ class NotifikasiService
         }
     }
 
+    /* ---------- format teks notifikasi: pendek, jelas, tanpa kode teknis ---------- */
+
+    /** "Sen 30 Nov 08.01" (atau tanpa jam). */
+    public static function waktu(?string $dt, bool $jam = true): string
+    {
+        if (! $dt) {
+            return '';
+        }
+        $d = ClockService::parse($dt);
+        $hari = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'][(int) $d->format('w')];
+        $bln = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][(int) $d->format('n')];
+
+        return $hari . ' ' . (int) $d->format('j') . ' ' . $bln . ($jam ? ' ' . $d->format('H.i') : '');
+    }
+
+    /** "08.01" */
+    public static function jam(?string $dt): string
+    {
+        return $dt ? str_replace(':', '.', substr($dt, 11, 5)) : '';
+    }
+
+    public static function shift(?string $kode): string
+    {
+        return ['P' => 'Pagi', 'M' => 'Malam', 'L' => 'Long', 'OFF' => 'Libur'][$kode] ?? (string) $kode;
+    }
+
+    public static function pos(?string $kode): string
+    {
+        return trim(str_replace('POS', 'Pos ', (string) $kode));
+    }
+
     /** @return int[] */
     public static function adminIds(int $proyekId): array
     {
@@ -39,6 +70,31 @@ class NotifikasiService
         )->getResultArray();
 
         return array_map(static fn ($r) => (int) $r['id'], $rows);
+    }
+
+    /** Hapus notifikasi lebih lama dari `notifikasi.simpan_hari` (14). $uid null = semua pengguna. */
+    public static function bersihkanLama(int $proyekId, ?int $uid = null): int
+    {
+        $hari = SettingService::int('notifikasi.simpan_hari', 14, $proyekId);
+        $b = db_connect()->table('notifikasi')->where('proyek_id', $proyekId)->where('dibuat_at <', ClockService::plus(ClockService::fmt(), "-{$hari} days"));
+        if ($uid) {
+            $b->where('pengguna_id', $uid);
+        }
+        $b->delete();
+
+        return db_connect()->affectedRows();
+    }
+
+    /** Hapus semua notifikasi milik pengguna tertentu (satu orang atau daftar). */
+    public static function bersihkan(int $proyekId, int|array $uids): int
+    {
+        $uids = array_values(array_unique(array_map('intval', (array) $uids)));
+        if (! $uids) {
+            return 0;
+        }
+        db_connect()->table('notifikasi')->where('proyek_id', $proyekId)->whereIn('pengguna_id', $uids)->delete();
+
+        return db_connect()->affectedRows();
     }
 
     /** Tandai notifikasi lain dengan kunci yang sama sudah usang (mis. izin sudah disetujui rekan lain). */

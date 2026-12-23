@@ -85,6 +85,7 @@ user_guide_src/cilexer/build/*
 user_guide_src/cilexer/dist/*
 user_guide_src/cilexer/pycilexer.egg-info/*
 vendor/
+!public/assets/vendor/
 writable/cache/*
 writable/debugbar/*
 writable/logs/*
@@ -98,3 +99,7 @@ writable/uploads/*
 /writable/backup/
 /writable/tmp-e2e/
 node_modules/
+/writable/uploads-test/
+/writable/arsip/
+/writable/arsip-*/
+/writable/putar-foto-*.sql

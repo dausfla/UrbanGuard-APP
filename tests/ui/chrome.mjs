@@ -183,6 +183,13 @@ for (const nama of daftar) {
     const lihat = () => page.evaluate(() => { const k = document.getElementById('ugLihat'); if (!k || getComputedStyle(k).display === 'none' || !k.width) return null; const d = k.getContext('2d').getImageData(0, 0, k.width, k.height).data; let terang = 0, sidik = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] + d[i + 1] + d[i + 2] > 60) terang++; sidik = (sidik * 31 + d[i] + d[i + 1] * 3 + d[i + 2] * 7) | 0; } const r = k.getBoundingClientRect(); return { terang: terang / (d.length / 4), sidik, penuh: ((c) => Math.abs(r.width - c.width) < 1 && Math.abs(r.height - c.height) < 1)(document.querySelector('.cam').getBoundingClientRect()), ukuran: [r.width, r.height, innerWidth, innerHeight], atas: document.elementsFromPoint(innerWidth / 2, innerHeight / 2).filter((e) => /^(CANVAS|VIDEO)$/.test(e.tagName))[0]?.id }; });
     await tunggu(page, () => Alpine.store('cam').siap); const l1 = await lihat(); await sleep(500); const l2 = await lihat();
     ok(l1 && l2 && l1.terang > 0.5 && l1.penuh && l1.atas === 'ugLihat' && l1.sidik !== l2.sidik, 'tampilan langsung kamera tidak hitam & bergerak (kanvas di atas video)', JSON.stringify([l1, l2]));
+    // HP digerakkan (sensor berubah) saat kamera hidup: pratinjau foto tidak boleh muncul menutupi kamera
+    const tutup = await page.evaluate(async () => {
+      const im = document.querySelector('.cam img.prev'), h = [];
+      for (const [x, y] of [[9.8, 0], [0, 9.8], [-9.8, 0], [0, 9.8]]) { window.dispatchEvent(Object.assign(new Event('devicemotion'), { accelerationIncludingGravity: { x, y, z: 0 } })); await new Promise((r) => setTimeout(r, 80)); h.push(getComputedStyle(im).display); }
+      return h;
+    });
+    ok(tutup.every((d) => d === 'none'), 'HP dimiringkan saat memotret: tampilan kamera tidak tertutup pratinjau kosong', tutup.join());
     await page.evaluate(() => { UG.kamera.henti(); document.dispatchEvent(new Event('visibilitychange')); }); await tunggu(page, () => Alpine.store('cam').siap);
     const l3 = await lihat(); await sleep(500); const l4 = await lihat();
     ok(l3 && l4 && l4.terang > 0.5 && l3.sidik !== l4.sidik, 'kamera diputus sistem lalu kembali ke aplikasi: tampilan hidup lagi', JSON.stringify([l3, l4]));

@@ -154,7 +154,9 @@
       /** Cadangan bila sensor salah / tidak ada: putar 90° searah jarum jam. */
       async putar() { if (this.sibuk || !this._frame) return; this.sibuk = true; try { this._rot = (this._rot + 90) % 360; await this.susun(); } catch { this.galat = 'Gagal memutar foto.'; } finally { this.sibuk = false; } },
       /** Pratinjau ikut cara HP dipegang (seperti putar otomatis), supaya foto terlihat tegak oleh yang memegang. */
-      gayaPratinjau() { return this.pegang ? `transform:${this.pegang % 180 ? 'translate(-50%,-50%) ' : ''}rotate(${this.pegang}deg)` : ''; },
+      /* WAJIB objek, bukan teks: :style berupa teks menimpa seluruh atribut style termasuk display:none dari x-show,
+         sehingga begitu HP dimiringkan gambar pratinjau (kosong, hitam) muncul menutupi tampilan kamera. */
+      gayaPratinjau() { return { transform: this.pegang ? `${this.pegang % 180 ? 'translate(-50%,-50%) ' : ''}rotate(${this.pegang}deg)` : '' }; },
       _tutup() { UG.posisiHp.henti(); UG.kamera.hentiTayang(); if (this._frame) this._frame.width = this._frame.height = 0; this._frame = null; this.buka = false; },
       async flip() { this.facing = this.facing === 'user' ? 'environment' : 'user'; await this._nyalakan(); },
       async ulang() { if (this.url) URL.revokeObjectURL(this.url); this.url = null; this.tahap = 'live'; await this._nyalakan(); },

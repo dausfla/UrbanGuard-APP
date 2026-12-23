@@ -56,11 +56,12 @@
         (jepret tetap berhasil). Jalur gambarnya sama dengan jepret, jadi yang terlihat = yang terfoto. */
     tayang(video, kanvas) {
       this.hentiTayang(); const g = kanvas.getContext('2d'); let lalu = -1e9;
+      const jeda = UG.ringan ? 45 : 30, maks = UG.ringan ? 640 : 960; // HP lama: ~20 gambar/dtk & ukuran lebih kecil
       const gambar = (t) => {
         this._raf = requestAnimationFrame(gambar);
         const vw = video.videoWidth, vh = video.videoHeight;
-        if (t - lalu < 30 || !vw || !vh || video.readyState < 2) return; lalu = t; // ~30 gambar/dtk cukup, hemat baterai
-        const s = Math.min(1, 960 / Math.max(vw, vh)), w = Math.round(vw * s), h = Math.round(vh * s);
+        if (t - lalu < jeda || !vw || !vh || video.readyState < 2) return; lalu = t;
+        const s = Math.min(1, maks / Math.max(vw, vh)), w = Math.round(vw * s), h = Math.round(vh * s);
         if (kanvas.width !== w || kanvas.height !== h) { kanvas.width = w; kanvas.height = h; }
         g.drawImage(video, 0, 0, w, h);
       };

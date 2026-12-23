@@ -18,7 +18,7 @@
   /* ---------- suara & getar (aktif setelah ada sentuhan pertama — aturan browser) ---------- */
   ui.bunyi = {
     ctx: null, get aktif() { return LS.getItem('ug_bunyi') !== '0'; }, set aktif(v) { LS.setItem('ug_bunyi', v ? '1' : '0'); },
-    buka() { try { this.ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch { /* tanpa audio */ } },
+    buka() { try { this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch { /* tanpa audio */ } },
     nada(f, t0, d, v = 0.25) { const c = this.ctx; if (!c) return; const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, c.currentTime + t0); g.gain.linearRampToValueAtTime(v, c.currentTime + t0 + 0.02); g.gain.linearRampToValueAtTime(0, c.currentTime + t0 + d); o.connect(g).connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + d + 0.05); },
     /** jenis: 'izin' (2 nada), 'cek' (alarm 3×), 'ok' */
     peringatan(jenis) {

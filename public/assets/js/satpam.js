@@ -31,7 +31,7 @@ document.addEventListener('alpine:init', () => {
     bersih() { UG.store.token = null; UG.store.user = null; this.b = null; this.cek = null; this.p = null; this._seen = {}; },
     keluar() { UG.api('POST', 'auth/logout').catch(() => {}).finally(() => { this.bersih(); this.f.password = ''; this.view = 'login'; }); },
     ok(m) { UG.toast(m, 'ok'); }, bad(m) { UG.toast(m, 'bad', 6000); },
-    uuidUntuk(k) { return (this._uuid[k] ||= UG.uuid()); }, selesaiUuid(k) { delete this._uuid[k]; },
+    uuidUntuk(k) { return (this._uuid[k] = this._uuid[k] || UG.uuid()); }, selesaiUuid(k) { delete this._uuid[k]; },
 
     /* ---------- login ---------- */
     async login() {
@@ -64,6 +64,8 @@ document.addEventListener('alpine:init', () => {
           const k = 'layar' + this.cek.target_id; // bukti: layar cek kehadiran sudah tampil di HP
           if (!document.hidden && !this._seen[k]) { this._seen[k] = 1; UG.api('POST', 'satpam/cek-kehadiran/' + this.cek.target_id + '/tampil', { json: {} }).catch(() => { delete this._seen[k]; }); } }
         this.sinkronPush();
+        if (diam && Date.now() - (this._notifT || 0) < 30000) return; // penyegaran otomatis: angka lonceng cukup tiap 30 dtk (hemat kuota & baterai)
+        this._notifT = Date.now();
         const n = await UG.api('GET', 'satpam/notifikasi').catch(() => null); if (n) this.notifBaru = n.belum_dibaca;
       } catch (e) { if (e.kode === 'OFFLINE') { if (++this._gagal >= 2) this.online = false; } else if (!diam && e.kode !== 'PASSWORD_REQUIRED') this.bad(e.pesan); }
     },

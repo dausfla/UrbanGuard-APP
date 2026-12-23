@@ -153,6 +153,11 @@ async function tombolRapi(page, label, vp) {
 
 /* =================== JALANKAN =================== */
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-first-run', '--disable-features=Translate', '--autoplay-policy=no-user-gesture-required'] });
+{ // HP lama: sintaks/CSS yang tidak dikenal Chrome < 87 mematikan aplikasi atau merusak layar kamera
+  const as = path.join(ROOT, 'public/assets'), langgar = [];
+  for (const d of ['js', 'css']) for (const f of fs.readdirSync(path.join(as, d))) if ((d === 'js' ? /\|\|=|\?\?=|&&=|\.replaceAll\(|\.at\(|structuredClone/ : /[;{\s]inset:/).test(fs.readFileSync(path.join(as, d, f), 'utf8'))) langgar.push(f);
+  ok(!langgar.length, 'aset ramah Chrome lama (tanpa ||=, replaceAll, inset, dst.)', langgar.join());
+}
 for (const nama of daftar) {
   let ctxA;
   console.log(`\n\x1b[1m=== ${nama} (${VIEWPORTS[nama].width}x${VIEWPORTS[nama].height})\x1b[0m`);

@@ -5,6 +5,9 @@
   const API = BASE + '/api/v1';
   const LS = window.localStorage;
   const UG = (window.UG = { BASE });
+  /* Mode ringan otomatis untuk HP Android lama (RAM <= 4 GB atau <= 4 inti): efek dimatikan, tampilan kamera lebih hemat. Mutu foto tetap. */
+  UG.ringan = /Android/i.test(navigator.userAgent) && ((navigator.deviceMemory || 4) <= 4 || (navigator.hardwareConcurrency || 4) <= 4);
+  document.documentElement.classList.toggle('ringan', UG.ringan);
 
   /* ---------- penyimpanan: token perangkat dicadangkan ke IndexedDB ---------- */
   const idb = {
@@ -190,7 +193,7 @@
       let sub = await reg.pushManager.getSubscription();
       const kunci = sub?.options?.applicationServerKey;
       if (kunci && String(new Uint8Array(kunci)) !== String(key)) { await sub.unsubscribe(); sub = null; }
-      sub ||= await baru();
+      if (!sub) sub = await baru();
       if ((await kirim(sub))?.perbarui) { await sub.unsubscribe(); await kirim(await baru()); }
     },
   };

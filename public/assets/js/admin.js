@@ -137,7 +137,7 @@ document.addEventListener('alpine:init', () => {
     get slotOk() { return (this.d?.slot || []).filter((s) => s.status === 'TEPAT_WAKTU' || s.status === 'TERLAMBAT').length; },
     get jmlTinjauan() { const a = this.d?.antrean; return a ? a.absen_di_luar_area + a.patroli_singkat + a.cek_di_luar_area : (this.tj ? this.tj.absensi.length + this.tj.patroli.length + this.tj.cek.length : 0); },
     get hariList() { const [y, m] = this.jd.bulan.split('-').map(Number); const n = new Date(y, m, 0).getDate(); const hi = UG.clock.fmt().substring(0, 10); return Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(y, m - 1, i + 1)); const w = d.getUTCDay(); return { n: i + 1, wd: ['M', 'S', 'S', 'R', 'K', 'J', 'S'][w], we: w === 0 || w === 6, today: `${this.jd.bulan}-${String(i + 1).padStart(2, '0')}` === hi }; }); },
-    get kelompokPengaturan() { const m = {}; (this.ps?.pengaturan || []).forEach((r) => { const g = GRUP[r.kunci.split('.')[0]] || 'Lainnya'; (m[g] ||= []).push(r); }); return Object.entries(m).map(([judul, item]) => ({ nama: judul, judul, item })); },
+    get kelompokPengaturan() { const m = {}; (this.ps?.pengaturan || []).forEach((r) => { const g = GRUP[r.kunci.split('.')[0]] || 'Lainnya'; (m[g] = m[g] || []).push(r); }); return Object.entries(m).map(([judul, item]) => ({ nama: judul, judul, item })); },
 
     async init() {
       await UG.init();
@@ -214,7 +214,7 @@ document.addEventListener('alpine:init', () => {
       if (d.minggu.some((m) => ['ANTRE', 'DIBUAT'].includes(m.arsip?.status))) this.ar._t = setTimeout(() => { if (this.tab === 'arsip') this.ambilArsip().catch(() => {}); }, 5000);
     },
     buatArsip(m) { return this.c(async () => { await UG.api('POST', 'admin/arsip', { json: { dari: m.dari } }); this.ok('Arsip sedang dibuat. Halaman ini boleh ditutup.'); await this.ambilArsip(); }); },
-    unduhArsip(m) { return this.c(async () => { const r = await UG.api('POST', 'admin/arsip/' + m.arsip.id + '/tautan', { json: {} }); const a = document.createElement('a'); a.href = UG.BASE + r.path; a.download = r.nama_file; document.body.appendChild(a); a.click(); a.remove(); this.ok('Unduhan dimulai: ' + r.nama_file); m.arsip.diunduh_at ||= UG.clock.fmt(); }); },
+    unduhArsip(m) { return this.c(async () => { const r = await UG.api('POST', 'admin/arsip/' + m.arsip.id + '/tautan', { json: {} }); const a = document.createElement('a'); a.href = UG.BASE + r.path; a.download = r.nama_file; document.body.appendChild(a); a.click(); a.remove(); this.ok('Unduhan dimulai: ' + r.nama_file); m.arsip.diunduh_at = m.arsip.diunduh_at || UG.clock.fmt(); }); },
     bukaHapusArsip(m) { this.ar.hapus = { m, cek: '', sha: '', dua: false, ketik: '', err: '', sibuk: false }; },
     /** Sidik ZIP dihitung di komputer ini (file tidak diunggah), lalu dicocokkan dengan sidik di server. */
     async cekZip(file) {

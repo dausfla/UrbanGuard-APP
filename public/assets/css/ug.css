@@ -98,7 +98,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none
 .sticky-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);padding:10px 14px calc(10px + var(--sab));box-shadow:0 -6px 18px rgba(15,30,50,.1)}
 .sticky-bar>div{max-width:640px;margin:0 auto}
 .ring{position:relative;width:84px;height:84px;flex:0 0 auto}.ring svg{transform:rotate(-90deg);width:100%;height:100%}.ring circle{fill:none;stroke-width:8}.ring .bg{stroke:var(--line)}.ring .fg{stroke:var(--primary);stroke-linecap:round;transition:stroke-dashoffset .6s}
-.ring.late .fg{stroke:var(--bad)}.ring .ctr{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:.95rem}
+.ring.late .fg{stroke:var(--bad)}.ring .ctr{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;font-weight:800;font-size:.95rem}
 .count{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.7rem;letter-spacing:.3px}
 .tl{display:flex;flex-direction:column}.tl>div{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.tl>div:last-child{border:0}
 .skel{background:linear-gradient(90deg,var(--surface-2) 25%,var(--line) 37%,var(--surface-2) 63%);background-size:400% 100%;animation:sk 1.3s infinite;border-radius:12px}@keyframes sk{0%{background-position:100% 50%}100%{background-position:0 50%}}
@@ -117,10 +117,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none
 .photo{width:100%;max-height:260px;object-fit:cover;border-radius:14px;background:var(--surface-2)}
 
 /* ---------- kamera ---------- */
-.cam{position:fixed;inset:0;z-index:3000;background:#000;color:#fff;display:flex;flex-direction:column}
-.cam video,.cam canvas,.cam img.prev{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#111}
-.cam img.prev{object-fit:contain}.cam img.prev.miring{inset:auto;top:50%;left:50%;width:100vh;width:100dvh;height:100vw;max-width:none}
-.cam-tunggu{position:absolute;inset:0;z-index:1;display:grid;place-items:center;font-weight:600;background:#1c242c;pointer-events:none}
+.cam{position:fixed;top:0;right:0;bottom:0;left:0;z-index:3000;background:#000;color:#fff;display:flex;flex-direction:column}
+.cam video,.cam canvas,.cam img.prev{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover;background:#111}
+.cam img.prev{object-fit:contain}.cam img.prev.miring{top:50%;right:auto;bottom:auto;left:50%;width:100vh;width:100dvh;height:100vw;max-width:none}
+.cam-tunggu{position:absolute;top:0;right:0;bottom:0;left:0;z-index:1;display:grid;place-items:center;font-weight:600;background:#1c242c;pointer-events:none}
 .cam-top{position:relative;z-index:2;display:flex;justify-content:space-between;gap:12px;padding:calc(14px + var(--sat)) 16px 28px;background:linear-gradient(#000a,#0000)}
 .cam-bot{position:relative;z-index:2;margin-top:auto;display:flex;align-items:center;justify-content:space-around;gap:12px;padding:28px 16px calc(22px + var(--sab));background:linear-gradient(#0000,#000b)}
 .shutter{width:80px;height:80px;border-radius:50%;border:6px solid #fff;background:rgba(255,255,255,.25);padding:0}.shutter:active{background:#fff}.shutter[disabled]{opacity:.4}
@@ -132,12 +132,12 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);outline:none
 }
 
 /* ---------- lembar & dialog ---------- */
-.scrim{position:fixed;inset:0;z-index:3500;background:rgba(5,12,20,.55);display:flex;align-items:flex-end;justify-content:center}
+.scrim{position:fixed;top:0;right:0;bottom:0;left:0;z-index:3500;background:rgba(5,12,20,.55);display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:100%;max-width:520px;background:var(--surface);border-radius:22px 22px 0 0;padding:18px 18px calc(18px + var(--sab));box-shadow:0 -10px 40px rgba(0,0,0,.3);max-height:88vh;overflow:auto}
 @media (min-width:600px){.scrim{align-items:center}.sheet{border-radius:22px}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 70px);pointer-events:none;z-index:4000;max-width:min(92vw,520px);width:max-content;padding:13px 18px;border-radius:14px;color:#fff;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.3);display:flex;gap:10px;align-items:center}
 .toast.ok{background:#17804f}.toast.bad{background:#c43530}.toast.info{background:#1f6bcc}.toast.warn{background:#a35a00}
-.overlay-cek{position:fixed;inset:0;z-index:2000;background:linear-gradient(160deg,#8f1d2c,#c43530);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+.overlay-cek{position:fixed;top:0;right:0;bottom:0;left:0;z-index:2000;background:linear-gradient(160deg,#8f1d2c,#c43530);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
 .overlay-cek .count{font-size:4.2rem}.overlay-cek .btn-giant{background:#fff;color:#a41f2b;max-width:420px}
 .pulse{animation:pl 1.6s infinite}@keyframes pl{0%{box-shadow:0 0 0 0 rgba(255,255,255,.5)}70%{box-shadow:0 0 0 22px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
 
@@ -345,7 +345,7 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .notif-item{display:flex;flex-direction:column;gap:4px}.notif-item.penting{box-shadow:inset 3px 0 0 var(--bad)}
 /* foto profil di dalam avatar */
 .avatar{overflow:hidden;position:relative}
-.avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.avatar img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover}
 /* ---------- HP satpam: tampilan sederhana (Des 2026) ---------- */
 .sb-head{position:sticky;top:0;z-index:30;background:var(--brand);color:var(--on-brand);padding:calc(12px + var(--sat)) 16px 12px;display:flex;flex-direction:column;gap:10px}
 .sb-head>.row,.sb-head .sb-status{max-width:640px;width:100%;margin:0 auto}
@@ -410,3 +410,6 @@ tr.rw-batal-baris td:first-child span:first-child{text-decoration:line-through}
 .langgar dl{display:grid;grid-template-columns:78px minmax(0,1fr);gap:3px 10px;margin:0;font-size:.875rem}
 .langgar dt{color:var(--muted)}.langgar dd{margin:0;overflow-wrap:anywhere}
 .multibaris{white-space:pre-line;overflow-wrap:anywhere}
+/* Mode ringan (HP Android lama, kelas dipasang core.js): tanpa blur & animasi yang terus berjalan */
+.ringan .nav-b{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+.ringan .skel,.ringan .pulse,.ringan .tugas-list li,.ringan .tugas-list li.aktif .no{animation:none}
